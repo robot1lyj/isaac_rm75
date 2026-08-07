@@ -18,6 +18,7 @@ app = SimulationApp({"headless": True, "disable_viewport_updates": True})
 try:
     import omni.timeline
     import omni.usd
+    from pxr import Gf, UsdGeom
 
     context = omni.usd.get_context()
     context.open_stage(SCENE)
@@ -45,6 +46,10 @@ try:
         (
             "/World/RM75_OmniPicker/Realman_RM75/link7/ee/ee_fb_405/"
             "camera_stand_d405/d405/wrist_camera"
+        ),
+        (
+            "/World/RM75_OmniPicker/Realman_RM75/link7/ee/ee_fb_405/"
+            "flange_basic"
         ),
         "/World/RM75_OmniPicker/OmniPicker",
         "/World/RM75_OmniPicker/OmniPicker/gripper_base",
@@ -92,10 +97,44 @@ try:
     if omnipicker_camera_prims:
         raise RuntimeError("OmniPicker unexpectedly contains a camera prim")
 
+    d405_mount_path = (
+        "/World/RM75_OmniPicker/Realman_RM75/link7/ee/ee_fb_405"
+    )
+    d405_mount_translate = stage.GetPrimAtPath(d405_mount_path).GetAttribute(
+        "xformOp:translate"
+    ).Get()
+    print(f"FASIM_D405_MOUNT_TRANSLATE {d405_mount_translate}", flush=True)
+    if tuple(d405_mount_translate) != (0.0, 0.0, 0.0):
+        raise RuntimeError("D405 mount has been displaced from the link7 end")
+
+    link7_path = "/World/RM75_OmniPicker/Realman_RM75/link7"
+    gripper_base_path = "/World/RM75_OmniPicker/OmniPicker/gripper_base"
+
+    def fixed_joint_anchor_gap() -> float:
+        xform_cache = UsdGeom.XformCache()
+        link7_matrix = xform_cache.GetLocalToWorldTransform(
+            stage.GetPrimAtPath(link7_path)
+        )
+        gripper_matrix = xform_cache.GetLocalToWorldTransform(
+            stage.GetPrimAtPath(gripper_base_path)
+        )
+        link7_anchor = link7_matrix.Transform(Gf.Vec3d(0, 0, 0.047))
+        gripper_anchor = gripper_matrix.ExtractTranslation()
+        return (link7_anchor - gripper_anchor).GetLength()
+
+    initial_anchor_gap = fixed_joint_anchor_gap()
+    print(f"FASIM_INITIAL_ANCHOR_GAP {initial_anchor_gap}", flush=True)
+    if initial_anchor_gap > 0.001:
+        raise RuntimeError("OmniPicker is not aligned before physics starts")
+
     timeline = omni.timeline.get_timeline_interface()
     timeline.play()
     for _ in range(30):
         app.update()
+    stepped_anchor_gap = fixed_joint_anchor_gap()
+    print(f"FASIM_STEPPED_ANCHOR_GAP {stepped_anchor_gap}", flush=True)
+    if stepped_anchor_gap > 0.001:
+        raise RuntimeError("OmniPicker separated from link7 during physics")
     print(f"FASIM_STEPPED {timeline.is_playing()}", flush=True)
     timeline.stop()
 finally:

@@ -128,6 +128,10 @@ try:
     for prim_path in (
         WRIST_CAMERA_PATH,
         "/World/RM75_OmniPicker/Realman_RM75/link7",
+        (
+            "/World/RM75_OmniPicker/Realman_RM75/link7/ee/"
+            "ee_fb_405/flange_basic"
+        ),
         "/World/RM75_OmniPicker/OmniPicker/gripper_base",
         "/World/grasp_fruits/apple",
         "/World/grasp_fruits/banana",

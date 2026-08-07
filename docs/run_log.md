@@ -9,3 +9,4 @@
 - 验证：`validate_scene.py` 确认 RM75、link7、D405 Camera、OmniPicker 固定关节、苹果和香蕉 Prim 有效，并完成物理短步进。
 - 建立 Context OS 核心记忆、任务路由、自动提交规则以及问题防复发记录；本条随对应记忆功能提交保存。
 - 查明双相机外观均来自 RM75：停用 `RM75_aidal.usd` 直挂的 AIDAL 末端，只保留 D405；全局图和腕部图完成物体身份交叉验证。
+- 恢复 RM75 原生 D405/link7 安装点与 `flange_basic`，对齐 OmniPicker 作者态和固定关节；启动前、步进后锚点间距分别为 `3.34e-9 m`、`1.03e-7 m`。

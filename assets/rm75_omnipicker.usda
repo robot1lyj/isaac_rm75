@@ -30,21 +30,8 @@ def Xform "RM75_OmniPicker"
                 over "ee_fb_405"
                 {
                     token visibility = "inherited"
-                    double3 xformOp:translate = (0.04322, 0.0005, -0.14465)
-                    uniform token[] xformOpOrder = [
-                        "xformOp:translate",
-                        "xformOp:orient",
-                        "xformOp:scale",
-                        "xformOp:rotateX:unitsResolve"
-                    ]
 
                     over "R_Link_7_001" (
-                        active = false
-                    )
-                    {
-                    }
-
-                    over "flange_basic" (
                         active = false
                     )
                     {
@@ -80,9 +67,10 @@ def Xform "RM75_OmniPicker"
         prepend references = @../robots/grippers/OmniPicker/OmniPicker.usd@
     )
     {
-        # This pose matches the RM75 pose used by the initial fruit scene.
-        quatd xformOp:orient = (0.0031360667076915745, 0.7071000029595294, 0.7070996495609114, 0.0031363180761430263)
-        double3 xformOp:translate = (0.21140480473310513, -3.51429899578475e-8, 0.3381864470811693)
+        # Match the fixed-joint frame before physics starts, avoiding a visible
+        # gap and startup snap between link7, the flange and OmniPicker.
+        quatd xformOp:orient = (0.7071067811865476, 0, 0, 0.7071067811865475)
+        double3 xformOp:translate = (0, 0, 0.8685)
         uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
 
         over "root_joint" (

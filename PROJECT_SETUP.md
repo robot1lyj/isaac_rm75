@@ -32,7 +32,7 @@ export ACCEPT_EULA=Y
 - 场景相机：`/World/project_scene_camera`
 - 腕部相机：`/World/RM75_OmniPicker/Realman_RM75/link7/ee/ee_fb_405/camera_stand_d405/d405/wrist_camera`
 
-腕部相机复用 RM75 原始 `ee_fb_405` 中的 D405 支架与外壳，固定在 `link7` 上。OmniPicker 通过固定关节连接到同一个 `link7`，因此相机与夹爪保持固定外参并同步运动；镜头沿夹爪工作方向安装，不会在运行时单独瞄准水果。场景的 RM75 初始状态和关节驱动目标均设为任务准备姿态 `[0, 0, 0, 88.99594, 0, 90.49582, 0]°`，避免启动物理仿真后回弹到竖直姿态。截图脚本为 `scripts/capture_cameras.py`，默认将两张 1280×720 PNG 保存到被 Git 忽略的 `outputs/screenshots/`。
+腕部相机复用 RM75 原始 `ee_fb_405` 中的 D405 支架与外壳，保持原生父变换并固定在 `link7` 末端；原组件的 `flange_basic` 保持启用，用来连接 link7 与 OmniPicker。OmniPicker 通过固定关节连接到同一个 `link7`，其作者态初始位姿与固定关节锚点一致，因此物理启动前后都不会悬空或瞬移。相机与夹爪保持固定外参并同步运动；镜头沿夹爪工作方向安装，不会在运行时单独瞄准水果。场景的 RM75 初始状态和关节驱动目标均设为任务准备姿态 `[0, 0, 0, 88.99594, 0, 90.49582, 0]°`，避免启动物理仿真后回弹到竖直姿态。截图脚本为 `scripts/capture_cameras.py`，默认将两张 1280×720 PNG 保存到被 Git 忽略的 `outputs/screenshots/`。
 
 启动脚本使用镜像内与宿主机同为 UID 1000 的 `ubuntu` 用户读取项目，同时将 Kit 的 cache、data 和 logs 映射到项目内被 Git 忽略的 `.cache/isaac-sim/`。这样既能读取当前严格权限下的 USD 资产，又不会因 `/isaac-sim/kit/cache` 不可写而导致渲染初始化失败。
 
