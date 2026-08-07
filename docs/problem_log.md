@@ -23,5 +23,18 @@
   4. 检查大面积黑屏、近裁剪、外壳遮挡和滚转方向。
   5. 覆盖 USD Xform 前读取并保留完整 `xformOpOrder`。
   6. 仿真关节姿态必须同时验证 state、drive target 和实际步进后的结果。
-- 验证：1280×720 腕部图中 OmniPicker 位于下方，香蕉居中、苹果可见；headless 场景加载、必需 Prim 检查和物理短步进通过。
+- 验证：当时的 1280×720 图中香蕉居中、苹果可见，headless 加载和物理短步进通过；但画面下方的大块黑白部件后来确认包含未停用的 AIDAL 末端，不能作为“只看到 OmniPicker”的最终验收，见 `CAM-20260807-02`。
 - 功能提交：`508ddba`（修复：校准腕部相机安装与任务姿态）。
+
+## CAM-20260807-02 腕部出现两套相机外观
+
+- 状态：已修复。
+- 影响：全局画面里腕部同时出现 D405 和另一套相机形状组件，容易误认为 OmniPicker 自带第二个相机。
+- 根因：组合机器人引用的 `RM75_aidal.usd` 在 `link7/ee_aidal` 直接加载了可见 AIDAL 末端组件，其中含名为 `camera` 的 Xform/网格；它不受基础资产 `link7/ee` 下的 `EE=None` 变体隐藏控制。启用 `ee_fb_405` 后，两套 RM75 末端外观同时可见。
+- 来源结论：额外组件来自 RM75，不来自 OmniPicker；最终场景中 OmniPicker 子树没有 `Camera` Prim，也没有名称含 camera/sensor/d405 的组件。
+- 最终修复：在组合层停用 `/World/RM75_OmniPicker/Realman_RM75/link7/ee_aidal`，只保留 `link7/ee/ee_fb_405` 的 D405、唯一腕部 `Camera` Prim和 OmniPicker。
+- 防复发检查：
+  1. 组合 RM75 末端时同时检查 `link7/ee/*` 变体组件和 `link7/*` 直挂组件。
+  2. 验证脚本必须断言直挂 `link7/ee_aidal` 非激活，并列出 OmniPicker 子树中的 `Camera` Prim。
+  3. 用全局渲染确认腕部只有一套相机外观，不能仅统计 `UsdGeom.Camera` 数量。
+- 验证：去重后的全局图只保留一套 D405 支架和 OmniPicker；腕部图下方可见圆柱形 OmniPicker。场景验证断言 `link7/ee_aidal` 非激活、OmniPicker 子树内 `Camera` Prim 列表为空。

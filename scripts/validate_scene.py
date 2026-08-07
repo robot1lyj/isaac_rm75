@@ -68,6 +68,30 @@ try:
         print(f"FASIM_FRUIT_PATHS {matching_paths[:100]}", flush=True)
         raise RuntimeError("scene is missing one or more required prims")
 
+    forbidden_active_prims = (
+        "/World/RM75_OmniPicker/Realman_RM75/link7/ee_aidal",
+    )
+    forbidden_results = {
+        path: stage.GetPrimAtPath(path).IsValid()
+        and stage.GetPrimAtPath(path).IsActive()
+        for path in forbidden_active_prims
+    }
+    print(f"FASIM_FORBIDDEN_ACTIVE {forbidden_results}", flush=True)
+    if any(forbidden_results.values()):
+        raise RuntimeError("scene still contains a conflicting RM75 end-effector")
+
+    omnipicker_camera_prims = [
+        prim.GetPath().pathString
+        for prim in stage.Traverse()
+        if prim.GetPath().pathString.startswith(
+            "/World/RM75_OmniPicker/OmniPicker"
+        )
+        and prim.GetTypeName() == "Camera"
+    ]
+    print(f"FASIM_OMNIPICKER_CAMERAS {omnipicker_camera_prims}", flush=True)
+    if omnipicker_camera_prims:
+        raise RuntimeError("OmniPicker unexpectedly contains a camera prim")
+
     timeline = omni.timeline.get_timeline_interface()
     timeline.play()
     for _ in range(30):

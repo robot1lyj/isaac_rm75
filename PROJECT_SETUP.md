@@ -10,7 +10,7 @@
 - 组合机器人：`assets/rm75_omnipicker.usda`
 - 项目入口场景：`scenes/rm75_omnipicker_fruit.usda`
 
-项目入口以仓库自带的 RM75 水果抓取场景为底层，停用其中原有的 Inspire 夹爪机器人实例，再加载 RM75 + OmniPicker 组合。OmniPicker 的独立 `root_joint` 被停用，并通过 `AssemblerFixedJoint` 固定到 RM75 的 `link7`。
+项目入口以仓库自带的 RM75 水果抓取场景为底层，停用其中原有的 Inspire 夹爪机器人实例，再加载 RM75 + OmniPicker 组合。OmniPicker 的独立 `root_joint` 被停用，并通过 `AssemblerFixedJoint` 固定到 RM75 的 `link7`。`RM75_aidal.usd` 还会在 `link7/ee_aidal` 直接加载一套带相机外观的 AIDAL 末端组件；组合层已明确停用它，只保留 OmniPicker 和 `ee_fb_405` D405。
 
 ## 启动
 

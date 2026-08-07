@@ -8,3 +8,4 @@
 - 验证：`capture_cameras.py` 生成 1280×720 场景/腕部截图；腕部图中夹爪位于下方且香蕉、苹果可见。
 - 验证：`validate_scene.py` 确认 RM75、link7、D405 Camera、OmniPicker 固定关节、苹果和香蕉 Prim 有效，并完成物理短步进。
 - 建立 Context OS 核心记忆、任务路由、自动提交规则以及问题防复发记录；本条随对应记忆功能提交保存。
+- 查明双相机外观均来自 RM75：停用 `RM75_aidal.usd` 直挂的 AIDAL 末端，只保留 D405；全局图和腕部图完成物体身份交叉验证。

@@ -16,6 +16,15 @@ def Xform "RM75_OmniPicker"
     {
         over "link7"
         {
+            # RM75_aidal.usd directly adds its own visible AIDAL end-effector
+            # (including a camera-shaped mesh) outside the EE variant group.
+            # OmniPicker is the selected gripper, so keep only the D405 mount.
+            over "ee_aidal" (
+                active = false
+            )
+            {
+            }
+
             over "ee"
             {
                 over "ee_fb_405"
