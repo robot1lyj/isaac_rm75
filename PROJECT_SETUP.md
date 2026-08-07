@@ -27,6 +27,13 @@ export ACCEPT_EULA=Y
 ./scripts/run_fruit_scene.sh robots/manipulators/Realman_RM75/env/grasp_fruits.usd
 ```
 
+当前项目使用两个相机：
+
+- 场景相机：`/World/project_scene_camera`
+- 腕部相机：`/World/RM75_OmniPicker/OmniPicker/gripper_base/wrist_camera`
+
+腕部相机是 `gripper_base` 的子节点，使用固定外参，会随 OmniPicker 一起平移和旋转。截图脚本为 `scripts/capture_cameras.py`，默认将两张 1280×720 PNG 保存到被 Git 忽略的 `outputs/screenshots/`。
+
 启动脚本使用镜像内与宿主机同为 UID 1000 的 `ubuntu` 用户读取项目，同时将 Kit 的 cache、data 和 logs 映射到项目内被 Git 忽略的 `.cache/isaac-sim/`。这样既能读取当前严格权限下的 USD 资产，又不会因 `/isaac-sim/kit/cache` 不可写而导致渲染初始化失败。
 
 可在容器内执行无界面加载与短步进验证：

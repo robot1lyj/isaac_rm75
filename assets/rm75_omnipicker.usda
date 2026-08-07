@@ -42,6 +42,17 @@ def Xform "RM75_OmniPicker"
                 quatf physics:localRot0 = (0.70710677, 0, 0, 0.70710677)
                 quatf physics:localRot1 = (1, 0, 0, 0)
             }
+
+            def Camera "wrist_camera"
+            {
+                float2 clippingRange = (0.01, 10)
+                float focalLength = 18
+                float focusDistance = 0.5
+                float horizontalAperture = 20.955
+                quatf xformOp:orient = (0.045100685, 0.015638446, 0.32723498, 0.94373655)
+                double3 xformOp:translate = (0.06, 0, 0.04)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+            }
         }
     }
 }

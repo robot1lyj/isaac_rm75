@@ -10,6 +10,17 @@
 
 over "World"
 {
+    def Camera "project_scene_camera"
+    {
+        float2 clippingRange = (0.01, 100)
+        float focalLength = 20
+        float focusDistance = 2
+        float horizontalAperture = 20.955
+        quatd xformOp:orient = (0.2635242871117958, 0.20537058149225737, 0.579377940009819, 0.7434373389800452)
+        double3 xformOp:translate = (1.4, 1.8, 1.8)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+    }
+
     # The source scene contains an RM75 with an Inspire gripper. Keep the
     # environment and fruit placement, but replace that robot instance.
     over "RM75_aidal" (
