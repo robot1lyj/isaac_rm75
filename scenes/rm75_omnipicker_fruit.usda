@@ -42,42 +42,49 @@ over "World"
             {
                 over "joint1"
                 {
+                    float drive:angular:physics:targetPosition = 0
                     float state:angular:physics:position = 0
                     float state:angular:physics:velocity = 0
                 }
 
                 over "joint2"
                 {
+                    float drive:angular:physics:targetPosition = 0
                     float state:angular:physics:position = 0
                     float state:angular:physics:velocity = 0
                 }
 
                 over "joint3"
                 {
+                    float drive:angular:physics:targetPosition = 0
                     float state:angular:physics:position = 0
                     float state:angular:physics:velocity = 0
                 }
 
                 over "joint4"
                 {
+                    float drive:angular:physics:targetPosition = 88.99594
                     float state:angular:physics:position = 88.99594
                     float state:angular:physics:velocity = 0
                 }
 
                 over "joint5"
                 {
+                    float drive:angular:physics:targetPosition = 0
                     float state:angular:physics:position = 0
                     float state:angular:physics:velocity = 0
                 }
 
                 over "joint6"
                 {
+                    float drive:angular:physics:targetPosition = 90.49582
                     float state:angular:physics:position = 90.49582
                     float state:angular:physics:velocity = 0
                 }
 
                 over "joint7"
                 {
+                    float drive:angular:physics:targetPosition = 0
                     float state:angular:physics:position = 0
                     float state:angular:physics:velocity = 0
                 }

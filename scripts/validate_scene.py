@@ -42,6 +42,10 @@ try:
     required_prims = (
         "/World/RM75_OmniPicker/Realman_RM75",
         "/World/RM75_OmniPicker/Realman_RM75/link7",
+        (
+            "/World/RM75_OmniPicker/Realman_RM75/link7/ee/ee_fb_405/"
+            "camera_stand_d405/d405/wrist_camera"
+        ),
         "/World/RM75_OmniPicker/OmniPicker",
         "/World/RM75_OmniPicker/OmniPicker/gripper_base",
         "/World/RM75_OmniPicker/OmniPicker/gripper_base/AssemblerFixedJoint",
