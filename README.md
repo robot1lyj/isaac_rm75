@@ -3,6 +3,7 @@
 FaSim-Isaac 是第五纪仿真平台的 Isaac Sim 资产快速部署仓库，旨在通过一键脚本将所有仿真所需的机器人 USD 模型与场景环境资产拉取到本地，并配置 ROS2 工作空间，方便用户快速搭建 Isaac Sim 仿真环境。
 
 > 本地 RM75 + OmniPicker 水果抓取组合及 Docker 启动方式见 [PROJECT_SETUP.md](PROJECT_SETUP.md)。
+> 项目维护先读 [AGENTS.md](AGENTS.md) 与 [核心记忆](docs/cache/kernel.md)，按 [上下文索引](docs/cache/context_index.md) 选择任务模式；问题复盘见 [docs/problem_log.md](docs/problem_log.md)。
 
 ## 快速开始
 

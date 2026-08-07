@@ -1,0 +1,26 @@
+# 项目维护规则
+
+- 默认产品：RM75 + OmniPicker 水果抓取 Isaac Sim 场景。
+- 默认工作区：`/storage1t/isaac_sim`；默认运行镜像：`fasim-isaac:5.1.0`。
+- 默认协作流程：读取核心记忆，完成一个独立功能，验证，再立即自动提交。
+- Git 强制规则：
+  - 每个完整功能、修复或记忆变更必须形成独立提交，不把不相关改动混入同一提交。
+  - 提交前运行与风险相称的验证以及 `git diff --check`；提交后检查 `git log -1` 和干净状态。
+  - 使用中文提交摘要；作者固定为 `linyongjia / 991348580@qq.com`。
+  - 自动提交入口：`bash /home/lyj/.codex/skills/git-lyj/scripts/auto_commit.sh <repo> "<中文摘要>"`。
+  - 未经明确要求不推送，不改写历史，不提交 `outputs/`、`.cache/`、数据集或大文件。
+- 子模块规则：`robots/` 与 `environment/fiveages_env/` 由主仓库固定提交管理；不把子模块里的临时修改混入主项目功能。
+- 运行边界：复用本地镜像，不擅自重建镜像；容器内以 `ubuntu` 用户运行，项目只读挂载，输出目录单独可写。
+- 相机验收必须查看真实渲染像素，并用全局视角交叉确认画面里的夹爪、货架、水果，不能只依据位姿或层级推断。
+- 产物规则：截图写到 `outputs/screenshots/`，属于可再生产物，不进入 Git。
+- 上下文预算：`kernel.md` 不超过 80 行，`context_index.md` 不超过 100 行，每个 mode 不超过 80 行。
+- 中断/压缩恢复：先核对最新用户目标、`pwd`、Git 根目录，再读取本文件、`docs/cache/kernel.md`、索引和一个相关 mode；执行 `git status --short` 与 `git log --oneline -5`。
+- 记忆归属：
+  - 本文件负责仓库级硬规则。
+  - `docs/cache/kernel.md` 负责默认运行链、写回和审计规则。
+  - `docs/cache/context_index.md` 只负责路由。
+  - `docs/cache/modes/*.md` 负责任务模式。
+  - `PROJECT_SETUP.md` 负责当前场景的稳定技术事实和命令。
+  - `docs/problem_log.md` 负责问题、根因、修复和防复发检查。
+  - `docs/run_log.md` 负责有意义的日期化验证结果；精确提交历史以 Git 为准。
+- 记忆写回：默认链路、入口、边界变化时在同一功能中更新其唯一归属文档；发生有意义的错误时更新问题日志；结束前执行记忆审计。
