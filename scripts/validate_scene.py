@@ -48,8 +48,12 @@ try:
             "camera_stand_d405/d405/wrist_camera"
         ),
         (
-            "/World/RM75_OmniPicker/Realman_RM75/link7/ee/ee_fb_405/"
-            "flange_basic"
+            "/World/RM75_OmniPicker/Realman_RM75/link7/ee/"
+            "ee_fb_405/R_Link_7_001"
+        ),
+        (
+            "/World/RM75_OmniPicker/Realman_RM75/link7/ee/"
+            "ee_fb_405/flange_basic"
         ),
         "/World/RM75_OmniPicker/OmniPicker",
         "/World/RM75_OmniPicker/OmniPicker/gripper_base",
@@ -85,6 +89,32 @@ try:
     if any(forbidden_results.values()):
         raise RuntimeError("scene still contains a conflicting RM75 end-effector")
 
+    integrated_d405_path = (
+        "/World/RM75_OmniPicker/Realman_RM75/link7/ee/ee_fb_405"
+    )
+    integrated_d405_visibility = UsdGeom.Imageable(
+        stage.GetPrimAtPath(integrated_d405_path)
+    ).ComputeVisibility()
+    print(
+        f"FASIM_INTEGRATED_D405_VISIBILITY {integrated_d405_visibility}",
+        flush=True,
+    )
+    if integrated_d405_visibility != "inherited":
+        raise RuntimeError("integrated ee_fb_405 replacement must be visible")
+
+    standard_link7_visual_path = (
+        "/World/RM75_OmniPicker/Realman_RM75/link7/visuals"
+    )
+    standard_link7_visibility = UsdGeom.Imageable(
+        stage.GetPrimAtPath(standard_link7_visual_path)
+    ).ComputeVisibility()
+    print(
+        f"FASIM_STANDARD_LINK7_VISIBILITY {standard_link7_visibility}",
+        flush=True,
+    )
+    if standard_link7_visibility != "invisible":
+        raise RuntimeError("standard link7 visual must be replaced by ee_fb_405")
+
     omnipicker_camera_prims = [
         prim.GetPath().pathString
         for prim in stage.Traverse()
@@ -100,15 +130,39 @@ try:
     d405_mount_path = (
         "/World/RM75_OmniPicker/Realman_RM75/link7/ee/ee_fb_405"
     )
-    d405_mount_translate = stage.GetPrimAtPath(d405_mount_path).GetAttribute(
-        "xformOp:translate"
-    ).Get()
+    d405_mount_translate = UsdGeom.Xformable(
+        stage.GetPrimAtPath(d405_mount_path)
+    ).GetLocalTransformation().ExtractTranslation()
     print(f"FASIM_D405_MOUNT_TRANSLATE {d405_mount_translate}", flush=True)
     if tuple(d405_mount_translate) != (0.0, 0.0, 0.0):
         raise RuntimeError("D405 mount has been displaced from the link7 end")
 
     link7_path = "/World/RM75_OmniPicker/Realman_RM75/link7"
     gripper_base_path = "/World/RM75_OmniPicker/OmniPicker/gripper_base"
+    fixed_joint_path = f"{gripper_base_path}/AssemblerFixedJoint"
+    fixed_joint = stage.GetPrimAtPath(fixed_joint_path)
+    fixed_joint_bodies = {
+        "body0": fixed_joint.GetRelationship("physics:body0").GetTargets(),
+        "body1": fixed_joint.GetRelationship("physics:body1").GetTargets(),
+    }
+    print(f"FASIM_FIXED_JOINT_BODIES {fixed_joint_bodies}", flush=True)
+    if [str(path) for path in fixed_joint_bodies["body0"]] != [link7_path]:
+        raise RuntimeError("OmniPicker must connect directly to link7")
+    if [str(path) for path in fixed_joint_bodies["body1"]] != [
+        gripper_base_path
+    ]:
+        raise RuntimeError("fixed joint body1 must be OmniPicker gripper_base")
+    fixed_joint_local_pos0 = fixed_joint.GetAttribute(
+        "physics:localPos0"
+    ).Get()
+    print(
+        f"FASIM_FIXED_JOINT_LOCAL_POS0 {fixed_joint_local_pos0}",
+        flush=True,
+    )
+    if (
+        Gf.Vec3d(fixed_joint_local_pos0) - Gf.Vec3d(0, 0, 0.0735)
+    ).GetLength() > 1e-6:
+        raise RuntimeError("OmniPicker anchor must match the D405 flange face")
 
     def fixed_joint_anchor_gap() -> float:
         xform_cache = UsdGeom.XformCache()
@@ -118,7 +172,7 @@ try:
         gripper_matrix = xform_cache.GetLocalToWorldTransform(
             stage.GetPrimAtPath(gripper_base_path)
         )
-        link7_anchor = link7_matrix.Transform(Gf.Vec3d(0, 0, 0.047))
+        link7_anchor = link7_matrix.Transform(Gf.Vec3d(fixed_joint_local_pos0))
         gripper_anchor = gripper_matrix.ExtractTranslation()
         return (link7_anchor - gripper_anchor).GetLength()
 

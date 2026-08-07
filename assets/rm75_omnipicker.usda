@@ -8,21 +8,18 @@
 def Xform "RM75_OmniPicker"
 {
     def Xform "Realman_RM75" (
-        prepend references = @../robots/manipulators/Realman_RM75/arm_with_ee/RM75_aidal.usd@
-        variants = {
-            string EE = "None"
-        }
+        prepend references = @../robots/manipulators/Realman_RM75/Realman_RM75.usd@
     )
     {
         over "link7"
         {
-            # RM75_aidal.usd directly adds its own visible AIDAL end-effector
-            # (including a camera-shaped mesh) outside the EE variant group.
-            # OmniPicker is the selected gripper, so keep only the D405 mount.
-            over "ee_aidal" (
-                active = false
-            )
+            # ee_fb_405 is a complete visual replacement for link7, not another
+            # rigid link in the kinematic chain. Keep the original link7 body and
+            # collisions, hide its standard visual, and show the integrated
+            # link7 shell, flange, camera bracket and D405 instead.
+            over "visuals"
             {
+                token visibility = "invisible"
             }
 
             over "ee"
@@ -30,12 +27,6 @@ def Xform "RM75_OmniPicker"
                 over "ee_fb_405"
                 {
                     token visibility = "inherited"
-
-                    over "R_Link_7_001" (
-                        active = false
-                    )
-                    {
-                    }
 
                     over "camera_stand_d405"
                     {
@@ -47,11 +38,8 @@ def Xform "RM75_OmniPicker"
                                 float focalLength = 11
                                 float focusDistance = 0.5
                                 float horizontalAperture = 20.955
-                                # The D405 housing extends toward local -X; its
-                                # optical face is at local +X. USD cameras look
-                                # along local -Z. This orientation points along
-                                # the gripper axis and rolls the image so that the
-                                # gripper appears at the lower edge of the frame.
+                                # The optical prim stays inside the official D405
+                                # body; the complete link7 replacement is not moved.
                                 quatf xformOp:orient = (0, 0.70710677, 0, -0.70710677)
                                 double3 xformOp:translate = (0.001, 0, 0)
                                 uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
@@ -70,7 +58,7 @@ def Xform "RM75_OmniPicker"
         # Match the fixed-joint frame before physics starts, avoiding a visible
         # gap and startup snap between link7, the flange and OmniPicker.
         quatd xformOp:orient = (0.7071067811865476, 0, 0, 0.7071067811865475)
-        double3 xformOp:translate = (0, 0, 0.8685)
+        double3 xformOp:translate = (0, 0, 0.895)
         uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
 
         over "root_joint" (
@@ -85,7 +73,7 @@ def Xform "RM75_OmniPicker"
             {
                 rel physics:body0 = </RM75_OmniPicker/Realman_RM75/link7>
                 rel physics:body1 = </RM75_OmniPicker/OmniPicker/gripper_base>
-                point3f physics:localPos0 = (0, 0, 0.047)
+                point3f physics:localPos0 = (0, 0, 0.0735)
                 point3f physics:localPos1 = (0, 0, 0)
                 quatf physics:localRot0 = (0.70710677, 0, 0, 0.70710677)
                 quatf physics:localRot1 = (1, 0, 0, 0)

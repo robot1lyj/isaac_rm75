@@ -4,13 +4,13 @@
 
 ## 已选资产
 
-- RM75：`robots/manipulators/Realman_RM75/arm_with_ee/RM75_aidal.usd`
+- RM75：`robots/manipulators/Realman_RM75/Realman_RM75.usd`
 - OmniPicker：`robots/grippers/OmniPicker/OmniPicker.usd`
 - 水果场景：`environment/fiveages_env/tasks/table_optical/grasp fruits.usd`
 - 组合机器人：`assets/rm75_omnipicker.usda`
 - 项目入口场景：`scenes/rm75_omnipicker_fruit.usda`
 
-项目入口以仓库自带的 RM75 水果抓取场景为底层，停用其中原有的 Inspire 夹爪机器人实例，再加载 RM75 + OmniPicker 组合。OmniPicker 的独立 `root_joint` 被停用，并通过 `AssemblerFixedJoint` 固定到 RM75 的 `link7`。`RM75_aidal.usd` 还会在 `link7/ee_aidal` 直接加载一套带相机外观的 AIDAL 末端组件；组合层已明确停用它，只保留 OmniPicker 和 `ee_fb_405` D405。
+项目入口以仓库自带的 RM75 水果抓取场景为底层，停用其中原有的 Inspire 夹爪机器人实例，再加载 RM75 + OmniPicker 组合。组合机器人使用不带 AIDAL 附件的 `Realman_RM75.usd`。完整 `ee_fb_405` 作为 `link7` 的外观替换件启用，普通 `link7/visuals` 隐藏，但原 link7 刚体、关节和碰撞保持不变。OmniPicker 是机器人根下的兄弟实例，独立 `root_joint` 被停用，并通过 `AssemblerFixedJoint` 直接连接 `link7 -> gripper_base`，不把相机、法兰和夹爪串成新的运动链。
 
 ## 启动
 
@@ -32,7 +32,7 @@ export ACCEPT_EULA=Y
 - 场景相机：`/World/project_scene_camera`
 - 腕部相机：`/World/RM75_OmniPicker/Realman_RM75/link7/ee/ee_fb_405/camera_stand_d405/d405/wrist_camera`
 
-腕部相机复用 RM75 原始 `ee_fb_405` 中的 D405 支架与外壳，保持原生父变换并固定在 `link7` 末端；原组件的 `flange_basic` 保持启用，用来连接 link7 与 OmniPicker。OmniPicker 通过固定关节连接到同一个 `link7`，其作者态初始位姿与固定关节锚点一致，因此物理启动前后都不会悬空或瞬移。相机与夹爪保持固定外参并同步运动；镜头沿夹爪工作方向安装，不会在运行时单独瞄准水果。场景的 RM75 初始状态和关节驱动目标均设为任务准备姿态 `[0, 0, 0, 88.99594, 0, 90.49582, 0]°`，避免启动物理仿真后回弹到竖直姿态。截图脚本为 `scripts/capture_cameras.py`，默认将两张 1280×720 PNG 保存到被 Git 忽略的 `outputs/screenshots/`。
+腕部相机复用完整 `ee_fb_405` 中的 link7 末端外壳、D405 支架和法兰，父变换保持原生零平移。官方几何中 D405 法兰安装面位于 link7 局部 `69.61–74.61 mm`，因此 OmniPicker 固定锚点使用相同法兰内偏置的 `73.5 mm`；不能套用 AIDAL + Inspire 配置的 `47 mm`。OmniPicker 作者态初始位姿同步为 `0.895 m`，物理启动前后不会悬空或瞬移。相机与夹爪保持固定外参并同步运动，且不会运行时单独瞄准水果。场景的 RM75 初始状态和关节驱动目标均设为任务准备姿态 `[0, 0, 0, 88.99594, 0, 90.49582, 0]°`。截图脚本为 `scripts/capture_cameras.py`，默认将两张 1280×720 PNG 保存到被 Git 忽略的 `outputs/screenshots/`。
 
 启动脚本使用镜像内与宿主机同为 UID 1000 的 `ubuntu` 用户读取项目，同时将 Kit 的 cache、data 和 logs 映射到项目内被 Git 忽略的 `.cache/isaac-sim/`。这样既能读取当前严格权限下的 USD 资产，又不会因 `/isaac-sim/kit/cache` 不可写而导致渲染初始化失败。
 
