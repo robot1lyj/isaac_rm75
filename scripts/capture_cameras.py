@@ -122,10 +122,21 @@ try:
     for _ in range(120):
         app.update()
 
-    from pxr import UsdGeom
+    actual_arm_joint_positions_deg = np.degrees(
+        np.asarray(
+            robot.get_joint_positions(joint_indices=arm_joint_indices)
+        )[0]
+    )
+    print(
+        f"FASIM_ARM_JOINTS target_deg={ARM_JOINT_POSITIONS_DEG} "
+        f"actual_deg={actual_arm_joint_positions_deg.tolist()}",
+        flush=True,
+    )
+
+    from pxr import Gf, UsdGeom
 
     xform_cache = UsdGeom.XformCache()
-    for prim_path in (
+    pose_paths = (
         WRIST_CAMERA_PATH,
         "/World/RM75_OmniPicker/Realman_RM75/link7",
         (
@@ -135,14 +146,36 @@ try:
         "/World/RM75_OmniPicker/OmniPicker/gripper_base",
         "/World/grasp_fruits/apple",
         "/World/grasp_fruits/banana",
-    ):
+    )
+    pose_matrices = {}
+    for prim_path in pose_paths:
         prim = stage.GetPrimAtPath(prim_path)
         matrix = xform_cache.GetLocalToWorldTransform(prim)
+        pose_matrices[prim_path] = matrix
         print(
             f"FASIM_POSE {prim_path} position={matrix.ExtractTranslation()} "
             f"rotation={matrix.ExtractRotationQuat()}",
             flush=True,
         )
+
+    gripper_base_path = "/World/RM75_OmniPicker/OmniPicker/gripper_base"
+    camera_matrix = pose_matrices[WRIST_CAMERA_PATH]
+    gripper_matrix = pose_matrices[gripper_base_path]
+    gripper_in_camera = camera_matrix.GetInverse().Transform(
+        gripper_matrix.ExtractTranslation()
+    )
+    camera_forward = camera_matrix.TransformDir(Gf.Vec3d(0, 0, -1))
+    gripper_axis = gripper_matrix.TransformDir(Gf.Vec3d(0, 0, 1))
+    axis_alignment = sum(
+        float(camera_forward[index] * gripper_axis[index])
+        for index in range(3)
+    ) / (camera_forward.GetLength() * gripper_axis.GetLength())
+    print(
+        "FASIM_WRIST_ALIGNMENT "
+        f"gripper_in_camera={gripper_in_camera} "
+        f"optical_tool_axis_dot={axis_alignment}",
+        flush=True,
+    )
 
     for camera, output_path in cameras:
         save_rgba(camera, output_path)

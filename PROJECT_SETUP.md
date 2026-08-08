@@ -32,7 +32,7 @@ export ACCEPT_EULA=Y
 - 场景相机：`/World/project_scene_camera`
 - 腕部相机：`/World/RM75_OmniPicker/Realman_RM75/link7/ee/ee_fb_405/camera_stand_d405/d405/wrist_camera`
 
-腕部相机复用完整 `ee_fb_405` 中的 link7 末端外壳、D405 支架和法兰，父变换保持原生零平移。官方几何中 D405 法兰安装面位于 link7 局部 `69.61–74.61 mm`，因此 OmniPicker 固定锚点使用相同法兰内偏置的 `73.5 mm`；不能套用 AIDAL + Inspire 配置的 `47 mm`。OmniPicker 作者态初始位姿同步为 `0.895 m`，物理启动前后不会悬空或瞬移。相机与夹爪保持固定外参并同步运动，且不会运行时单独瞄准水果。场景的 RM75 初始状态和关节驱动目标均设为任务准备姿态 `[0, 0, 0, 88.99594, 0, 90.49582, 0]°`。截图脚本为 `scripts/capture_cameras.py`，默认将两张 1280×720 PNG 保存到被 Git 忽略的 `outputs/screenshots/`。
+腕部相机复用完整 `ee_fb_405` 中的 link7 末端外壳、D405 支架和法兰，父变换保持原生零平移。官方几何中 D405 法兰安装面位于 link7 局部 `69.61–74.61 mm`，因此 OmniPicker 固定锚点使用相同法兰内偏置的 `73.5 mm`；不能套用 AIDAL + Inspire 配置的 `47 mm`。OmniPicker 作者态初始位姿同步为 `0.895 m`，物理启动前后不会悬空或瞬移。相机与夹爪保持固定外参并同步运动，且不会运行时单独瞄准水果。场景的 RM75 初始状态和关节驱动目标均设为任务准备姿态 `[0, 0, 0, 88.99594, 0, 90.49582, 0]°`。截图脚本为 `scripts/capture_cameras.py`，默认将两张 1280×720 PNG 保存到被 Git 忽略的 `outputs/screenshots/`，并输出目标/实际关节角、关键 Prim 位姿以及相机光轴与夹爪工作轴的对齐数据。
 
 启动脚本使用镜像内与宿主机同为 UID 1000 的 `ubuntu` 用户读取项目，同时将 Kit 的 cache、data 和 logs 映射到项目内被 Git 忽略的 `.cache/isaac-sim/`。这样既能读取当前严格权限下的 USD 资产，又不会因 `/isaac-sim/kit/cache` 不可写而导致渲染初始化失败。
 
