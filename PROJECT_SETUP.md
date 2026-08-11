@@ -2,6 +2,27 @@
 
 当前项目复用本机的 `fasim-isaac:5.1.0` 镜像，不重新构建 Isaac Sim。
 
+## 原版 FASIM 抓放基线
+
+第一阶段可直接运行仓库原版、未改动的
+`robots/manipulators/Realman_RM75/env/grasp_fruits.usd`：
+
+```bash
+export ACCEPT_EULA=Y
+./scripts/run_original_pick_place.sh
+```
+
+脚本只读挂载仓库，不保存或修改 USD；它驱动原版 `/World/RM75_aidal`
+及 Inspire 夹爪，依次完成接近、闭合、抬升、搬运、释放和撤离，并把全局相机
+关键帧及 `result.json` 写入被 Git 忽略的
+`outputs/original_rm75_pick_place/`。脚本会拒绝加载项目改造后的
+`/World/RM75_OmniPicker`。
+
+原版 Inspire 夹爪子树没有应用 `UsdPhysics.CollisionAPI`，因此夹指虽然能闭合，
+却不能靠接触力夹住苹果。当前基线在闭合后于 session layer 临时创建固定约束、
+释放时停用；该约束不会写回原始 USD。它用于先验证抓放技能和数据链路，不能当作
+最终接触物理。后续重做 USD 时应给夹指/软垫补齐碰撞体，再移除这个运行时适配。
+
 ## 已选资产
 
 - RM75：`robots/manipulators/Realman_RM75/Realman_RM75.usd`
