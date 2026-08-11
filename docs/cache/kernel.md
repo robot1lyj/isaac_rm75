@@ -2,12 +2,16 @@
 
 新会话默认读取 `AGENTS.md` 和本文件，再根据 `context_index.md` 只加载一个最相关 mode。
 
-## 默认事实
+## 默认事实（重启路线）
 
-- 产品：RM75 + OmniPicker 水果抓取场景，入口为 `scenes/rm75_omnipicker_fruit.usda`。
+- 最终目标：ROS 2-first 的 RM75 + OmniPicker 水果抓取环境，接入 MimicGen/robomimic
+  自动生成数据集；架构真相见 `docs/architecture/ros2_mimicgen.md`。
 - 工作区：`/storage1t/isaac_sim`。
-- 运行：本地 Docker 镜像 `fasim-isaac:5.1.0`，脚本入口 `scripts/run_fruit_scene.sh`。
-- 校验：`scripts/validate_scene.py`；双相机截图：`scripts/capture_cameras.py`。
+- 运行：本地 Docker 镜像 `fasim-isaac:5.1.0`，版本文件为 5.1.0-rc.19 构建。
+- ROS 2：镜像内嵌 Humble/Jazzy `rclpy` 与 bridge；第一阶段单容器，当前没有完整
+  `ros2` CLI、`robot_state_publisher`、`xacro`、RViz2 或 MoveIt 2。
+- 旧入口、旧脚本和旧 USD 只作 legacy 对照，不是当前默认产品入口。
+- 旧内容的边界清单见 `docs/legacy/README.md`；迁移完成前不直接删除历史资产。
 - 稳定技术细节与完整命令由 `PROJECT_SETUP.md` 唯一负责。
 
 ## 硬边界
@@ -17,6 +21,7 @@
 - `outputs/`、`.cache/`、数据集、权重不提交。
 - 不访问或初始化当前任务不需要的私有资产。
 - 相机不得按水果位置动态瞄准；腕部相机与夹爪必须保持固定外参并随末端同步运动。
+- MimicGen 环境的 reset、step、目标/对象位姿和成功信号必须可自动测试。
 
 ## 功能完成与自动提交
 

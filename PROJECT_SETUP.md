@@ -1,8 +1,25 @@
 # RM75 + OmniPicker 水果抓取项目
 
-当前项目复用本机的 `fasim-isaac:5.1.0` 镜像，不重新构建 Isaac Sim。
+当前项目复用本机的 `fasim-isaac:5.1.0` 镜像，不重新构建 Isaac Sim。镜像内
+`/isaac-sim/VERSION` 为 `5.1.0-rc.19+release.26219.9c81211b.gl`，Python 为
+3.11.13，并包含 Humble/Jazzy bridge、`isaacsim.ros2.bridge` 和
+`isaacsim.ros2.urdf`。内置 Humble `rclpy` 和常用消息实测可创建节点并发布消息，
+第一阶段用单个 FASIM 容器完成 ROS 2 模型导入和控制；镜像不含 `ros2` CLI、
+`robot_state_publisher`、`xacro`、RViz2 或 MoveIt 2。宿主机 Ubuntu 20.04 只有
+ROS 1 Noetic，不作为 ROS 2 运行环境。ROS 2-first 重建路线见
+`docs/reference/isaac_sim_5_1_ros2_first.md`。
 
-## 原版 FASIM 抓放基线
+## 当前重启入口（唯一有效路线）
+
+当前不以既有水果场景或旧抓放脚本作为新功能入口。先建立权威 RM75 + OmniPicker
+ROS 2 description，用镜像内嵌 `rclpy` parameter node 提供 `robot_description`，
+再用 `isaacsim.ros2.urdf` 导入分层 USD，最后用 ROS 2 topic/service 控制和录制。
+最终目标是 robomimic/MimicGen 环境接口和自动生成数据集，阶段门禁写在
+`docs/architecture/ros2_mimicgen.md`。
+
+下面的 FASIM 抓放和旧组合场景内容全部是历史迁移参考，不是当前入口。
+
+## 历史实现（legacy，仅迁移参考）
 
 第一阶段可直接运行仓库原版、未改动的
 `robots/manipulators/Realman_RM75/env/grasp_fruits.usd`：

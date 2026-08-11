@@ -10,6 +10,7 @@
 ## 模式路由
 
 - 修改代码、USD、脚本、文档并提交：`docs/cache/modes/code_change.md`。
+- ROS 2-first 模型、控制、数据和 MimicGen：`docs/cache/modes/ros2_mimicgen.md`。
 - 调整 RM75、OmniPicker、腕部/全局相机或截图：`docs/cache/modes/simulation_camera.md`。
 - Docker、镜像、启动、端口、cache 映射：`docs/cache/modes/deployment.md`。
 - 排查失败、错误判断、黑屏、遮挡、回归：`docs/cache/modes/incident_review.md`。
@@ -20,11 +21,14 @@
 - 问题、根因、修复和防复发：`docs/problem_log.md`。
 - 日期化验证和重要功能提交：`docs/run_log.md`。
 - 稳定设计决策：`docs/decisions/`。
+- 当前重启架构：`docs/architecture/ros2_mimicgen.md`。
+- 历史实现隔离：`docs/legacy/README.md`。
 - 长技术资料入口：`docs/reference/00_reference_index.md`。
 
 ## 快速路由
 
 - 用户说“改功能/修代码/提交”：读取 `code_change.md`。
+- 用户说“重新开始/ROS 2 导入/控制/MimicGen”：读取 `ros2_mimicgen.md`。
 - 用户说“腕部相机/夹爪画面/全局相机/VLA 数据”：读取 `simulation_camera.md`。
 - 用户说“启动/容器/镜像/端口”：读取 `deployment.md`。
 - 用户指出“又错了/看不到/遮挡/方向不对”：读取 `incident_review.md` 和 `docs/problem_log.md`。

@@ -2,6 +2,18 @@
 
 本文件只记录有意义的完成结果。精确提交历史、作者和时间以 Git 为准。
 
+## 2026-08-11（重启基线）
+
+- 固定运行镜像 `fasim-isaac:5.1.0`，容器 `/isaac-sim/VERSION` 为
+  `5.1.0-rc.19+release.26219.9c81211b.gl`，Python 3.11.13。
+- 实测镜像内嵌 Humble `rclpy`、`sensor_msgs`、`geometry_msgs`、`tf2_ros` 可创建
+  节点并发布消息；确认没有 `ros2` CLI、`robot_state_publisher`、`xacro`、RViz2、
+  MoveIt 2。第一阶段采用单容器 ROS 2-first 路线。
+- 读取并抽帧检查 Bilibili FaSim 导入视频；可复用关节驱动、夹爪碰撞/材质、mesh
+  scale、Robot Assembler 和 ROS 2 Graph 的验收经验，但视频导入入口不是 ROS 2
+  URDF node。
+- 将当前架构和上下文路由切换到 ROS 2-first → MimicGen；旧抓放实现明确标为 legacy。
+
 ## 2026-08-07
 
 - `508ddba`：完成 RM75 原 D405 支架与 OmniPicker 的腕部相机校准。
