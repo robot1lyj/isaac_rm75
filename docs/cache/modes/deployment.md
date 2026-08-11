@@ -9,11 +9,11 @@
 - 容器用户：`ubuntu`，`HOME=/home/ubuntu`。
 - 项目只读挂载到 `/workspace/FaSim-Isaac`。
 - cache/data/logs 分别挂载到 `/isaac-sim/kit/{cache,data,logs}`。
-- 完整启动命令由 `scripts/run_fruit_scene.sh` 和 `PROJECT_SETUP.md` 负责。
+- 空 Stage GUI 启动命令由 `scripts/run_isaac_gui.sh` 和 `PROJECT_SETUP.md` 负责。
 
 ## 验证
 
-- 启动前确认镜像存在、GPU 可用、场景存在、EULA 已接受。
+- 启动前确认镜像存在、GPU 可用、EULA 已接受，并让 `outputs/gui_assembly/` 可写。
 - 修改场景后先做 headless 加载和短步进，再恢复长期运行容器。
 - 端口冲突或已有同名容器时先只读检查状态，不直接删除。
 

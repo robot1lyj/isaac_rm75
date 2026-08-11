@@ -8,7 +8,7 @@
 - `scripts/run_original_pick_place.py`、`scripts/run_original_pick_place.sh`；
 - `scripts/export_original_episode_hdf5.py`；
 - `scripts/fasim_mimicgen_pose_adapter.py`；
-- `scripts/run_fruit_scene.sh`、`scripts/validate_scene.py`、`scripts/capture_cameras.py`；
+- `scripts/validate_scene.py`、`scripts/capture_cameras.py`；
 - `assets/rm75_omnipicker.usda` 和 `scenes/rm75_omnipicker_fruit.usda`；
 - `outputs/` 中的旧实验产物（不进 Git）。
 

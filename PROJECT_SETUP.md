@@ -89,22 +89,34 @@ MimicGen、robomimic 和 h5py，官方在线生成循环仍需后续环境依赖
 - 组合机器人：`assets/rm75_omnipicker.usda`
 - 项目入口场景：`scenes/rm75_omnipicker_fruit.usda`
 
-项目入口以仓库自带的 RM75 水果抓取场景为底层，停用其中原有的 Inspire 夹爪机器人实例，再加载 RM75 + OmniPicker 组合。组合机器人使用不带 AIDAL 附件的 `Realman_RM75.usd`。完整 `ee_fb_405` 作为 `link7` 的外观替换件启用，普通 `link7/visuals` 隐藏，但原 link7 刚体、关节和碰撞保持不变。OmniPicker 是机器人根下的兄弟实例，独立 `root_joint` 被停用，并通过 `AssemblerFixedJoint` 直接连接 `link7 -> gripper_base`，不把相机、法兰和夹爪串成新的运动链。
+仓库中已有的 RM75 + OmniPicker 水果组合只作为历史迁移参考：它使用不带 AIDAL
+附件的 `Realman_RM75.usd`、完整 `ee_fb_405` 末端外观和
+`AssemblerFixedJoint`。当前建模不从该组合继续，而是从空 Stage 重新引用资产并逐步
+完成装配；相机、法兰和夹爪仍不得串成新的运动链。
 
-## 启动
+## GUI 空 Stage 启动（当前建模入口）
 
-先阅读并接受 NVIDIA Isaac Sim EULA，然后启动：
+先阅读并接受 NVIDIA Isaac Sim EULA，然后启动不加载任何场景的 GUI：
 
 ```bash
 export ACCEPT_EULA=Y
-./scripts/run_fruit_scene.sh
+./scripts/run_isaac_gui.sh
 ```
 
-要对照仓库原始场景，可传入相对路径：
+该脚本使用 `fasim-isaac:5.1.0` 的 WebRTC streaming 入口，项目挂载为只读，
+仅 `outputs/gui_assembly/` 可写。进入 GUI 后从 `File > New Stage` 开始，
+再逐个 Reference RM75、D405 支架/传感器和 OmniPicker；不得从历史水果场景开始。
+组合 USD 在 GUI 中保存到：
 
-```bash
-./scripts/run_fruit_scene.sh robots/manipulators/Realman_RM75/env/grasp_fruits.usd
+```text
+/workspace/FaSim-Isaac/outputs/gui_assembly/
 ```
+
+对应宿主机目录为 `outputs/gui_assembly/`。
+
+旧水果场景和旧组合文件仍只作迁移参考，不再作为 GUI 启动参数。
+
+## 历史组合场景参考
 
 当前项目使用两个相机：
 
