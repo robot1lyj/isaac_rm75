@@ -5,7 +5,7 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 IMAGE="${FASIM_IMAGE:-fasim-isaac:5.1.0}"
 OUTPUT_REL="${1:-outputs/original_rm75_pick_place}"
 CACHE_ROOT="$REPO_ROOT/.cache/isaac-sim"
-EXTRA_ARGS=()
+EXTRA_ARGS=(--rotate-output-ccw)
 
 if [ "${RECORD_DATASET:-0}" = "1" ]; then
     EXTRA_ARGS+=(
@@ -49,4 +49,7 @@ if [ "${RECORD_DATASET:-0}" = "1" ]; then
     python3 "$REPO_ROOT/scripts/export_original_episode_hdf5.py" \
         "$REPO_ROOT/$OUTPUT_REL/episode_raw.npz" \
         "$REPO_ROOT/$OUTPUT_REL/demo_0.hdf5"
+    python3 "$REPO_ROOT/scripts/export_episode_mp4.py" \
+        "$REPO_ROOT/$OUTPUT_REL/demo_0.hdf5" \
+        "$REPO_ROOT/$OUTPUT_REL/pick_place_ccw.mp4"
 fi

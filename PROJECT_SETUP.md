@@ -18,10 +18,12 @@ export ACCEPT_EULA=Y
 `outputs/original_rm75_pick_place/`。脚本会拒绝加载项目改造后的
 `/World/RM75_OmniPicker`。
 
-原版 Inspire 夹爪子树没有应用 `UsdPhysics.CollisionAPI`，因此夹指虽然能闭合，
-却不能靠接触力夹住苹果。当前基线在闭合后于 session layer 临时创建固定约束、
-释放时停用；该约束不会写回原始 USD。它用于先验证抓放技能和数据链路，不能当作
-最终接触物理。后续重做 USD 时应给夹指/软垫补齐碰撞体，再移除这个运行时适配。
+原版 Inspire 夹爪包含 `collisions/pad/mesh` 网格，但没有应用
+`UsdPhysics.CollisionAPI`，因此原始夹指会直接穿过苹果。当前基线在 session layer
+把左右 pad 碰撞网格复制为凸包碰撞体，降低夹持力并从苹果中心闭合，阻止视觉穿模；
+搬运仍使用临时固定约束，释放时先张开夹爪、停用约束并清零瞬态刚体速度。所有
+适配都不会写回原始 USD。它用于先验证抓放技能和数据链路，不能当作最终接触物理；
+后续新 USD 应正式启用夹指碰撞和接触摩擦，再移除运行时约束。
 
 录制一集带 RGB 的数据并转换为 HDF5：
 
@@ -31,11 +33,17 @@ RECORD_DATASET=1 ACCEPT_EULA=Y \
 ```
 
 输出 `demo_0.hdf5` 采用 `data/demo_0` 单集结构，包含 7 维 TCP 增量/夹爪
-动作、关节位置与速度、640×360 RGB、TCP/目标/苹果/放置目标 4×4 位姿、阶段、
+动作、关节位置与速度、逆时针旋转后的 360×640 RGB、TCP/目标/苹果/放置目标
+4×4 位姿、阶段、
 奖励和完成标志。`datagen_info` 下提供 MimicGen 所需的 `eef_pose`、
 `target_pose`、`gripper_action`、`object_poses` 和 `subtask_term_signals`。
 导出器会检查全字段等长、有限数、RGB 像素变化、成功标志，以及抓取和放置信号
 各有且仅有一次 0→1 跳变。
+
+同一命令还会把 RGB 序列导出为 `pick_place_ccw.mp4`：H.264/yuv420p、10 FPS，
+可直接转发。原版全局相机的画面 up 与投影后的世界 Z 轴相差约 `83.9°`，所以横倒
+来自相机 authored roll，不是场景整体旋转；脚本统一对截图、数据和视频做逆时针
+90° 像素旋转，不改相机 USD 位姿。
 
 这是一集“面向 MimicGen 的源示教”，不是已经接通官方 MimicGen 生成器：当前
 HDF5 的环境类型明确标为 `isaac_sim_raw`。批量自动生成前还需实现 Isaac Sim 的
