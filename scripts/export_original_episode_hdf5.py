@@ -10,6 +10,8 @@ from pathlib import Path
 import h5py
 import numpy as np
 
+from fasim_mimicgen_pose_adapter import FaSimMimicGenPoseAdapter
+
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser()
@@ -84,6 +86,25 @@ def main() -> None:
         raise ValueError("grasp transition must occur before place transition")
     if not metadata.get("success", False):
         raise ValueError("raw episode is not marked successful")
+
+    adapter = FaSimMimicGenPoseAdapter(
+        position_scale_m=float(metadata["position_action_scale_m"]),
+        rotation_scale_rad=float(metadata["rotation_action_scale_rad"]),
+    )
+    reconstructed_targets = np.stack(
+        [
+            adapter.action_to_target_pose(eef_pose, action)
+            for eef_pose, action in zip(arrays["eef_pose"], arrays["actions"])
+        ]
+    )
+    target_pose_error = float(
+        np.max(np.abs(reconstructed_targets - arrays["target_pose"]))
+    )
+    if target_pose_error > 1e-5:
+        raise ValueError(
+            "actions and target poses are not mutually consistent: "
+            f"max_error={target_pose_error:.8f}"
+        )
 
     args.destination.parent.mkdir(parents=True, exist_ok=True)
     with h5py.File(args.destination, "w") as output:
@@ -160,7 +181,8 @@ def main() -> None:
     print(
         "ORIGINAL_EPISODE_HDF5 "
         f"{args.destination} samples={sample_count} size_mb={size_mb:.2f} "
-        f"grasp_transition={grasp_transition} place_transition={place_transition}"
+        f"grasp_transition={grasp_transition} place_transition={place_transition} "
+        f"target_pose_error={target_pose_error:.2e}"
     )
 
 

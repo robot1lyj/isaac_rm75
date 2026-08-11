@@ -269,6 +269,7 @@ try:
         _, eef_rotation = world_pose(GRIPPER_BASE_PATH)
         apple_position, apple_rotation = world_pose(APPLE_PATH)
         delta_position = np.clip((target_position - eef_position) / 0.05, -1.0, 1.0)
+        action_target_position = eef_position + delta_position * 0.05
         gripper_action = (
             1.0
             if abs(gripper_target - GRIPPER_OPEN)
@@ -287,7 +288,9 @@ try:
             np.asarray(robot.get_joint_velocities())[0].astype(np.float32)
         )
         samples["eef_pose"].append(pose_matrix(eef_position, eef_rotation))
-        samples["target_pose"].append(pose_matrix(target_position, eef_rotation))
+        samples["target_pose"].append(
+            pose_matrix(action_target_position, eef_rotation)
+        )
         samples["apple_pose"].append(pose_matrix(apple_position, apple_rotation))
         samples["place_target_pose"].append(
             pose_matrix(PLACE_POSITION, np.eye(3, dtype=np.float64))
@@ -618,6 +621,7 @@ try:
                         "gripper(+1=open,-1=closed)"
                     ),
                     "position_action_scale_m": 0.05,
+                    "rotation_action_scale_rad": 0.25,
                     "grasp_mode": result["grasp_mode"],
                     "success": success,
                 },

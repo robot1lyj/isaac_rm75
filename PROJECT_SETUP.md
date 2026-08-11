@@ -50,6 +50,20 @@ HDF5 的环境类型明确标为 `isaac_sim_raw`。批量自动生成前还需�
 robomimic 环境包装和 MimicGen 环境接口，使动作与目标位姿可双向转换，并提供
 reset、step、对象位姿和成功判定。
 
+动作/位姿换算的框架无关核心已位于
+`scripts/fasim_mimicgen_pose_adapter.py`，提供未来 `MG_EnvInterface` 所需的
+`target_pose_to_action`、`action_to_target_pose` 和
+`action_to_gripper_action` 语义。位置动作尺度为 `0.05 m`，旋转动作尺度为
+`0.25 rad`。可在不启动 Isaac Sim 的情况下验证：
+
+```bash
+python3 scripts/fasim_mimicgen_pose_adapter.py --self-test
+```
+
+HDF5 导出器会逐帧使用同一适配器从 action 重建 target pose，最大元素误差必须
+小于 `1e-5`；这能避免把远端航点误存成单步控制目标。当前镜像尚未安装
+MimicGen、robomimic 和 h5py，官方在线生成循环仍需后续环境依赖或云服务器。
+
 ## 已选资产
 
 - RM75：`robots/manipulators/Realman_RM75/Realman_RM75.usd`
