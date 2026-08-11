@@ -13,6 +13,11 @@
   scale、Robot Assembler 和 ROS 2 Graph 的验收经验，但视频导入入口不是 ROS 2
   URDF node。
 - 将当前架构和上下文路由切换到 ROS 2-first → MimicGen；旧抓放实现明确标为 legacy。
+- 新增 `scripts/run_isaac_gui.sh`，删除旧的 `scripts/run_fruit_scene.sh`；空 Stage GUI
+  使用 `fasim-isaac:5.1.0` WebRTC streaming 启动，项目只读挂载，
+  `outputs/gui_assembly/` 单独可写。Shell 语法和帮助命令通过。
+- 停止旧的 `fasim-rm75-fruit` 场景容器后启动新空 Stage 容器；日志确认
+  `Streaming server started`、Isaac Sim `5.1.0-rc.19` 和 `app ready`，未加载任何项目场景。
 
 ## 2026-08-07
 
