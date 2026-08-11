@@ -22,6 +22,8 @@
 - 日期化验证和重要功能提交：`docs/run_log.md`。
 - 稳定设计决策：`docs/decisions/`。
 - 当前重启架构：`docs/architecture/ros2_mimicgen.md`。
+- GUI 从空 Stage 装配 RM75、D405 和 OmniPicker：
+  `docs/tutorials/rm75_omnipicker_gui_assembly.md`。
 - 历史实现隔离：`docs/legacy/README.md`。
 - 长技术资料入口：`docs/reference/00_reference_index.md`。
 
@@ -31,4 +33,6 @@
 - 用户说“重新开始/ROS 2 导入/控制/MimicGen”：读取 `ros2_mimicgen.md`。
 - 用户说“腕部相机/夹爪画面/全局相机/VLA 数据”：读取 `simulation_camera.md`。
 - 用户说“启动/容器/镜像/端口”：读取 `deployment.md`。
+- 用户说“从空 Stage 装配机械臂/夹爪/支架”：读取
+  `docs/tutorials/rm75_omnipicker_gui_assembly.md` 和 `deployment.md`。
 - 用户指出“又错了/看不到/遮挡/方向不对”：读取 `incident_review.md` 和 `docs/problem_log.md`。

@@ -5,6 +5,8 @@
 - 当前场景稳定技术说明：`PROJECT_SETUP.md`。
 - Isaac Sim 5.1.0 ROS 2 导入、控制与官方教程阅读入口：
   `docs/reference/isaac_sim_5_1_ros2_first.md`。
+- 从空 Stage 以 GUI 装配 RM75、D405 末端和 OmniPicker：
+  `docs/tutorials/rm75_omnipicker_gui_assembly.md`。
 - RM75 原始资产：`robots/manipulators/Realman_RM75/`。
 - OmniPicker 原始资产：`robots/grippers/OmniPicker/`。
 - 详细问题复盘：`docs/problem_log.md`。
