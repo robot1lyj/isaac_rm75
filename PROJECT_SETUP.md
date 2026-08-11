@@ -23,6 +23,25 @@ export ACCEPT_EULA=Y
 释放时停用；该约束不会写回原始 USD。它用于先验证抓放技能和数据链路，不能当作
 最终接触物理。后续重做 USD 时应给夹指/软垫补齐碰撞体，再移除这个运行时适配。
 
+录制一集带 RGB 的数据并转换为 HDF5：
+
+```bash
+RECORD_DATASET=1 ACCEPT_EULA=Y \
+  ./scripts/run_original_pick_place.sh outputs/original_rm75_pick_place_dataset
+```
+
+输出 `demo_0.hdf5` 采用 `data/demo_0` 单集结构，包含 7 维 TCP 增量/夹爪
+动作、关节位置与速度、640×360 RGB、TCP/目标/苹果/放置目标 4×4 位姿、阶段、
+奖励和完成标志。`datagen_info` 下提供 MimicGen 所需的 `eef_pose`、
+`target_pose`、`gripper_action`、`object_poses` 和 `subtask_term_signals`。
+导出器会检查全字段等长、有限数、RGB 像素变化、成功标志，以及抓取和放置信号
+各有且仅有一次 0→1 跳变。
+
+这是一集“面向 MimicGen 的源示教”，不是已经接通官方 MimicGen 生成器：当前
+HDF5 的环境类型明确标为 `isaac_sim_raw`。批量自动生成前还需实现 Isaac Sim 的
+robomimic 环境包装和 MimicGen 环境接口，使动作与目标位姿可双向转换，并提供
+reset、step、对象位姿和成功判定。
+
 ## 已选资产
 
 - RM75：`robots/manipulators/Realman_RM75/Realman_RM75.usd`

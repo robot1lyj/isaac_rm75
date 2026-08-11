@@ -35,6 +35,8 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument("--width", type=int, default=1280)
     parser.add_argument("--height", type=int, default=720)
+    parser.add_argument("--record-npz")
+    parser.add_argument("--record-stride", type=int, default=12)
     return parser.parse_args()
 
 
@@ -124,6 +126,38 @@ try:
     gripper_link_index = robot.get_link_index("gripper_base")
     jacobian_index = gripper_link_index - 1
     joint_limits = np.asarray(robot.get_dof_limits())[0, arm_indices]
+    phase_ids = {
+        "open_initial": 0,
+        "pregrasp": 1,
+        "grasp": 2,
+        "grasp_close": 3,
+        "attach": 4,
+        "lift": 5,
+        "preplace": 6,
+        "place": 7,
+        "release": 8,
+        "retreat": 9,
+        "settle": 10,
+    }
+    samples = {
+        "actions": [],
+        "joint_pos": [],
+        "joint_vel": [],
+        "eef_pose": [],
+        "target_pose": [],
+        "apple_pose": [],
+        "place_target_pose": [],
+        "rgb": [],
+        "phase": [],
+        "grasp_signal": [],
+        "place_signal": [],
+        "frame": [],
+    }
+    recorder = {
+        "frame": 0,
+        "grasp_signal": 0,
+        "place_signal": 0,
+    }
 
     def world_pose(path: str) -> tuple[np.ndarray, np.ndarray]:
         matrix = UsdGeom.XformCache().GetLocalToWorldTransform(
@@ -150,30 +184,87 @@ try:
         right, _ = world_pose(RIGHT_PAD_PATH)
         return (left + right) * 0.5
 
-    def capture(name: str) -> Path:
-        for _ in range(8):
-            APP.update()
+    def pose_matrix(position: np.ndarray, rotation: np.ndarray) -> np.ndarray:
+        pose = np.eye(4, dtype=np.float32)
+        pose[:3, :3] = rotation.astype(np.float32)
+        pose[:3, 3] = position.astype(np.float32)
+        return pose
+
+    def camera_rgb() -> np.ndarray:
         rgba = camera.get_rgba()
         if rgba is None or np.asarray(rgba).size == 0:
-            raise RuntimeError(f"camera returned no pixels for {name}")
+            raise RuntimeError("camera returned no pixels while recording")
         pixels = np.asarray(rgba)
         if pixels.dtype != np.uint8:
             if np.nanmax(pixels) <= 1.0:
                 pixels = pixels * 255.0
             pixels = np.clip(pixels, 0, 255).astype(np.uint8)
+        return pixels[:, :, :3].copy()
+
+    def record_sample(
+        phase: str,
+        target_position: np.ndarray,
+        gripper_target: float,
+        force: bool = False,
+    ) -> None:
+        if ARGS.record_npz is None:
+            return
+        recorder["frame"] += 1
+        if not force and recorder["frame"] % ARGS.record_stride:
+            return
+        eef_position = tcp_position()
+        _, eef_rotation = world_pose(GRIPPER_BASE_PATH)
+        apple_position, apple_rotation = world_pose(APPLE_PATH)
+        delta_position = np.clip((target_position - eef_position) / 0.05, -1.0, 1.0)
+        gripper_action = 1.0 if gripper_target >= 0.5 * GRIPPER_OPEN else -1.0
+        samples["actions"].append(
+            np.concatenate((delta_position, np.zeros(3), (gripper_action,))).astype(
+                np.float32
+            )
+        )
+        samples["joint_pos"].append(
+            np.asarray(robot.get_joint_positions())[0].astype(np.float32)
+        )
+        samples["joint_vel"].append(
+            np.asarray(robot.get_joint_velocities())[0].astype(np.float32)
+        )
+        samples["eef_pose"].append(pose_matrix(eef_position, eef_rotation))
+        samples["target_pose"].append(pose_matrix(target_position, eef_rotation))
+        samples["apple_pose"].append(pose_matrix(apple_position, apple_rotation))
+        samples["place_target_pose"].append(
+            pose_matrix(PLACE_POSITION, np.eye(3, dtype=np.float64))
+        )
+        samples["rgb"].append(camera_rgb())
+        samples["phase"].append(phase_ids[phase])
+        samples["grasp_signal"].append(recorder["grasp_signal"])
+        samples["place_signal"].append(recorder["place_signal"])
+        samples["frame"].append(recorder["frame"])
+
+    def step_and_record(
+        phase: str,
+        target_position: np.ndarray,
+        gripper_target: float,
+    ) -> None:
+        APP.update()
+        record_sample(phase, target_position, gripper_target)
+
+    def capture(name: str) -> Path:
+        for _ in range(8):
+            APP.update()
+        pixels = camera_rgb()
         path = output_dir / f"{name}.png"
-        Image.fromarray(pixels[:, :, :3]).save(path)
+        Image.fromarray(pixels).save(path)
         print(f"ORIGINAL_PICK_PLACE_CAPTURE {name} {path}", flush=True)
         return path
 
-    def command_gripper(target: float, steps: int = 180) -> None:
+    def command_gripper(target: float, phase: str, steps: int = 180) -> None:
         values = np.array([[target]], dtype=np.float32)
         for _ in range(steps):
             robot.set_joint_position_targets(
                 values,
                 joint_indices=gripper_indices,
             )
-            APP.update()
+            step_and_record(phase, tcp_position(), target)
 
     def orientation_error(target: np.ndarray, current: np.ndarray) -> np.ndarray:
         delta = target @ current.T
@@ -305,7 +396,11 @@ try:
                 targets[np.newaxis, :].astype(np.float32),
                 joint_indices=arm_indices,
             )
-            APP.update()
+            step_and_record(
+                name,
+                target_position,
+                GRIPPER_CLOSED if recorder["grasp_signal"] else GRIPPER_OPEN,
+            )
 
             if (step + 1) % 120 == 0:
                 print(
@@ -329,7 +424,7 @@ try:
         print(f"ORIGINAL_PICK_PLACE_ERROR {message}", flush=True)
         raise RuntimeError(message)
 
-    command_gripper(GRIPPER_OPEN)
+    command_gripper(GRIPPER_OPEN, phase="open_initial")
     capture("00_initial")
 
     apple_initial, _ = world_pose(APPLE_PATH)
@@ -344,8 +439,10 @@ try:
     move_tcp("pregrasp", pregrasp_tcp, base_rotation)
     move_tcp("grasp", grasp_tcp, base_rotation)
     capture("01_grasp_open")
-    command_gripper(GRIPPER_CLOSED, steps=240)
+    command_gripper(GRIPPER_CLOSED, phase="grasp_close", steps=240)
     grasp_joint = attach_apple()
+    recorder["grasp_signal"] = 1
+    record_sample("attach", tcp_position(), GRIPPER_CLOSED, force=True)
     capture("02_grasp_closed")
 
     move_tcp("lift", lift_tcp, base_rotation)
@@ -369,10 +466,12 @@ try:
         kds=np.array([[25.0]], dtype=np.float32),
         joint_indices=gripper_indices,
     )
-    command_gripper(GRIPPER_OPEN, steps=240)
+    recorder["place_signal"] = 1
+    record_sample("release", place_tcp, GRIPPER_OPEN, force=True)
+    command_gripper(GRIPPER_OPEN, phase="release", steps=240)
     move_tcp("retreat", preplace_tcp, base_rotation)
     for _ in range(180):
-        APP.update()
+        step_and_record("settle", preplace_tcp, GRIPPER_OPEN)
 
     apple_final, _ = world_pose(APPLE_PATH)
     capture("04_final")
@@ -395,6 +494,35 @@ try:
         "grasp_mode": "runtime_fixed_joint_original_gripper_has_no_collision_api",
         "success": success,
     }
+    if ARGS.record_npz is not None:
+        record_sample("settle", preplace_tcp, GRIPPER_OPEN, force=True)
+        episode_path = Path(ARGS.record_npz)
+        episode_path.parent.mkdir(parents=True, exist_ok=True)
+        arrays = {key: np.asarray(value) for key, value in samples.items()}
+        arrays["metadata_json"] = np.asarray(
+            json.dumps(
+                {
+                    "format": "fasim_mimicgen_source_v1",
+                    "scene": SCENE,
+                    "robot": ROBOT_PATH,
+                    "camera": CAMERA_PATH,
+                    "phase_ids": phase_ids,
+                    "action_convention": (
+                        "normalized_delta_tcp_position_xyz, zero_delta_rotation_xyz, "
+                        "gripper(+1=open,-1=closed)"
+                    ),
+                    "position_action_scale_m": 0.05,
+                    "grasp_mode": result["grasp_mode"],
+                    "success": success,
+                },
+                ensure_ascii=False,
+            )
+        )
+        np.savez_compressed(episode_path, **arrays)
+        print(
+            f"ORIGINAL_PICK_PLACE_EPISODE {episode_path} samples={len(samples['actions'])}",
+            flush=True,
+        )
     (output_dir / "result.json").write_text(
         json.dumps(result, indent=2, ensure_ascii=False) + "\n",
         encoding="utf-8",

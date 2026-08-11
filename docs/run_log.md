@@ -25,3 +25,8 @@
   末帧苹果位于新目标区域、机械臂已撤离；截图属于可再生产物，不进入 Git。
 - 确认原版 Inspire 子树缺少 CollisionAPI；本阶段只在 session layer 使用临时固定
   约束完成技能闭环，原始 USD 未写入改动。
+- 录制并校验一集面向 MimicGen 的原版场景示教：136 个时间步、7 维动作、
+  13 维关节状态、640×360 RGB 和完整 `datagen_info`；HDF5 为 87.82 MiB，
+  抓取/放置首次 0→1 跳变分别位于第 61/90 个样本，成功标志为真。
+- 数据集元数据将环境标为 `isaac_sim_raw`；当前产物尚未冒充可由官方 MimicGen
+  直接回放，下一阶段需补 Isaac Sim 的 robomimic wrapper 与 MimicGen interface。
