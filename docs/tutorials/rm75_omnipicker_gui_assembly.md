@@ -353,8 +353,16 @@ Create > Physics > Physics Scene
    /OmniPicker/wide_loop_Link/collisions/wide_loop/World
    ```
 
-5. 绑定完成后重新选中每个碰撞 Prim，确认属性里出现 physics-purpose material
-   binding。不要把材质只绑定在 `/visuals` 或渲染 Material 上。
+5. 每次绑定前都从 Stage 树重新选中目标，确认 Properties 顶部的 Prim Path 以
+   `/collisions/.../World` 结尾；如果显示的是 `/OmniPicker/*_Link`、`/visuals` 或
+   `__Prototype_*`，立即取消选择，不要执行绑定。绑定完成后确认该 **World** Prim
+   出现 physics-purpose material binding。当前输出层曾把 7 次绑定写到了 link 根部，
+   这不是碰撞体专属绑定，也可能让视觉网格出现材质变化。
+6. 如果绑定或取消 instance 后视口突然出现灰色/线框夹指，先执行
+   `Show By Type > Physics > Colliders > None`（或关闭 `Show Colliders`），并将
+   Viewport Purpose 恢复为 `Render`。这些是 `purpose=guide` 的碰撞代理，不是新导入
+   的可见部件。若此时选中它报 `RuntimeError: Accessed invalid null prim`，按 `Esc`
+   清除选择并重新展开 Stage 树；不要拖动或删除该代理。
 
 ### 4A.3 补基座碰撞 proxy
 
@@ -391,9 +399,11 @@ Create > Physics > Physics Scene
    关系同步、是否触物后停住、是否出现爆炸/抖动/明显穿透。
 4. 用 `Show By Type > Physics > Colliders > All` 和 Physics Debug 的 solid
    collision view 同时检查碰撞形状；不能只看渲染网格。
-5. 做三次测试并记录：慢速闭合、正常闭合、快速闭合/抬升。快速测试出现漏碰撞时，
+5. 检查完成后关闭碰撞显示，恢复 `Show By Type > Physics > Colliders > None` 和
+   `Purpose=Render`，再做截图或保存；否则 guide 碰撞代理会被误认为新部件。
+6. 做三次测试并记录：慢速闭合、正常闭合、快速闭合/抬升。快速测试出现漏碰撞时，
    优先降低目标速度、提高物理步频并确认刚体 CCD，不要直接把 friction 调到无限大。
-6. 打开 `Window > Asset Validator`，至少运行 `IsaacSim.PhysicsRules` 和
+7. 打开 `Window > Asset Validator`，至少运行 `IsaacSim.PhysicsRules` 和
    `IsaacSim.RobotRules`。重点记录 `RigidBodyHasCollider`、
    `NonAdjacentCollisionMeshesDoNotClash`、`PhysicsJointMaxVelocity`、
    `PhysicsDriveAndJointState` 和 `MimicAPICheck` 的路径与文本；官方验证规则会

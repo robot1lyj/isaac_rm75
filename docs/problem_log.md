@@ -30,6 +30,30 @@
 - 官方依据：[Omniverse USD Instancing](https://docs.omniverse.nvidia.com/usd/latest/learn-openusd/independent/modularity-guide/instancing.html)、
   [Isaac Sim 5.1.0 Asset Structure](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/robot_setup/asset_structure.html)。
 
+## USD-20260812-02 OmniPicker 碰撞代理显示与 null prim 选择错误
+
+- 状态：已定位为当前 GUI 输出层的选择/绑定问题；`OmniPicker_physics_ready.usd` 只作
+  诊断中间文件，不能作为最终夹爪资产。
+- 症状：给碰撞体绑定材质后视口出现原本没有的夹指部件；点击其中一个部件时，控制台
+  连续出现 `RuntimeError: Accessed invalid null prim`。
+- 证据：保存层只新增 `/OmniPicker/PhysicsMaterial` 和材质关系，没有新增 Mesh；只有
+  `/OmniPicker/narrow1_Link/collisions` 被写成 `instanceable=false`，其余 7 个绑定
+  被写在 `*_Link` 根部，目标不是碰撞子级。源碰撞子树的 Xform 使用 `purpose=guide`，
+  因此打开 Collider/Guide 显示时会出现灰色代理。错误堆栈来自
+  `omni.physxsupportui` 的 selection/manipulator 刷新，说明选中的是失效的实例代理或
+  已被重建的 prototype，不是有效可编辑 Prim。
+- 影响：null prim 本身不会给刚体增加力或修改碰撞，但会让 PhysX 操纵器持续报错，
+  选择、变换和后续保存都不可靠；当前材质绑定也没有达到“8 个 World 碰撞体各自绑定”
+  的验收条件。
+- 修复步骤：清空选择并关闭 `Show By Type > Physics > Colliders`；从源 USD 重新建立
+  输出副本，逐个将 8 个 `.../collisions` 父级设为 non-instanceable，再从 Stage 树
+  选中准确的 `.../World` 子级绑定材质。每次绑定后检查 Prim Path，禁止在 link 根部或
+  `__Prototype_*` 上操作。
+- 防复发检查：截图/保存前恢复 `Purpose=Render`；Material Binding 关系必须落在 8 个
+  `.../World`，且 Stage 树不再显示旧的 prototype 选择；出现 null prim 时先重选或重开
+  Stage，不要继续拖拽该对象。
+- 官方依据：[Omniverse USD Instancing](https://docs.omniverse.nvidia.com/usd/latest/learn-openusd/independent/modularity-guide/instancing.html)。
+
 ## DEP-20260812-01 RTX 4060 Ti 8GB 启动 Isaac Sim GUI 后主机级卡死/重启
 
 - 状态：本机暂停 GUI 启动；已完成只读排查，尚未在本机复现，不能把根因定为单一
