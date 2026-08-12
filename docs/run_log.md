@@ -2,6 +2,18 @@
 
 本文件只记录有意义的完成结果。精确提交历史、作者和时间以 Git 为准。
 
+## 2026-08-12（OmniPicker 物理审计与两阶段装配流程）
+
+- 读取 `robots/grippers/OmniPicker/OmniPicker.usd` 的默认 PhysX 变体：9 个刚体均有
+  质量/惯量/质心，8 个指关节碰撞网格启用 `convexHull`；`gripper_joint` 的 drive
+  为 stiffness `10`、damping `1`、maxForce `50`、max velocity `180 deg/s`。
+- 确认当前资产没有显式 Physics Material 或摩擦/恢复参数，`gripper_base/collisions`
+  为空；articulation 自碰撞关闭，独立 Physics Scene 的 CCD 不能替代每个动态刚体的
+  CCD 验收。因此当前不能把夹爪声明为抓取物理已完成。
+- 将 GUI 教程改为“先独立配置并测试 OmniPicker，再加载 RM75、启用内置
+  `ee_fb_405` D405 支架外观、最后 Robot Assembler 总装”的两阶段流程；没有修改
+  两个供应商源 USD。
+
 ## 2026-08-12（双端 Git 同步基线）
 
 - 将本机 `/storage1t/isaac_sim` 与核心 4090 `/home/manba/lyj/isaac_sim` 的代码远程统一为

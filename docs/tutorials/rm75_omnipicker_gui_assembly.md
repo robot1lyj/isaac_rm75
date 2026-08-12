@@ -2,15 +2,40 @@
 
 状态：当前建模入口（2026-08-12 重写）
 
-本文只完成第一件可复现的工作：在 Isaac Sim 5.1.0 的空 Stage 中，以 USD
-Reference 加载 RM75 和 OmniPicker，启用 RM75 自带的 D405 末端外观，用 Robot
-Assembler 建立 `link7 -> gripper_base` 的物理固定连接，并把结果保存到项目输出层。
+本文采用“两阶段”装配流程：先在独立的空 Stage 中打开并审计 OmniPicker，建立只写
+到输出层的物理配置和接触测试基线；确认夹爪可动、碰撞和材质都合格后，再在第二个
+空 Stage 中加载 RM75、启用 RM75 自带的 D405 支架/外观，并用 Robot Assembler
+建立 `link7 -> gripper_base` 的物理固定连接，最后保存到项目输出层。
 
-这一步**不**做 ROS 2 URDF 导入、不创建可发布的 D405 `Camera` Prim、不接 ROS 2
-控制，也不加载水果场景。这样可以先把几何、层级、装配关系和物理稳定性固定下来，
+这两步**不**做 ROS 2 URDF 导入、不创建可发布的 D405 `Camera` Prim、不接 ROS 2
+控制，也不加载水果场景。这样可以先把夹爪物理、几何、层级和装配关系固定下来，
 再进入 ROS 2 与 MimicGen 阶段。最终架构仍然是
 `ROS 2 description -> USD/PhysX -> ROS 2 control -> MimicGen`；本手册是其中的
 “现有 USD 资产装配基线”，不是最终控制入口。
+
+## 当前 OmniPicker 物理审计结论（2026-08-12）
+
+在不修改源 USD 的前提下，对 `OmniPicker.usd` 及其默认 `PhysX` 变体做了结构读取：
+
+| 项目 | 当前事实 | 结论 |
+| --- | --- | --- |
+| 刚体/质量 | 9 个刚体均有 `MassAPI`；总质量约 `0.416893 kg`，质量、惯量、质心和主轴均已写入 | 基础质量数据齐全 |
+| 主驱动 | `gripper_joint`：stiffness `10`、damping `1`、maxForce `50`、max velocity `180 deg/s`，position target `0` | 有驱动，但必须做开合和负载测试，不能据此宣称厂家标定完成 |
+| 从动关节 | 7 个关节有 mimic gearing；当前 natural frequency 和 damping ratio 都是 `0` | 可能触发 Asset Validator 的 `MimicAPICheck`，需在独立 physics 层验证 |
+| 指关节碰撞 | 8 个碰撞网格均 `collisionEnabled=true`，近似为 `convexHull` | 有碰撞，但凸包可能比视觉几何更“鼓” |
+| 夹爪基座碰撞 | `/gripper_base/collisions` 为空，没有基座碰撞形状 | 不能靠物理 solver 阻止基座与支架视觉相交，建议增加简化 proxy |
+| 摩擦/恢复 | 未发现 Physics Material、`staticFriction`、`dynamicFriction`、`restitution` 或 physics-purpose material binding | **未设置好**；抓水果前必须显式绑定物理材质 |
+| CCD/偏移 | 独立 `OmniPicker_physics.usd` 的 Physics Scene 写有 `enableCCD=true`；主 Reference 不携带顶层 Physics Scene，指关节刚体也未显式写 per-body CCD、contact/rest offset | 最终 Stage 必须重新建立 Physics Scene，并在刚体上确认 CCD；当前不能保证高速运动不穿模 |
+| 自碰撞 | articulation `enabledSelfCollisions=0`，关节 `collisionEnabled=false` | 可避免内部 solver 冲突，但不会检测指间/基座内部的视觉穿透 |
+
+因此当前 OmniPicker 是“运动骨架和指关节碰撞已建好，但抓取物理未验收”的状态。官方
+文档明确区分刚体、碰撞器、物理材质和 CCD；碰撞网格不能只凭屏幕外观判断，且高速
+离散步进可能漏碰撞，需要 Physics Scene 和刚体 CCD 配合验证：[Physics Simulation
+Fundamentals 5.1.0](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/physics/simulation_fundamentals.html)、
+[Adding Props 5.1.0](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/core_api_tutorials/tutorial_core_adding_props.html)。
+
+本节结论不是“现在一定会穿模”，而是“当前 USD 没有足够条件保证不穿模”。在独立
+夹爪 Stage 完成材质、基座 proxy、CCD 和动态接触测试前，不进入最终总装。
 
 ## 0. 先记住三条边界
 
@@ -51,7 +76,7 @@ Stage 的目标结构如下。根路径以本手册为准；如果 GUI 自动给
 │   │           └── camera_stand_d405      # 支架 + D405 外观
 │   ├── joints/joint1 ... joint7
 │   └── root_joint                         # RM75 基座固定关系，保留
-└── OmniPicker                            # Reference: OmniPicker.usd
+└── OmniPicker                            # Reference: OmniPicker_physics_ready.usda
     ├── gripper_base
     ├── joints/gripper_joint               # 主驱动关节
     ├── joints/narrow* / wide*             # mimic/从动关节
@@ -85,6 +110,7 @@ Isaac Sim GUI 在 Docker 容器内运行。`File > Add Reference...` 和 `File >
 | 项目根 | `/storage1t/isaac_sim` | `/home/manba/lyj/isaac_sim` | `/workspace/FaSim-Isaac` |
 | RM75 主 USD | `/storage1t/isaac_sim/robots/manipulators/Realman_RM75/Realman_RM75.usd` | `/home/manba/lyj/isaac_sim/robots/manipulators/Realman_RM75/Realman_RM75.usd` | `/workspace/FaSim-Isaac/robots/manipulators/Realman_RM75/Realman_RM75.usd` |
 | OmniPicker 主 USD | `/storage1t/isaac_sim/robots/grippers/OmniPicker/OmniPicker.usd` | `/home/manba/lyj/isaac_sim/robots/grippers/OmniPicker/OmniPicker.usd` | `/workspace/FaSim-Isaac/robots/grippers/OmniPicker/OmniPicker.usd` |
+| 已配置夹爪输出（第二阶段使用） | `/storage1t/isaac_sim/outputs/gui_assembly/OmniPicker_physics_ready.usda` | `/home/manba/lyj/isaac_sim/outputs/gui_assembly/OmniPicker_physics_ready.usda` | `/workspace/FaSim-Isaac/outputs/gui_assembly/OmniPicker_physics_ready.usda` |
 | D405 外观组件（本阶段不单独导入） | `/storage1t/isaac_sim/robots/manipulators/Realman_RM75/components/fb_d405/ee_fb.usd` | `/home/manba/lyj/isaac_sim/robots/manipulators/Realman_RM75/components/fb_d405/ee_fb.usd` | `/workspace/FaSim-Isaac/robots/manipulators/Realman_RM75/components/fb_d405/ee_fb.usd` |
 | D405 支架组件（本阶段不单独导入） | `/storage1t/isaac_sim/robots/manipulators/Realman_RM75/components/fb_d405/camera_stand_d405.usd` | `/home/manba/lyj/isaac_sim/robots/manipulators/Realman_RM75/components/fb_d405/camera_stand_d405.usd` | `/workspace/FaSim-Isaac/robots/manipulators/Realman_RM75/components/fb_d405/camera_stand_d405.usd` |
 | D405 外观模型（不是 ROS 2 Camera） | `/storage1t/isaac_sim/robots/sensors/d405.usd` | `/home/manba/lyj/isaac_sim/robots/sensors/d405.usd` | `/workspace/FaSim-Isaac/robots/sensors/d405.usd` |
@@ -93,7 +119,8 @@ Isaac Sim GUI 在 Docker 容器内运行。`File > Add Reference...` 和 `File >
 
 特别注意：
 
-- 资产路径表中的前三行是本阶段真正要使用的路径。
+- 先单独阶段使用 `OmniPicker.usd`，总装阶段使用已验收的
+  `OmniPicker_physics_ready.usda`；RM75 主 USD 是总装阶段的另一条输入。
 - `ee_fb.usd`、`camera_stand_d405.usd` 和 `robots/sensors/d405.usd` 用于后续排查或
   传感器阶段的参考；本阶段单独添加它们会造成重复法兰、重复 D405 或重复支架。
 - 不要在文件选择器中填写 `/home/manba/lyj/isaac_sim/...` 或
@@ -231,6 +258,121 @@ Create > Physics > Physics Scene
 - [ ] `Up Axis = Z`、单位是米。
 - [ ] 只有一个 Physics Scene。
 - [ ] 没有加载旧机器人、旧水果或历史组合。
+
+## 4A. 先单独准备 OmniPicker（必须先完成）
+
+这一节是用户要求的“夹爪先单独导入并设置完”。它在独立 Stage 中完成，源文件仍然
+只读；完成后才允许进入后面的 RM75 总装。
+
+### 4A.1 单独打开夹爪资产
+
+为避免把第二阶段的 Reference 根路径变成 `/World/World/OmniPicker`，独立阶段不要
+把 `/World` 当作新的组合父节点保存。用资产编辑方式直接打开原始夹爪，再把修改写
+入输出层：
+
+1. 保持时间线停止，执行 `File > Open...`，填入：
+
+   ```text
+   /workspace/FaSim-Isaac/robots/grippers/OmniPicker/OmniPicker.usd
+   ```
+
+2. 确认 Stage 根节点是 `/OmniPicker`，且 Variant 选择为 `Physics=PhysX`、
+   `Robot=Robot`；当前不需要传感器，`Sensor` 可保持默认选择。
+3. 展开并确认 9 个刚体、`gripper_joint`、7 个 mimic 关节和 8 个指关节碰撞网格。
+   不要在这里导入 RM75、D405、相机支架或水果。
+
+### 4A.2 给碰撞体绑定显式物理材质
+
+当前资产没有摩擦参数。先创建独立材质，不要改视觉材质，也不要改源
+`robots/grippers/OmniPicker/OmniPicker.usd`：
+
+1. 在 Stage 树选中 `/OmniPicker/Looks`，执行 `Create > Physics > Physics Material`，
+   将材质放到 `/OmniPicker/Looks/OmniPickerContact`。
+2. 在 Properties 的 Physics Material 区域填写一组**工程起始值**：
+
+   ```text
+   Static Friction  = 1.0
+   Dynamic Friction = 0.8
+   Restitution      = 0.0
+   ```
+
+   这不是 OmniPicker 厂家实测参数；它只是水果抓取的保守起点，后续要用抓取成功率
+   和滑落测试调参。若界面提供 Combine Mode，先用 `min` 作为保守接触规则；官方
+   默认 combine 是 `average`，两种材料会共同决定最终摩擦。[Omni Physics 刚体与材质](https://docs.omniverse.nvidia.com/kit/docs/omni_physics/latest/dev_guide/rigid_bodies_articulations/rigid_bodies.html)
+   对材质属性、physics-purpose binding 和 combine mode 有完整说明。
+3. 依次选中下面 8 个 **collision** Prim（不是 `visuals` 下的 Mesh），在
+   `Physics > Physics Material on Selected Models` 中绑定
+   `/OmniPicker/Looks/OmniPickerContact`：
+
+   ```text
+   /OmniPicker/narrow1_Link/collisions/narrow_1/World
+   /OmniPicker/narrow2_Link/collisions/narrow_2/World
+   /OmniPicker/narrow3_Link/collisions/narrow_3/World
+   /OmniPicker/narrow_loop_Link/collisions/narrow_loop/World
+   /OmniPicker/wide1_Link/collisions/wide_1/World
+   /OmniPicker/wide2_Link/collisions/wide_2/World
+   /OmniPicker/wide3_Link/collisions/wide_3/World
+   /OmniPicker/wide_loop_Link/collisions/wide_loop/World
+   ```
+
+4. 绑定完成后重新选中每个碰撞 Prim，确认属性里出现 physics-purpose material
+   binding。不要把材质只绑定在 `/visuals` 或渲染 Material 上。
+
+### 4A.3 补基座碰撞 proxy
+
+`/OmniPicker/gripper_base/collisions` 当前为空。为了让最终装配可以检查基座
+与 D405 法兰/支架的几何关系，在当前输出层增加一个低多边形 proxy：
+
+1. 选中 `/OmniPicker/gripper_base/collisions`，执行 `Create > Mesh > Cube`。
+2. 将 Cube 重命名为 `gripper_base_proxy`，用 Transform 面板按基座外形填写平移、
+   旋转和尺寸；不要让 proxy 超出真实基座轮廓。
+3. 对该 Cube 执行 `Add > Physics > Collider`，Approximation 保持简单盒体；将
+   `Visibility` 设为 `Invisible`，`Purpose` 设为 `Guide`，这样它参与碰撞但不渲染。
+4. 给 proxy 绑定低摩擦的金属材质，或先复用接触材质做结构测试；最终应让基座与
+   相机支架保持明确间隙，而不是依赖两个视觉网格互相穿过。
+
+### 4A.4 设定独立测试的物理场景和 CCD
+
+1. 若当前 Stage 没有 Physics Scene，执行 `Create > Physics > Physics Scene`。
+2. 选中 Physics Scene，确认：重力 `9.81 m/s²`、`Enable GPU Dynamics` 关闭、
+   solver 使用 `TGS`、Broadphase 使用 `MBP`，并开启 `Enable CCD`。
+3. 选中 9 个刚体中的指关节刚体，在 Physics/Rigid Body 高级属性中确认每个可动
+   刚体的 CCD 开关；如果界面没有显示，不能把“Physics Scene 的 CCD 已开启”当成
+   每个刚体都已启用。
+4. `Contact Offset` 和 `Rest Offset` 先保持默认；只有在碰撞网格与视觉网格有
+   可测量偏差时才调整，且必须满足 `contact offset > rest offset`。官方说明较小
+   contact offset 可能导致延迟接触、抖动甚至 tunneling，过大则会增加约束数量。
+
+### 4A.5 单独开合和接触验收
+
+1. 只用一个简单 Sphere/Cube 做测试物，给它加 `Rigid Body`、`Collider`、`Mass`
+   和独立物理材质；不要一开始就把水果场景带进来。
+2. 选中 `/OmniPicker/joints/gripper_joint`，记录现有
+   `stiffness=10`、`damping=1`、`maxForce=50`、`targetPosition=0`，先不改源层。
+3. 在停止时间线时把测试物放在两指之间，先播放 5 秒观察：指关节是否按 mimic
+   关系同步、是否触物后停住、是否出现爆炸/抖动/明显穿透。
+4. 用 `Show By Type > Physics > Colliders > All` 和 Physics Debug 的 solid
+   collision view 同时检查碰撞形状；不能只看渲染网格。
+5. 做三次测试并记录：慢速闭合、正常闭合、快速闭合/抬升。快速测试出现漏碰撞时，
+   优先降低目标速度、提高物理步频并确认刚体 CCD，不要直接把 friction 调到无限大。
+6. 打开 `Window > Asset Validator`，至少运行 `IsaacSim.PhysicsRules` 和
+   `IsaacSim.RobotRules`。重点记录 `RigidBodyHasCollider`、
+   `NonAdjacentCollisionMeshesDoNotClash`、`PhysicsJointMaxVelocity`、
+   `PhysicsDriveAndJointState` 和 `MimicAPICheck` 的路径与文本；官方验证规则会
+   检查刚体质量、碰撞、关节 drive/mimic 和非相邻碰撞网格。[Asset Validation 5.1.0](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/robot_setup/asset_validation.html)
+
+### 4A.6 保存夹爪独立输出
+
+确认独立测试通过后执行 `File > Save As...`，保存到：
+
+```text
+/workspace/FaSim-Isaac/outputs/gui_assembly/OmniPicker_physics_ready.usda
+```
+
+这个文件是第二阶段要 Reference 的“已配置夹爪”；不要覆盖
+`robots/grippers/OmniPicker/OmniPicker.usd`。保存后确认输出 Stage 的 Default Prim
+仍为 `/OmniPicker`，不要把独立测试用的 `/TestObject` 或顶层 `/physicsScene` 设为
+Default Prim。若材质或 proxy 还没通过测试，就不要进入下一节。
 
 ## 5. Reference 导入 RM75
 
@@ -390,9 +532,12 @@ Reference 的默认 Prim 是 `/Realman_RM75`，在 `/World` 下通常会出现
 - [ ] 只有 `ee_fb_405` 可见。
 - [ ] 近距离像素中没有重复 link7、重复法兰或重复 D405。
 
-## 7. Reference 导入 OmniPicker
+## 7. Reference 导入已准备的 OmniPicker
 
 ### 7.1 添加夹爪 Reference
+
+只有完成第 4A 节并保存 `OmniPicker_physics_ready.usda` 后才执行本节。这里不再把
+未经物理验收的原始夹爪直接接到 RM75。
 
 1. 先选中 Stage 树的 `/World`，不要选中 `/World/RM75/link7` 或某个 Mesh。
 2. 执行：
@@ -404,10 +549,10 @@ Reference 的默认 Prim 是 `/Realman_RM75`，在 `/World` 下通常会出现
 3. 在文件选择器地址栏粘贴：
 
    ```text
-   /workspace/FaSim-Isaac/robots/grippers/OmniPicker/OmniPicker.usd
+   /workspace/FaSim-Isaac/outputs/gui_assembly/OmniPicker_physics_ready.usda
    ```
 
-4. 选择 `OmniPicker.usd`，点击 `Open`。
+4. 选择 `OmniPicker_physics_ready.usda`，点击 `Open`。
 5. 如果根节点不是 `/World/OmniPicker`，在 Stage 树右键对应根节点 `Rename` 为
    `OmniPicker`；如果不能重命名，后面所有操作统一使用 GUI 实际根路径。
 
@@ -552,11 +697,11 @@ Show by Type > Physics > Colliders > All
 检查 link7、夹爪基座和指尖碰撞体是否存在；碰撞体应与可见几何大致对应，不能
 大面积穿过支架、法兰或夹爪。检查完成后关闭碰撞体显示，恢复正常渲染视图。
 
-### 9.2 当前阶段不改 drive 数值
+### 9.2 当前阶段不在总装层改 drive 数值
 
-RM75 和 OmniPicker 的原始 USD 已包含关节、物理和 drive 配置。当前目标是验证
-层级和固定连接，因此不要为了让模型“看起来不抖”直接修改 stiffness、damping、
-max force 或 max velocity。确实需要调参时，先记录：
+夹爪的 drive、mimic、碰撞和物理材质必须在第 4A 节的独立输出层完成；RM75 总装层
+只负责固定连接和视觉验收。不要为了让模型“看起来不抖”直接修改源 USD 或总装层的
+stiffness、damping、max force 或 max velocity。确实需要调参时，先记录：
 
 ```text
 Prim 路径：
@@ -568,8 +713,10 @@ max force / max velocity：
 播放前后关节状态：
 ```
 
-调参应在独立 physics layer 中完成，并通过 Asset Validator 和 ROS 2 逐关节控制
-回归；不要进入源 USD 文件直接保存。
+调参应在独立 physics layer 中完成，并通过 Asset Validator、独立接触测试和 ROS 2
+逐关节控制回归；不要进入源 USD 文件直接保存。官方 Gain Tuner 将 stiffness 和
+damping 视为关节 drive 的位置/速度双比例增益，建议先用测试结果判断，而不是用
+单帧视觉位置判断：[Gain Tuner 5.1.0](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/robot_setup/ext_isaacsim_robot_setup_gain_tuner.html)。
 
 ### 9.3 真实像素验收
 
@@ -730,8 +877,12 @@ git status --short
 - [ ] `/World/RM75/link7/visuals` 隐藏，`/World/RM75/link7/collisions` 保留。
 - [ ] 只有 `/World/RM75/link7/ee/ee_fb_405` 可见。
 - [ ] 没有额外 Reference `ee_fb.usd`、`camera_stand_d405.usd` 或 `d405.usd`。
-- [ ] OmniPicker Reference 使用 `/workspace/FaSim-Isaac/robots/grippers/OmniPicker/OmniPicker.usd`。
+- [ ] 已先单独验收夹爪，并保存 `/workspace/FaSim-Isaac/outputs/gui_assembly/OmniPicker_physics_ready.usda`。
+- [ ] 总装中的 OmniPicker Reference 使用 `/workspace/FaSim-Isaac/outputs/gui_assembly/OmniPicker_physics_ready.usda`。
 - [ ] OmniPicker 是 `/World/RM75` 的兄弟节点，不是 link7 的视觉子节点。
+- [ ] 8 个 OmniPicker 指关节 collision Prim 已绑定显式 physics material。
+- [ ] `gripper_base` 的简化 collision proxy 已存在，或已记录为何不需要外部碰撞。
+- [ ] Physics Scene 和可动刚体 CCD 已确认；接触/恢复偏移没有未经测试的手工放大。
 - [ ] Robot Assembler 使用 Stage Editing。
 - [ ] Base Attach Point 是 `/World/RM75/link7`，Attach Point 是 `/World/OmniPicker/gripper_base`。
 - [ ] 播放 5–10 秒无瞬移、爆炸、明显抖动、穿模或悬空。
