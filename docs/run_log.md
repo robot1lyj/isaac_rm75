@@ -2,6 +2,25 @@
 
 本文件只记录有意义的完成结果。精确提交历史、作者和时间以 Git 为准。
 
+## 2026-08-12（4090 远端部署）
+
+- 只读盘点确认 `manba@172.31.7.235` 为 Ubuntu 22.04.5，RTX 4090 D（49,140 MiB）
+  和 91 GiB 内存；Docker 29.5.2、NVIDIA Container Toolkit 1.19.1 已存在，无需重装
+  容器运行时。`docker run --rm --gpus all nvidia/cuda:12.4.1-base-ubuntu22.04
+  nvidia-smi` 通过。
+- 本机 `fasim-isaac:5.1.0` 导出为 15,652,602,880 字节归档，经 SSH 传输后 SHA-256
+  `df88e6c1388beda680fc5a1820bd7ab5279ccc8405c972b4062bec6539ecc27e` 匹配，并在远端
+  `docker load` 成功；容器版本为 `5.1.0-rc.19+release.26219.9c81211b.gl`。
+- NoMachine 9.8.2 使用官方 DEB 安装并启用，服务监听 TCP 4000；SSH TCP 22 和
+  NoMachine TCP 4000 均从本机连通。服务器图形 target/display manager active。
+- 生成本机 Ed25519 密钥并将公钥安装到远端 `manba`；本机 `isaac4090-manba` 别名
+  无密码登录通过。项目同步到唯一代码根 `/home/manba/lyj/isaac_sim`，排除
+  `outputs/` 与 `.cache/`。
+- 网络结论：NVIDIA 官方文档可访问，Docker Registry 请求超时；后续大型镜像/依赖
+  走本机下载、SHA-256 校验、SSH/SCP 传输路线。官方 Isaac Sim 文档仍按固定 5.1.0
+  页面核验：[系统要求](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/installation/requirements.html)、
+  [容器部署](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/installation/install_container.html)。
+
 ## 2026-08-11（重启基线）
 
 - 固定运行镜像 `fasim-isaac:5.1.0`，容器 `/isaac-sim/VERSION` 为

@@ -11,6 +11,14 @@
 - cache/data/logs 分别挂载到 `/isaac-sim/kit/{cache,data,logs}`。
 - 空 Stage GUI 启动命令由 `scripts/run_isaac_gui.sh` 和 `PROJECT_SETUP.md` 负责。
 
+## 4090 远端目标
+
+- SSH 别名：`isaac4090-manba`；主机 `172.31.7.235`，用户 `manba`。
+- 代码根：`/home/manba/lyj/isaac_sim`；不要在 `/home/manba` 其他目录建仓库。
+- Docker 与 NVIDIA Container Toolkit 已就绪，远端镜像为 `fasim-isaac:5.1.0`。
+- NoMachine 监听 TCP 4000；SSH 监听 TCP 22。Docker Registry 超时时从本机下载并
+  通过 SSH 传输，镜像加载前必须校验哈希。
+
 ## 验证
 
 - 启动前确认镜像存在、GPU 可用、EULA 已接受，并让 `outputs/gui_assembly/` 可写。

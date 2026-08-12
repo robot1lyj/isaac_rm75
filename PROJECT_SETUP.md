@@ -9,6 +9,21 @@
 ROS 1 Noetic，不作为 ROS 2 运行环境。ROS 2-first 重建路线见
 `docs/reference/isaac_sim_5_1_ros2_first.md`。
 
+## 4090 远端部署
+
+已接管的图形服务器为 `manba@172.31.7.235`（Ubuntu 22.04.5、RTX 4090 D
+49,140 MiB、91 GiB 内存）。Docker 29.5.2、NVIDIA Container Toolkit 1.19.1
+和 `fasim-isaac:5.1.0` 已就绪；容器内 GPU smoke test 通过。服务器唯一代码根为
+`/home/manba/lyj`，当前项目同步在 `/home/manba/lyj/isaac_sim`；不得在其他目录
+初始化或复制代码仓库。`outputs/` 和 `.cache/` 不随代码同步。
+
+本机 SSH 别名为 `isaac4090-manba`，私钥保存在
+`/home/lyj/.ssh/isaacsim_4090_manba_ed25519`（服务器仅保存公钥）；直接使用
+`ssh isaac4090-manba` 或 `scp <文件> isaac4090-manba:/home/manba/lyj/`。
+NoMachine 9.8.2 已启用并监听 TCP 4000，SSH 监听 TCP 22；服务器图形目标和显示
+管理器为 active。远端 NVIDIA 文档可访问，但 Docker Registry HTTPS 请求超时，
+大型镜像和依赖优先在本机下载、校验后经 SSH 传输；不要把凭据写入仓库。
+
 ## 当前重启入口（唯一有效路线）
 
 当前不以既有水果场景或旧抓放脚本作为新功能入口。先建立权威 RM75 + OmniPicker
