@@ -267,8 +267,10 @@ Create > Physics > Physics Scene
 ### 4A.1 单独打开夹爪资产
 
 为避免把第二阶段的 Reference 根路径变成 `/World/World/OmniPicker`，独立阶段不要
-把 `/World` 当作新的组合父节点保存。用资产编辑方式直接打开原始夹爪，再把修改写
-入输出层：
+把 `/World` 当作新的组合父节点保存。源文件只能用于查看和核对；不要在这个 Stage
+上按 `Ctrl+S` 或执行 `File > Save`。当前容器把 `/workspace/FaSim-Isaac` 以只读方式
+挂载，保存会尝试写回源文件并报 `Unable to open .../OmniPicker.usd for writing`。
+编辑前应使用 `File > Save As...` 建立输出副本，后续所有修改都只写输出副本：
 
 1. 保持时间线停止，执行 `File > Open...`，填入：
 
@@ -276,9 +278,18 @@ Create > Physics > Physics Scene
    /workspace/FaSim-Isaac/robots/grippers/OmniPicker/OmniPicker.usd
    ```
 
-2. 确认 Stage 根节点是 `/OmniPicker`，且 Variant 选择为 `Physics=PhysX`、
+2. 立即执行 `File > Save As...`，填入：
+
+   ```text
+   /workspace/FaSim-Isaac/outputs/gui_assembly/OmniPicker_physics_ready.usda
+   ```
+
+   如果弹窗询问是否覆盖，只有目标仍在 `outputs/gui_assembly` 下时才确认；任何提示
+   覆盖 `robots/`、`assets/` 或 `scenes/` 下文件都必须取消。确认文件选择器当前
+   Stage 已切换到输出路径后，才继续编辑。
+3. 确认 Stage 根节点是 `/OmniPicker`，且 Variant 选择为 `Physics=PhysX`、
    `Robot=Robot`；当前不需要传感器，`Sensor` 可保持默认选择。
-3. 展开并确认 9 个刚体、`gripper_joint`、7 个 mimic 关节和 8 个指关节碰撞网格。
+4. 展开并确认 9 个刚体、`gripper_joint`、7 个 mimic 关节和 8 个指关节碰撞网格。
    不要在这里导入 RM75、D405、相机支架或水果。
 
 ### 4A.2 给碰撞体绑定显式物理材质
@@ -300,7 +311,28 @@ Create > Physics > Physics Scene
    和滑落测试调参。若界面提供 Combine Mode，先用 `min` 作为保守接触规则；官方
    默认 combine 是 `average`，两种材料会共同决定最终摩擦。[Omni Physics 刚体与材质](https://docs.omniverse.nvidia.com/kit/docs/omni_physics/latest/dev_guide/rigid_bodies_articulations/rigid_bodies.html)
    对材质属性、physics-purpose binding 和 combine mode 有完整说明。
-3. 依次选中下面 8 个 **collision** Prim（不是 `visuals` 下的 Mesh），在
+3. 这些碰撞网格的父级 `collisions` Xform 当前是 `instanceable=true`。先逐个选中
+   下面 8 个**父级**，在 Properties 的 USD/Instanceable 属性中清除
+   `Instanceable`；如果右键菜单显示 `Make Non-Instanceable`、`Allow Editing of
+   Instance` 或类似名称，执行该项。不要把子级 `World` 当作可编辑对象：
+
+   ```text
+   /OmniPicker/narrow1_Link/collisions
+   /OmniPicker/narrow2_Link/collisions
+   /OmniPicker/narrow3_Link/collisions
+   /OmniPicker/narrow_loop_Link/collisions
+   /OmniPicker/wide1_Link/collisions
+   /OmniPicker/wide2_Link/collisions
+   /OmniPicker/wide3_Link/collisions
+   /OmniPicker/wide_loop_Link/collisions
+   ```
+
+   完成后重新展开这些 Prim，确认子级 `World` 不再是 instance proxy。USD 不允许
+   直接在 instance proxy 的后代上写属性；如果跳过这一步，会出现
+   `Cannot create property spec ... authoring to an instance proxy is not allowed`，
+   该次材质绑定不会生效。[Omniverse USD Instancing](https://docs.omniverse.nvidia.com/usd/latest/learn-openusd/independent/modularity-guide/instancing.html)
+
+4. 依次选中下面 8 个 **collision** Prim（不是 `visuals` 下的 Mesh），在
    `Physics > Physics Material on Selected Models` 中绑定
    `/OmniPicker/Looks/OmniPickerContact`：
 
@@ -315,7 +347,7 @@ Create > Physics > Physics Scene
    /OmniPicker/wide_loop_Link/collisions/wide_loop/World
    ```
 
-4. 绑定完成后重新选中每个碰撞 Prim，确认属性里出现 physics-purpose material
+5. 绑定完成后重新选中每个碰撞 Prim，确认属性里出现 physics-purpose material
    binding。不要把材质只绑定在 `/visuals` 或渲染 Material 上。
 
 ### 4A.3 补基座碰撞 proxy
@@ -363,7 +395,8 @@ Create > Physics > Physics Scene
 
 ### 4A.6 保存夹爪独立输出
 
-确认独立测试通过后执行 `File > Save As...`，保存到：
+确认独立测试通过后再次执行 `File > Save`（当前 Stage 必须已经是上一步建立的输出
+副本），或使用 `File > Save As...` 覆盖同一输出路径：
 
 ```text
 /workspace/FaSim-Isaac/outputs/gui_assembly/OmniPicker_physics_ready.usda

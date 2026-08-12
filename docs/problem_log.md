@@ -2,6 +2,31 @@
 
 本文件是问题、根因、最终修复和防复发检查项的唯一归属。按问题追加，避免记录长终端输出。
 
+## USD-20260812-01 OmniPicker GUI 保存失败且材质绑定落在 instance proxy
+
+- 状态：根因已定位；源 `OmniPicker.usd` 未修改，输出目录没有生成半成品文件；需按
+  修正后的两阶段 GUI 步骤重新操作。随后 GUI 容器于 `2026-08-12 08:04:16Z`
+  退出，退出码 `0` 且 `OOMKilled=false`；这更像会话/应用结束，不是显存 OOM。
+- 症状：在夹爪 Stage 中按保存时，GUI 报无法写入
+  `/workspace/FaSim-Isaac/robots/grippers/OmniPicker/OmniPicker.usd`。同时日志出现
+  `Cannot create property spec ... authoring to an instance proxy is not allowed`。
+- 根因：项目仓库在容器内以只读方式挂载，`Ctrl+S`/`File > Save` 会尝试覆盖源 USD；
+  夹爪的 8 个 `collisions` 父级又是 `instanceable=true`，其后代 `World` 是只读的
+  instance proxy，不能直接 author Physics Material binding。
+- 证据：4090 容器日志明确记录 `Unable to open .../OmniPicker.usd for writing`、
+  `Failed to save layer ... due to permission issue`；对
+  `outputs/gui_assembly` 的写入探针成功，故不是输出目录权限问题。退出前还出现
+  `RuntimeError: Accessed invalid null prim` 和 `KeyError: <class 'NoneType'>`，来自
+  PhysX Support UI 的选择/操纵器刷新；它们是本次 GUI 异常退出前的附带错误。
+- 修复步骤：源 USD 只读打开后立即 `File > Save As...` 到
+  `/workspace/FaSim-Isaac/outputs/gui_assembly/OmniPicker_physics_ready.usda`；先把
+  8 个 `.../collisions` 父级设为 non-instanceable，再对子级 `World` 绑定物理材质。
+  不要把项目挂载改成可写，也不要把材质写回 `robots/` 源文件。
+- 防复发检查：保存前确认标题/当前层路径指向 `outputs/gui_assembly`；材质绑定前确认
+  目标 Prim 不是 instance proxy；保存后检查输出文件存在且源文件 mtime/hash 未变。
+- 官方依据：[Omniverse USD Instancing](https://docs.omniverse.nvidia.com/usd/latest/learn-openusd/independent/modularity-guide/instancing.html)、
+  [Isaac Sim 5.1.0 Asset Structure](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/robot_setup/asset_structure.html)。
+
 ## DEP-20260812-01 RTX 4060 Ti 8GB 启动 Isaac Sim GUI 后主机级卡死/重启
 
 - 状态：本机暂停 GUI 启动；已完成只读排查，尚未在本机复现，不能把根因定为单一
