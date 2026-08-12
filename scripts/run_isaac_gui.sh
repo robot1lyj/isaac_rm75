@@ -20,7 +20,9 @@ usage() {
 
 可选环境变量：
   FASIM_IMAGE     使用的本地镜像，默认 fasim-isaac:5.1.0
-  ISAACSIM_HOST   WebRTC 客户端访问的主机地址，默认由镜像决定
+  ISAACSIM_HOST   WebRTC 客户端访问的主机地址；远端运行时建议设为服务器 IP
+  ISAACSIM_LIVESTREAM_PORT  WebRTC 信令端口，默认 49100（仅设置 ISAACSIM_HOST 时生效）
+  PRIVACY_CONSENT 是否同意遥测，默认 Y
 EOF
 }
 
@@ -61,6 +63,7 @@ docker_args=(
     --user ubuntu
     --env HOME=/home/ubuntu
     --env ACCEPT_EULA=Y
+    --env "PRIVACY_CONSENT=${PRIVACY_CONSENT:-Y}"
     --volume "$REPO_ROOT:/workspace/FaSim-Isaac:ro"
     --volume "$OUTPUT_ROOT:/workspace/FaSim-Isaac/outputs/gui_assembly:rw"
     --volume "$CACHE_ROOT/kit-cache:/isaac-sim/kit/cache:rw"
@@ -68,12 +71,22 @@ docker_args=(
     --volume "$CACHE_ROOT/kit-logs:/isaac-sim/kit/logs:rw"
 )
 
+livestream_args=()
 if [ -n "${ISAACSIM_HOST:-}" ]; then
+    livestream_port="${ISAACSIM_LIVESTREAM_PORT:-49100}"
+    if ! [[ "$livestream_port" =~ ^[0-9]+$ ]]; then
+        echo "ISAACSIM_LIVESTREAM_PORT 必须是数字: $livestream_port" >&2
+        exit 2
+    fi
     docker_args+=(--env "ISAACSIM_HOST=$ISAACSIM_HOST")
+    livestream_args+=(
+        "--/app/livestream/publicEndpointAddress=$ISAACSIM_HOST"
+        "--/app/livestream/port=$livestream_port"
+    )
 fi
 
 if [ -t 0 ] && [ -t 1 ]; then
     docker_args+=(--interactive --tty)
 fi
 
-exec docker "${docker_args[@]}" "$IMAGE"
+exec docker "${docker_args[@]}" "$IMAGE" "${livestream_args[@]}"

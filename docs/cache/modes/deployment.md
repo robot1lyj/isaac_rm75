@@ -17,7 +17,8 @@
 - Isaac Sim、ROS 2、USD、传感器和 MimicGen 默认在该服务器运行；本机只作同步和备用检查。
 - 代码根：`/home/manba/lyj/isaac_sim`；不要在 `/home/manba` 其他目录建仓库。
 - Docker 与 NVIDIA Container Toolkit 已就绪，远端镜像为 `fasim-isaac:5.1.0`。
-- NoMachine 监听 TCP 4000；SSH 监听 TCP 22。Docker Registry 超时时从本机下载并
+- WebRTC 无头流使用服务器 IP `172.31.7.235`，信令 TCP 49100、媒体 UDP 47998；
+  NoMachine 监听 TCP 4000，SSH 监听 TCP 22。Docker Registry 超时时从本机下载并
   通过 SSH 传输，镜像加载前必须校验哈希。
 
 ## 验证

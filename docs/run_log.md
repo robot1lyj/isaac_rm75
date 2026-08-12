@@ -32,6 +32,18 @@
 - 按固定版本官方页面复核容器部署与系统要求后完成 Markdown 语法/路径审计；未改变
   原始 USD、资产或运行产物。
 
+## 2026-08-12（4090 WebRTC 无头服务实测）
+
+- 在核心服务器启动后台容器 `fasim-isaac-webrtc`，使用 `--gpus all`、`--network host`、
+  `fasim-isaac:5.1.0` 和项目只读挂载；传入 `publicEndpointAddress=172.31.7.235`
+  与信令端口 `49100`。
+- 容器保持 running，日志出现 `Streaming server started`、`app ready` 和
+  `Isaac Sim Full Streaming App is loaded.`；GPU 为 RTX 4090 D，启动后显存约 731 MiB。
+- 本机 TCP 49100 连通；客户端媒体按官方要求使用 UDP 47998。Mac WebRTC 客户端填写
+  `172.31.7.235` 进行连接测试；NoMachine TCP 4000 仍仅用于维护。
+- 启动脚本新增 `ISAACSIM_HOST` 与 `ISAACSIM_LIVESTREAM_PORT` 参数，并默认设置
+  `PRIVACY_CONSENT=Y`，避免后续重启依赖手工拼接 Isaac Sim 参数。
+
 ## 2026-08-11（重启基线）
 
 - 固定运行镜像 `fasim-isaac:5.1.0`，容器 `/isaac-sim/VERSION` 为

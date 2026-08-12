@@ -42,12 +42,16 @@ WebRTC Streaming，NoMachine 用于进入服务器桌面和终端；若 NoMachin
 ```bash
 cd /home/manba/lyj/isaac_sim
 export ACCEPT_EULA=Y
+export ISAACSIM_HOST=172.31.7.235
+export ISAACSIM_LIVESTREAM_PORT=49100
 ./scripts/run_isaac_gui.sh
 ```
 
 脚本启动空白 Stage，不接受场景参数，也不会自动加载 RM75、夹爪或水果场景。
 使用 Isaac Sim WebRTC Streaming Client 连接 `172.31.7.235`；容器日志出现
-`Streaming server started` 和 `app ready` 后再连接客户端。
+`Streaming server started`、`app ready` 和 `Isaac Sim Full Streaming App is loaded.`
+后再连接客户端。WebRTC 使用 TCP `49100` 和 UDP `47998`；NoMachine 的 TCP `4000`
+只用于服务器维护。
 
 启动前快速检查（仍在核心开发服务器执行）：
 

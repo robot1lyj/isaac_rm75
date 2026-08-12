@@ -34,8 +34,14 @@ cd /home/manba/lyj/isaac_sim
 
 ```bash
 export ACCEPT_EULA=Y
+export ISAACSIM_HOST=172.31.7.235
+export ISAACSIM_LIVESTREAM_PORT=49100
 ./scripts/run_isaac_gui.sh
 ```
+
+脚本通过 host 网络将无头 Isaac Sim WebRTC 流发布到服务器 IP；客户端连接
+`172.31.7.235`。等待 `Isaac Sim Full Streaming App is loaded.` 后再连接，
+并确保 TCP `49100` 与 UDP `47998` 可达。
 
 镜像与 GPU 验收遵循 NVIDIA 固定版本的[系统要求](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/installation/requirements.html)
 和[容器安装](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/installation/install_container.html)页面；

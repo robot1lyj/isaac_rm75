@@ -115,12 +115,17 @@ MimicGen、robomimic 和 h5py，官方在线生成循环仍需后续环境依赖
 
 ```bash
 export ACCEPT_EULA=Y
+export ISAACSIM_HOST=172.31.7.235
+export ISAACSIM_LIVESTREAM_PORT=49100
 ./scripts/run_isaac_gui.sh
 ```
 
 该脚本使用 `fasim-isaac:5.1.0` 的 WebRTC streaming 入口，项目挂载为只读，
 仅 `outputs/gui_assembly/` 可写。进入 GUI 后从 `File > New Stage` 开始，
 再逐个 Reference RM75、D405 支架/传感器和 OmniPicker；不得从历史水果场景开始。
+Mac/Windows/Linux 客户端填写 `172.31.7.235` 连接；服务器需监听 WebRTC 信令 TCP
+`49100` 和媒体 UDP `47998`。等待日志出现 `Isaac Sim Full Streaming App is loaded.`
+后再连接客户端；NoMachine TCP `4000` 只用于维护服务器桌面和终端。
 组合 USD 在 GUI 中保存到：
 
 ```text
