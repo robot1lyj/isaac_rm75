@@ -2,6 +2,33 @@
 
 本文件是问题、根因、最终修复和防复发检查项的唯一归属。按问题追加，避免记录长终端输出。
 
+## DEP-20260812-01 RTX 4060 Ti 8GB 启动 Isaac Sim GUI 后主机级卡死/重启
+
+- 状态：本机暂停 GUI 启动；已完成只读排查，尚未在本机复现，不能把根因定为单一
+  的显存 OOM。
+- 症状：用户反馈执行当前 Isaac Sim GUI 启动教程后机器卡死；日志显示上一轮 boot
+  于 `2026-08-12 10:12:55` 左右结束，下一轮 boot 于 `10:14:41` 开始，属于主机级
+  重启而不是普通 GUI 进程退出。
+- 实测硬件：`NVIDIA GeForce RTX 4060 Ti`，显存 `8188 MiB`，驱动
+  `570.133.20`；当前空闲时仅约 `490 MiB` 被占用。主机内存约 `31 GiB`，当前可用
+  约 `27 GiB`，交换分区 `2 GiB`。
+- GPU 链路：旧 Isaac 容器配置包含 `--gpus all`，容器内日志曾到达 `app ready` 和
+  `Isaac Sim Full Streaming App is loaded.`，说明不是“显卡未传入容器”。旧容器的
+  `exit 137` 发生在后续手动停止旧场景时，且 `OOMKilled=false`，不能作为本次显存
+  OOM 证据。
+- 日志结论：本次上一轮 boot 的时间窗口内没有发现 Linux OOM、NVIDIA Xid、GPU
+  fallen-off 或 CUDA 驱动错误；硬重启可能使最后的 GPU 错误未落盘，因此保留未定性。
+- 风险判定：Isaac Sim 5.1.0 官方最低 GPU 是 RTX 4080、`16 GB` VRAM；本机 8GB
+  明显低于最低线，复杂 USD、多个视口、传感器或较高分辨率渲染时很容易进入显存
+  压力区。换用至少 16GB、实际工作建议 24GB 以上显存的设备。
+- 防复发检查：换机后先运行 `nvidia-smi --query-gpu=name,memory.total,driver_version
+  --format=csv`、`free -h` 和 `docker run --rm --gpus all ubuntu nvidia-smi`；确认
+  显存、主机内存和容器 GPU 映射后，才启动空 Stage。首次 GUI 测试保持单视口、低
+  分辨率，不立刻加载旧水果场景或多路相机，并保留容器日志。
+- 官方依据：[Isaac Sim 5.1.0 系统要求](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/installation/requirements.html)、
+  [容器 GPU 验证与部署](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/installation/install_container.html)、
+  [显存优化建议](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/reference_material/sim_performance_optimization_handbook.html)。
+
 ## GRASP-20260811-01 原版 Inspire 夹爪穿过苹果且无法带起
 
 - 状态：运行时消除穿模并跑通；原版 USD 保持未改动，最终 USD 仍需正式启用碰撞。
