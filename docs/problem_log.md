@@ -9,7 +9,9 @@
   退出，退出码 `0` 且 `OOMKilled=false`；这更像会话/应用结束，不是显存 OOM。
 - 症状：在夹爪 Stage 中按保存时，GUI 报无法写入
   `/workspace/FaSim-Isaac/robots/grippers/OmniPicker/OmniPicker.usd`。同时日志出现
-  `Cannot create property spec ... authoring to an instance proxy is not allowed`。
+  `Cannot create property spec ... authoring to an instance proxy is not allowed`。重启后
+  再次 `Save As` 时，目标实际填成了只读源目录下的
+  `OminiPicker_physics_ready.usd`（`OminiPicker` 拼写错误）。
 - 根因：项目仓库在容器内以只读方式挂载，`Ctrl+S`/`File > Save` 会尝试覆盖源 USD；
   夹爪的 8 个 `collisions` 父级又是 `instanceable=true`，其后代 `World` 是只读的
   instance proxy，不能直接 author Physics Material binding。
@@ -19,7 +21,8 @@
   `RuntimeError: Accessed invalid null prim` 和 `KeyError: <class 'NoneType'>`，来自
   PhysX Support UI 的选择/操纵器刷新；它们是本次 GUI 异常退出前的附带错误。
 - 修复步骤：源 USD 只读打开后立即 `File > Save As...` 到
-  `/workspace/FaSim-Isaac/outputs/gui_assembly/OmniPicker_physics_ready.usda`；先把
+  `/workspace/FaSim-Isaac/outputs/gui_assembly/OmniPicker_physics_ready.usda`；严禁把
+  目标写到 `robots/grippers/OmniPicker`，并确认文件名是 `OmniPicker`。先把
   8 个 `.../collisions` 父级设为 non-instanceable，再对子级 `World` 绑定物理材质。
   不要把项目挂载改成可写，也不要把材质写回 `robots/` 源文件。
 - 防复发检查：保存前确认标题/当前层路径指向 `outputs/gui_assembly`；材质绑定前确认

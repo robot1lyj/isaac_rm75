@@ -286,7 +286,13 @@ Create > Physics > Physics Scene
 
    如果弹窗询问是否覆盖，只有目标仍在 `outputs/gui_assembly` 下时才确认；任何提示
    覆盖 `robots/`、`assets/` 或 `scenes/` 下文件都必须取消。确认文件选择器当前
-   Stage 已切换到输出路径后，才继续编辑。
+   Stage 已切换到输出路径后，才继续编辑。特别检查不是下面这个源目录，也不要把
+   `OmniPicker` 拼成 `OminiPicker`：
+
+   ```text
+   错误：/workspace/FaSim-Isaac/robots/grippers/OmniPicker/OminiPicker_physics_ready.usd
+   正确：/workspace/FaSim-Isaac/outputs/gui_assembly/OmniPicker_physics_ready.usda
+   ```
 3. 确认 Stage 根节点是 `/OmniPicker`，且 Variant 选择为 `Physics=PhysX`、
    `Robot=Robot`；当前不需要传感器，`Sensor` 可保持默认选择。
 4. 展开并确认 9 个刚体、`gripper_joint`、7 个 mimic 关节和 8 个指关节碰撞网格。
