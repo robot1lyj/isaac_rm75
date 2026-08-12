@@ -8,6 +8,11 @@
   自动生成数据集；架构真相见 `docs/architecture/ros2_mimicgen.md`。
 - 核心服务器仓库：`/home/manba/lyj/isaac_sim`；本机同步副本为
   `/storage1t/isaac_sim`。
+- 双端 Git 同步唯一远程为
+  `ssh://git@172.31.10.10:2222/lyj/isaac-sim-rm75.git`，两端默认分支均为 `main`。
+  每次本机或 4090 完成提交后，先 `git push origin main`，另一端再执行
+  `git pull --ff-only origin main`；代码只通过 Git 同步，不能用 SCP、rsync 或手工
+  覆盖仓库文件。`outputs/`、`.cache/`、数据集和权重仍不进入 Git。
 - 运行：核心开发服务器上的 Docker 镜像 `fasim-isaac:5.1.0`，版本文件为
   5.1.0-rc.19 构建。
 - 核心开发服务器：`isaac4090-manba`（`manba@172.31.7.235`）；Isaac Sim、ROS 2、

@@ -177,4 +177,32 @@ docker run --rm --gpus all --user ubuntu \
 - `user.name=linyongjia`
 - `user.email=991348580@qq.com`
 
+本机与核心 4090 服务器的代码唯一通过 Git 同步，固定远程为：
+
+```text
+ssh://git@172.31.10.10:2222/lyj/isaac-sim-rm75.git
+```
+
+两端仓库路径和分支：
+
+```text
+本机：/storage1t/isaac_sim       main
+4090：/home/manba/lyj/isaac_sim  main
+```
+
+每次完成一个独立提交后执行：
+
+```bash
+# 提交端
+git push origin main
+
+# 另一端
+git pull --ff-only origin main
+git rev-parse HEAD
+```
+
+两端 `HEAD` 必须一致后才能继续工作。禁止使用 SCP、rsync、手工复制或压缩包覆盖
+仓库代码；`outputs/`、`.cache/`、数据集和权重不通过 Git 同步。发现分叉时先停止
+同步，不使用 `push --force` 或改写历史。
+
 `robots/` 与 `environment/fiveages_env/` 都由主仓库以固定提交的 Git 子模块管理。私有的 `environment/fa-project-usd/` 尚未初始化，因为当前环境没有该私有仓库的 GitHub 凭据，且本次公开水果场景不依赖它。

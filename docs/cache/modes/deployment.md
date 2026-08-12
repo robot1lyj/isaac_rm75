@@ -20,6 +20,10 @@
 - WebRTC 无头流使用服务器 IP `172.31.7.235`，信令 TCP 49100、媒体 UDP 47998；
   NoMachine 监听 TCP 4000，SSH 监听 TCP 22。Docker Registry 超时时从本机下载并
   通过 SSH 传输，镜像加载前必须校验哈希。
+- 代码同步远程固定为
+  `ssh://git@172.31.10.10:2222/lyj/isaac-sim-rm75.git`；本机和 4090 都使用
+  `origin/main`。提交后按“推送 → 另一端 `pull --ff-only` → 校验哈希”的顺序同步，
+  不用 SCP/rsync 复制代码。SCP 仅可用于镜像、依赖或明确排除在 Git 外的部署产物。
 
 ## 验证
 

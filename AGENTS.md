@@ -10,7 +10,13 @@
   - 提交前运行与风险相称的验证以及 `git diff --check`；提交后检查 `git log -1` 和干净状态。
   - 使用中文提交摘要；作者固定为 `linyongjia / 991348580@qq.com`。
   - 自动提交入口：`bash /home/lyj/.codex/skills/git-lyj/scripts/auto_commit.sh <repo> "<中文摘要>"`。
-  - 未经明确要求不推送，不改写历史，不提交 `outputs/`、`.cache/`、数据集或大文件。
+  - 默认唯一同步远程为 `origin=ssh://git@172.31.10.10:2222/lyj/isaac-sim-rm75.git`；
+    用户已授权每次提交后将代码推送到 `origin/main`，再让另一端通过 Git 快进同步。
+  - 本机 `/storage1t/isaac_sim` 与 4090 `/home/manba/lyj/isaac_sim` 之间只用 Git
+    同步代码；禁止用 SCP、rsync、手工复制或压缩包覆盖仓库文件。
+  - 不向 `gitee`、`github` 等备用远程自动推送；不强推、不改写历史。发现两端分叉时
+    先停止同步并审计提交图。
+  - 不提交 `outputs/`、`.cache/`、数据集或大文件。
 - 子模块规则：`robots/` 与 `environment/fiveages_env/` 由主仓库固定提交管理；不把子模块里的临时修改混入主项目功能。
 - 运行边界：优先复用核心服务器已有镜像，不擅自重建镜像；容器内以 `ubuntu` 用户运行，
   项目只读挂载，输出目录单独可写。
