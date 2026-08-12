@@ -54,7 +54,10 @@ cd FaSim-Isaac
 
 #### 操作 2：配置环境
 
-- **Isaac ROS2 Jazzy Workspace**：自动下载 IsaacSim 5.1.0 的 ROS workspaces，提取 `jazzy_ws` 到 `isaac_jazzy_ws/`，安装 rosdep / colcon 依赖，构建工作空间并写入 `~/.bashrc`
+- **Isaac ROS2 Jazzy Workspace（历史可选项）**：会下载 ROS workspace 并写入
+  `isaac_jazzy_ws/` 与 `~/.bashrc`。当前 RM75 项目不把它作为默认运行环境；ROS 2
+  description、Isaac Sim 和控制节点优先使用 `fasim-isaac:5.1.0` 内嵌 runtime，
+  不要为了当前路线额外建立 DDS 容器或宿主机 ROS 2 工作区。
 
 ### 3. 启动当前 Isaac Sim GUI 入口
 
@@ -81,7 +84,7 @@ FaSim-Isaac/
 ├── environment/
 │   ├── fiveages_env/             # 场景 USD 资产（Git 子模块）
 │   └── fa-project-usd/           # Fa Project USD 资产（Git 子模块，private）
-└── isaac_jazzy_ws/               # ROS2 Jazzy 工作空间（由 init_repo.sh 操作 2 生成）
+└── isaac_jazzy_ws/               # 历史可选工作空间（当前路线默认不生成）
 ```
 
 `robots` 内按类型分子目录：人形（humanoid）、机械臂（manipulators）、夹爪（grippers）、灵巧手（dexhands）、传感器（sensors）、支架（stands）等；`environment` 下为场景与项目相关 USD。具体机型与文件名可直接在对应目录中查看。
