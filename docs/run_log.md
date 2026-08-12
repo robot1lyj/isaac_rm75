@@ -2,6 +2,14 @@
 
 本文件只记录有意义的完成结果。精确提交历史、作者和时间以 Git 为准。
 
+## 2026-08-12（双端 Git 同步基线）
+
+- 将本机 `/storage1t/isaac_sim` 与核心 4090 `/home/manba/lyj/isaac_sim` 的代码远程统一为
+  `ssh://git@172.31.10.10:2222/lyj/isaac-sim-rm75.git`，两端 `main` 快进到同一提交。
+- 使用 4090 更新后的 `/home/manba/.ssh/id_ed25519` 通过 SSH 2222 成功读取
+  `refs/heads/main`；本次同步只执行 Git 的 push、fetch、pull 和分支跟踪配置，没有
+  使用 SCP、rsync 或手工复制覆盖仓库代码。
+
 ## 2026-08-12（4090 远端部署）
 
 - 只读盘点确认 `manba@172.31.7.235` 为 Ubuntu 22.04.5，RTX 4090 D（49,140 MiB）
