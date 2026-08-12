@@ -59,8 +59,19 @@ robots/manipulators/Realman_RM75/Realman_RM75.usd
 /Realman_RM75/root_joint
 ```
 
-RM75 是七轴机械臂。`Realman_RM75.usd` 中的 `link7/ee` 下已有几个末端外观分支，
-其中 `ee_fb_405` 默认隐藏；它包含 D405 外壳、支架和法兰外观。
+RM75 是七轴机械臂。`Realman_RM75.usd` 中的 `link7/ee` 下已有三个**互斥的末端
+外观方案**，原始文件把三个方案的根节点都设成了 `visibility = invisible`：
+
+```text
+/Realman_RM75/link7/ee/ee_aidal
+/Realman_RM75/link7/ee/ee_f
+/Realman_RM75/link7/ee/ee_fb_405
+```
+
+这不是同一个支架拆成很多个必须全部打开的零件，而是针对不同末端配置的候选
+分支。当前项目使用 D405，因此只打开 `ee_fb_405`；不要同时打开另外两个分支，
+否则可能出现重复法兰、重复相机或几何重叠。`ee_fb_405` 分支包含 D405 外壳、
+相机支架和法兰外观。
 
 ### 2.2 D405 末端外观
 
@@ -170,20 +181,28 @@ isaacsim.asset.validation
 
 ## 6. 显示 RM75 自带的 D405 支架
 
+这里的“打开”指把 USD Prim 的可见性从 `invisible` 改为 `inherited`，不是打开
+另一个 USD 文件，也不是把隐藏分支复制到 Stage。`inherited` 表示该分支的子
+Prim 继承父级可见性；本文件中的支架、D405 外壳和法兰子节点本来就是
+`inherited`，所以只需修改 `ee_fb_405` 根节点一次。
+
 1. 展开：
 
    ```text
    /World/RM75/link7/ee/ee_fb_405
    ```
 
-2. 选中 `ee_fb_405`。
-3. 在 Properties 中将：
+2. 选中 `ee_fb_405`，不要选它下面的单个 Mesh。
+3. 在右侧 Properties 的 `Visibility` 属性中，将：
 
    ```text
    Visibility = Inherited
    ```
 
-4. 确认视口中出现：
+   如果 Stage 树行上有带斜线的眼睛图标，也可以点击一次切换可见性；然后仍以
+   Properties 中显示 `Inherited` 为准。
+
+4. 按 `F` 聚焦选中的 `ee_fb_405`，确认真实视口像素中出现：
 
    ```text
    camera_stand_d405
@@ -192,7 +211,8 @@ isaacsim.asset.validation
    ```
 
 不要把完整 `ee_fb.usd` 再作为另一个机器人 Reference 添加；它包含 link7 末端
-外观，重复加载可能造成重影或重复几何。
+外观，重复加载可能造成重影或重复几何。也不要把 `ee_aidal`、`ee_f` 和
+`ee_fb_405` 一起改成可见。
 
 如果视口中出现重复的 link7 外壳，只把以下外观分支隐藏：
 
@@ -213,6 +233,10 @@ isaacsim.asset.validation
 - D405 外壳。
 
 若支架位置明显异常，先不要添加夹爪，记录截图和 Stage 路径。
+
+官方说明中，可见性是 USD Prim 在 Stage 中的属性；Isaac Sim 的 GUI 修改可以随
+当前 USD Stage 保存。参考：[Isaac Sim Core visibility API（5.1.0）](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/py/source/extensions/isaacsim.core.experimental.objects/docs/index.html)、
+[Quick Tutorials（GUI 修改可保存为 USD）](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/introduction/quickstart_index.html)。
 
 ## 7. 以 Reference 添加 OmniPicker
 
