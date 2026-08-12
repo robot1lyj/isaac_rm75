@@ -11,9 +11,10 @@
 - cache/data/logs 分别挂载到 `/isaac-sim/kit/{cache,data,logs}`。
 - 空 Stage GUI 启动命令由 `scripts/run_isaac_gui.sh` 和 `PROJECT_SETUP.md` 负责。
 
-## 4090 远端目标
+## 4090 核心开发服务器
 
 - SSH 别名：`isaac4090-manba`；主机 `172.31.7.235`，用户 `manba`。
+- Isaac Sim、ROS 2、USD、传感器和 MimicGen 默认在该服务器运行；本机只作同步和备用检查。
 - 代码根：`/home/manba/lyj/isaac_sim`；不要在 `/home/manba` 其他目录建仓库。
 - Docker 与 NVIDIA Container Toolkit 已就绪，远端镜像为 `fasim-isaac:5.1.0`。
 - NoMachine 监听 TCP 4000；SSH 监听 TCP 22。Docker Registry 超时时从本机下载并

@@ -8,8 +8,10 @@
   自动生成数据集；架构真相见 `docs/architecture/ros2_mimicgen.md`。
 - 工作区：`/storage1t/isaac_sim`。
 - 运行：本地 Docker 镜像 `fasim-isaac:5.1.0`，版本文件为 5.1.0-rc.19 构建。
-- 4090 远端运行目标：`isaac4090-manba`（`manba@172.31.7.235`），代码只放
-  `/home/manba/lyj/isaac_sim`；远端同样使用 `fasim-isaac:5.1.0`。
+- 核心开发服务器：`isaac4090-manba`（`manba@172.31.7.235`）；Isaac Sim、ROS 2、
+  USD、传感器和 MimicGen 的默认运行位置是该服务器。代码只放
+  `/home/manba/lyj/isaac_sim`，远端使用 `fasim-isaac:5.1.0`；本机主要用于代码同步
+  和备用检查。
 - ROS 2：镜像内嵌 Humble/Jazzy `rclpy` 与 bridge；第一阶段单容器，当前没有完整
   `ros2` CLI、`robot_state_publisher`、`xacro`、RViz2 或 MoveIt 2。
 - 旧入口、旧脚本和旧 USD 只作 legacy 对照，不是当前默认产品入口。

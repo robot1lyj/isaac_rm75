@@ -11,7 +11,7 @@ ROS 1 Noetic，不作为 ROS 2 运行环境。ROS 2-first 重建路线见
 
 ## 4090 远端部署
 
-已接管的图形服务器为 `manba@172.31.7.235`（Ubuntu 22.04.5、RTX 4090 D
+项目核心开发服务器为 `manba@172.31.7.235`（Ubuntu 22.04.5、RTX 4090 D
 49,140 MiB、91 GiB 内存）。Docker 29.5.2、NVIDIA Container Toolkit 1.19.1
 和 `fasim-isaac:5.1.0` 已就绪；容器内 GPU smoke test 通过。服务器唯一代码根为
 `/home/manba/lyj`，当前项目同步在 `/home/manba/lyj/isaac_sim`；不得在其他目录
