@@ -122,7 +122,12 @@ export ISAACSIM_LIVESTREAM_PORT=49100
 
 该脚本使用 `fasim-isaac:5.1.0` 的 WebRTC streaming 入口，项目挂载为只读，
 仅 `outputs/gui_assembly/` 可写。进入 GUI 后从 `File > New Stage` 开始，
-再逐个 Reference RM75、D405 支架/传感器和 OmniPicker；不得从历史水果场景开始。
+只 Reference RM75 和 OmniPicker；D405 外观来自 RM75 内部隐藏的
+`link7/ee/ee_fb_405` 分支，先把普通 `link7/visuals` 隐藏再把该完整分支设为
+`inherited`。不要另外 Reference `components/fb_d405/ee_fb.usd`、
+`components/fb_d405/camera_stand_d405.usd` 或 `robots/sensors/d405.usd`，否则会
+重复加载法兰、支架或 D405 外观；`robots/sensors/d405.usd` 也不是可发布图像的
+USD `Camera`。不得从历史水果场景开始。
 Mac/Windows/Linux 客户端填写 `172.31.7.235` 连接；服务器需监听 WebRTC 信令 TCP
 `49100` 和媒体 UDP `47998`。等待日志出现 `Isaac Sim Full Streaming App is loaded.`
 后再连接客户端；NoMachine TCP `4000` 只用于维护服务器桌面和终端。
@@ -133,6 +138,9 @@ Mac/Windows/Linux 客户端填写 `172.31.7.235` 连接；服务器需监听 Web
 ```
 
 对应宿主机目录为 `outputs/gui_assembly/`。
+
+从空 Stage 导入、隐藏/显示末端分支、Robot Assembler 字段和保存路径的逐点击手册
+见 [`docs/tutorials/rm75_omnipicker_gui_assembly.md`](docs/tutorials/rm75_omnipicker_gui_assembly.md)。
 
 旧水果场景和旧组合文件仍只作迁移参考，不再作为 GUI 启动参数。
 

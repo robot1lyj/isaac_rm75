@@ -44,6 +44,22 @@
 - 启动脚本新增 `ISAACSIM_HOST` 与 `ISAACSIM_LIVESTREAM_PORT` 参数，并默认设置
   `PRIVACY_CONSENT=Y`，避免后续重启依赖手工拼接 Isaac Sim 参数。
 
+## 2026-08-12（GUI 装配教程与资产路径审计）
+
+- 按固定 Isaac Sim 5.1.0 官方页面复核 Stage Setup、Robot Assembler、Asset Validator、
+  URDF、Physics、Sensors 和 ROS 2 教程，重写
+  `docs/tutorials/rm75_omnipicker_gui_assembly.md`，补齐容器/宿主机/本机三套路径、
+  GUI 菜单、Stage 根路径、停止点、回退动作和保存位置。
+- 在本地 `fasim-isaac:5.1.0` 的 `SimulationApp(headless=True)` 中打开实际 USD，确认
+  `Realman_RM75.usd` 默认 Prim 为 `/Realman_RM75`，包含七个关节、`link7/ee/ee_fb_405`
+  和普通 `link7/visuals`；三个末端外观分支默认均为 `invisible`，普通 `link7/visuals`
+  默认 `inherited`。教程现明确隐藏普通 link7 外观、只显示完整 `ee_fb_405`，不再错误
+  地隐藏 `ee_fb_405/R_Link_7_001`。
+- 同一检查确认 `OmniPicker.usd` 默认 Prim 为 `/OmniPicker`，主要安装点为
+  `/OmniPicker/gripper_base`，主关节为 `/OmniPicker/joints/gripper_joint`，并存在
+  `root_joint`；`robots/sensors/d405.usd` 仅含 `/World/d405` 外观层，没有可直接发布
+  图像的 Camera Prim。此次只做结构读取和文档审计，没有写回源 USD 或生成场景产物。
+
 ## 2026-08-11（重启基线）
 
 - 固定运行镜像 `fasim-isaac:5.1.0`，容器 `/isaac-sim/VERSION` 为
