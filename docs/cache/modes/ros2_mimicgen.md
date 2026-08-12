@@ -2,6 +2,9 @@
 
 用于新模型导入、ROS 2 控制、数据录制和 MimicGen 接口工作。
 
+默认在核心开发服务器 `isaac4090-manba` 上执行；ROS 2 节点和 Isaac Sim 使用同一
+个 `fasim-isaac:5.1.0` 容器，不额外启动 DDS 容器。
+
 ## 唯一当前路线
 
 1. 读取 `docs/architecture/ros2_mimicgen.md` 和

@@ -21,6 +21,17 @@
   页面核验：[系统要求](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/installation/requirements.html)、
   [容器部署](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/installation/install_container.html)。
 
+## 2026-08-12（指导文档迁移到核心服务器）
+
+- README、PROJECT_SETUP、ROS 2-first 架构/参考、GUI 装配教程和任务 mode 已统一为
+  `isaac4090-manba` 默认运行位置；GUI 的 USD Reference 改用容器路径
+  `/workspace/FaSim-Isaac/...`，服务器宿主机路径仅用于同步和取回输出。
+- 明确当前 GUI 入口为 `scripts/run_isaac_gui.sh`，旧 `run.sh` 仅作历史参考；ROS 2
+  description、Isaac Sim 和控制节点默认先在同一个 FASIM 容器内运行，避免无必要的
+  跨容器 DDS 链路。
+- 按固定版本官方页面复核容器部署与系统要求后完成 Markdown 语法/路径审计；未改变
+  原始 USD、资产或运行产物。
+
 ## 2026-08-11（重启基线）
 
 - 固定运行镜像 `fasim-isaac:5.1.0`，容器 `/isaac-sim/VERSION` 为

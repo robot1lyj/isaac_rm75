@@ -1,10 +1,10 @@
-# 模式：本地部署与启动
+# 模式：核心开发服务器部署与启动
 
 用于 Docker、Isaac Sim 镜像、GPU、端口、cache 和持续运行容器。
 
 ## 默认环境
 
-- 工作区：`/storage1t/isaac_sim`。
+- 默认执行主机：`isaac4090-manba`；本机 `/storage1t/isaac_sim` 只作代码同步和备用检查。
 - 镜像：`fasim-isaac:5.1.0`。
 - 容器用户：`ubuntu`，`HOME=/home/ubuntu`。
 - 项目只读挂载到 `/workspace/FaSim-Isaac`。

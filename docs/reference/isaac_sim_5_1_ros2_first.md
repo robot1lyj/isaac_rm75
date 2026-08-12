@@ -6,12 +6,40 @@
   `/isaac-sim/VERSION` 为 `5.1.0-rc.19+release.26219.9c81211b.gl`。
 - Isaac Sim 使用 Python 3.11；镜像同时包含 `isaacsim.ros2.bridge`、
   `isaacsim.ros2.urdf` 以及 Humble/Jazzy 的内部 bridge 库。
-- 当前宿主机是 Ubuntu 20.04，仅安装 ROS 1 Noetic。它不作为项目 ROS 2 环境。
+- 项目核心开发服务器是 `manba@172.31.7.235`（Ubuntu 22.04.5、RTX 4090 D、
+  49,140 MiB 显存、91 GiB 内存）；Isaac Sim、ROS 2、传感器和 MimicGen 默认在此运行。
+- 本机 Ubuntu 20.04 仅作为代码同步和备用检查环境，只有 ROS 1 Noetic，不作为项目
+  ROS 2 或 Isaac Sim GUI 运行环境。
 - 镜像没有 `ros2` CLI、`robot_state_publisher`、`xacro`、RViz2 或 MoveIt 2，
   但内置 Humble/Jazzy 的 `rclpy`、常用消息和 DDS 库。实测设置内置 Humble
   路径后可创建 ROS 2 节点并发布消息，因此模型导入与最小控制先采用单容器。
 - NVIDIA 已把 5.1.0 标记为不再支持的旧版本。项目仍固定使用 5.1.0 文档，
   不把 `latest` 页面的 API 或节点行为混入实现。
+
+## 核心服务器与容器路径
+
+通过 NoMachine TCP 4000 或 SSH 别名进入核心服务器：
+
+```bash
+ssh isaac4090-manba
+cd /home/manba/lyj/isaac_sim
+```
+
+项目代码唯一放在 `/home/manba/lyj/isaac_sim`。运行脚本把服务器仓库只读挂载到
+容器 `/workspace/FaSim-Isaac`；因此 GUI 的 USD Reference、脚本和输出路径分别使用
+容器路径，服务器宿主机只用于同步与取回产物。ROS 2 description 节点、Isaac Sim
+进程和 DDS 通信先在同一个 FASIM 容器内完成，不在多个容器之间增加 DDS 链路。
+
+服务器启动入口：
+
+```bash
+export ACCEPT_EULA=Y
+./scripts/run_isaac_gui.sh
+```
+
+镜像与 GPU 验收遵循 NVIDIA 固定版本的[系统要求](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/installation/requirements.html)
+和[容器安装](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/installation/install_container.html)页面；
+Docker Registry 超时时，先在本机下载并校验，再用 SSH/SCP 传到服务器。
 
 ## 官方手册按需阅读
 

@@ -9,29 +9,54 @@ Assembler 将 OmniPicker 固定到 RM75 的 `link7`。本文不加载旧水果�
 
 完成本教程后，才进入后续的相机传感器、ROS 2 控制、数据录制和 MimicGen 接口阶段。
 
+本教程默认在项目核心开发服务器（`manba@172.31.7.235`）执行，不在本机
+4060 Ti 上启动 Isaac Sim。可以先用 NoMachine 连接服务器的 TCP 4000 端口并打开
+终端，也可以从本机使用已经配置好的 SSH 别名：
+
+```bash
+ssh isaac4090-manba
+```
+
+本教程中的“容器内路径”是 GUI 文件选择器实际应使用的路径；服务器宿主机路径只
+用于 SSH、同步和查找输出。当前 `scripts/run_isaac_gui.sh` 启动的是 Isaac Sim
+WebRTC Streaming，NoMachine 用于进入服务器桌面和终端；若 NoMachine 桌面中没有
+直接出现 Isaac Sim 视口，按脚本日志使用 NVIDIA WebRTC 客户端连接服务器地址，
+不要退回本机启动。
+
 ## 1. 固定环境与入口
 
 | 项目 | 固定值 |
 | --- | --- |
-| 工作区 | `/storage1t/isaac_sim` |
+| 核心开发服务器 | `manba@172.31.7.235` |
+| 服务器代码仓库 | `/home/manba/lyj/isaac_sim` |
+| 本机同步副本 | `/storage1t/isaac_sim`（不作为默认运行位置） |
 | Isaac Sim 镜像 | `fasim-isaac:5.1.0` |
-| 镜像版本 | `5.1.0-rc.19` |
+| 镜像版本 | `5.1.0-rc.19+release.26219.9c81211b.gl` |
 | GUI 启动脚本 | `scripts/run_isaac_gui.sh` |
-| GUI 组合文件输出目录 | `outputs/gui_assembly/` |
-| 项目挂载 | `/workspace/FaSim-Isaac`（只读） |
-| 可写目录 | `/workspace/FaSim-Isaac/outputs/gui_assembly/` |
+| 容器内项目根（GUI 路径） | `/workspace/FaSim-Isaac`（只读） |
+| 容器内 GUI 输出目录 | `/workspace/FaSim-Isaac/outputs/gui_assembly/` |
+| 服务器宿主机输出目录 | `/home/manba/lyj/isaac_sim/outputs/gui_assembly/` |
 
-启动命令：
+在核心开发服务器上启动：
 
 ```bash
-cd /storage1t/isaac_sim
+cd /home/manba/lyj/isaac_sim
 export ACCEPT_EULA=Y
 ./scripts/run_isaac_gui.sh
 ```
 
 脚本启动空白 Stage，不接受场景参数，也不会自动加载 RM75、夹爪或水果场景。
-使用 Isaac Sim WebRTC Streaming Client 连接运行机器的 IP；容器日志出现
+使用 Isaac Sim WebRTC Streaming Client 连接 `172.31.7.235`；容器日志出现
 `Streaming server started` 和 `app ready` 后再连接客户端。
+
+启动前快速检查（仍在核心开发服务器执行）：
+
+```bash
+nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv
+docker image inspect fasim-isaac:5.1.0 >/dev/null
+docker run --rm --gpus all --entrypoint /bin/bash fasim-isaac:5.1.0 \
+  -lc 'cat /isaac-sim/VERSION; nvidia-smi --query-gpu=name,memory.total --format=csv,noheader'
+```
 
 官方启动参考：[Container Installation（Isaac Sim 5.1.0）](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/installation/install_container.html)。
 
@@ -42,7 +67,12 @@ export ACCEPT_EULA=Y
 - [ ] Stage 树为空或只有默认的 `/World`。
 - [ ] 没有打开 `assets/rm75_omnipicker.usda` 或 `scenes/rm75_omnipicker_fruit.usda`。
 
-## 2. 资产路径与本地结构
+## 2. 资产路径与仓库结构
+
+GUI 的 `File > Add Reference...` 运行在容器内，必须选择
+`/workspace/FaSim-Isaac/...`；不要在文件选择器中填服务器宿主机路径
+`/home/manba/lyj/isaac_sim/...`，也不要填本机路径 `/storage1t/isaac_sim/...`。
+宿主机路径只用于同步代码和查看生成文件。
 
 ### 2.1 RM75
 
@@ -149,7 +179,7 @@ isaacsim.asset.validation
 2. 选择：
 
    ```text
-   /storage1t/isaac_sim/robots/manipulators/Realman_RM75/Realman_RM75.usd
+   /workspace/FaSim-Isaac/robots/manipulators/Realman_RM75/Realman_RM75.usd
    ```
 
 3. 将引用根放在：
@@ -249,7 +279,7 @@ Prim 继承父级可见性；本文件中的支架、D405 外壳和法兰子节�
 2. 选择：
 
    ```text
-   /storage1t/isaac_sim/robots/grippers/OmniPicker/OmniPicker.usd
+   /workspace/FaSim-Isaac/robots/grippers/OmniPicker/OmniPicker.usd
    ```
 
 3. 将引用根放在：
@@ -400,7 +430,14 @@ OmniPicker 的关节。
 宿主机对应：
 
 ```text
-/storage1t/isaac_sim/outputs/gui_assembly/rm75_omnipicker_d405.usda
+/home/manba/lyj/isaac_sim/outputs/gui_assembly/rm75_omnipicker_d405.usda
+```
+
+如需从本机取回组合 USD：
+
+```bash
+scp isaac4090-manba:/home/manba/lyj/isaac_sim/outputs/gui_assembly/rm75_omnipicker_d405.usda \
+  /storage1t/isaac_sim/outputs/gui_assembly/
 ```
 
 禁止覆盖：

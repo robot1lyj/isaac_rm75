@@ -1,20 +1,40 @@
 # FaSim-Isaac
 
-FaSim-Isaac 是第五纪仿真平台的 Isaac Sim 资产快速部署仓库，旨在通过一键脚本将所有仿真所需的机器人 USD 模型与场景环境资产拉取到本地，并配置 ROS2 工作空间，方便用户快速搭建 Isaac Sim 仿真环境。
+FaSim-Isaac 是第五纪仿真平台的 Isaac Sim 资产快速部署仓库。当前项目以
+`172.31.7.235` 的 RTX 4090 服务器为核心开发环境，默认通过 Docker 运行
+Isaac Sim 5.1.0，并以 ROS 2-first 路线接入 RM75、OmniPicker、传感器和 MimicGen。
 
-> 本地 RM75 + OmniPicker 水果抓取组合及 Docker 启动方式见 [PROJECT_SETUP.md](PROJECT_SETUP.md)。
+> RM75 + OmniPicker 当前装配教程、远端启动方式及 Docker 路径见 [PROJECT_SETUP.md](PROJECT_SETUP.md) 和
+> [GUI 装配教程](docs/tutorials/rm75_omnipicker_gui_assembly.md)。
 > 项目维护先读 [AGENTS.md](AGENTS.md) 与 [核心记忆](docs/cache/kernel.md)，按 [上下文索引](docs/cache/context_index.md) 选择任务模式；问题复盘见 [docs/problem_log.md](docs/problem_log.md)。
 
 ## 快速开始
 
-### 1. 克隆主仓库
+### 0. 进入核心开发服务器
+
+本机已配置 SSH 别名；也可以通过 NoMachine 连接服务器 TCP 4000 后打开终端：
+
+```bash
+ssh isaac4090-manba
+cd /home/manba/lyj/isaac_sim
+```
+
+不要在本机 4060 Ti 上启动 Isaac Sim GUI。若需要同步本机代码，排除
+`outputs/` 和 `.cache/` 后再使用 SSH/SCP/rsync；服务器代码仓库唯一位置是
+`/home/manba/lyj/isaac_sim`。
+
+### 1. 获取主仓库（首次部署时）
 
 ```bash
 git clone git@github.com:fiveages-sim/FaSim-Isaac.git
 cd FaSim-Isaac
 ```
 
-### 2. 运行初始化脚本
+### 2. 初始化资产（仓库尚未完整同步时）
+
+`init_repo.sh` 会依赖仓库权限和网络拉取子模块；Docker/Isaac Sim 启动前先确认
+`robots/` 与 `environment/fiveages_env/` 已存在。网络不稳定时在本机下载后传到
+服务器，不要在代码仓库内保存 Docker 镜像归档。
 
 ```bash
 ./init_repo.sh
@@ -36,17 +56,17 @@ cd FaSim-Isaac
 
 - **Isaac ROS2 Jazzy Workspace**：自动下载 IsaacSim 5.1.0 的 ROS workspaces，提取 `jazzy_ws` 到 `isaac_jazzy_ws/`，安装 rosdep / colcon 依赖，构建工作空间并写入 `~/.bashrc`
 
-### 3. 启动 Isaac Sim
+### 3. 启动当前 Isaac Sim GUI 入口
 
 ```bash
-./run.sh
+export ACCEPT_EULA=Y
+./scripts/run_isaac_gui.sh
 ```
 
-`run.sh` 会依次执行：
-
-1. 将 CPU 调频策略设置为 performance（需要 sudo 权限）
-2. 若环境变量 `RMW_IMPLEMENTATION=rmw_zenoh_cpp`，自动启动 Zenoh router 并在退出时清理
-3. 启动 `~/isaacsim/isaac-sim.sh`
+该入口在 `fasim-isaac:5.1.0` 容器中启动空 Stage WebRTC GUI，不加载旧水果场景。
+进入 GUI 后执行 `File > New Stage`，再按 [GUI 装配教程](docs/tutorials/rm75_omnipicker_gui_assembly.md)
+添加 RM75、D405 末端外观和 OmniPicker。旧的 `run.sh` 仅作历史启动脚本，不是当前
+项目入口。
 
 ---
 
@@ -55,7 +75,7 @@ cd FaSim-Isaac
 ```
 FaSim-Isaac/
 ├── init_repo.sh                  # 一键初始化脚本
-├── run.sh                        # Isaac Sim 启动脚本
+├── run.sh                        # 历史 Isaac Sim 启动脚本（不作为当前入口）
 ├── submodules_visibility.conf    # 嵌套子模块 public / private 配置
 ├── robots/                       # 机器人 USD 资产（Git 子模块）
 ├── environment/

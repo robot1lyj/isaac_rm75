@@ -9,6 +9,14 @@
 旧的 FASIM Inspire 抓放脚本、临时约束、旧组合场景和旧 HDF5 导出器保留在仓库中
 作为迁移证据，但均标为 legacy，不得作为新功能的默认入口。历史提交不改写。
 
+## 默认部署位置
+
+核心开发服务器为 `isaac4090-manba`（`manba@172.31.7.235`），代码唯一位于
+`/home/manba/lyj/isaac_sim`，固定镜像为 `fasim-isaac:5.1.0`。Isaac Sim、ROS 2、
+传感器和 MimicGen 的开发与验证默认在该服务器完成；本机仅负责同步代码和备用
+检查。ROS 2 description、Isaac Sim 和控制节点优先放在同一个 FASIM 容器内，避免
+没有必要的跨容器 DDS 链路。
+
 ## 目标数据流
 
 ```text

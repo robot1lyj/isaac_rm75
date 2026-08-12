@@ -15,7 +15,8 @@
 
 - Python：`python3 -m py_compile <scripts>`。
 - Shell：`bash -n <scripts>`。
-- USD/场景：用本地 Isaac 镜像运行 `scripts/validate_scene.py`。
+- USD/场景：在核心开发服务器 `isaac4090-manba` 的 Isaac 镜像中运行
+  `scripts/validate_scene.py`。
 - 相机：运行 `scripts/capture_cameras.py` 并实际查看两张截图。
 
 ## 提交边界

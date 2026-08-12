@@ -6,8 +6,10 @@
 
 - 最终目标：ROS 2-first 的 RM75 + OmniPicker 水果抓取环境，接入 MimicGen/robomimic
   自动生成数据集；架构真相见 `docs/architecture/ros2_mimicgen.md`。
-- 工作区：`/storage1t/isaac_sim`。
-- 运行：本地 Docker 镜像 `fasim-isaac:5.1.0`，版本文件为 5.1.0-rc.19 构建。
+- 核心服务器仓库：`/home/manba/lyj/isaac_sim`；本机同步副本为
+  `/storage1t/isaac_sim`。
+- 运行：核心开发服务器上的 Docker 镜像 `fasim-isaac:5.1.0`，版本文件为
+  5.1.0-rc.19 构建。
 - 核心开发服务器：`isaac4090-manba`（`manba@172.31.7.235`）；Isaac Sim、ROS 2、
   USD、传感器和 MimicGen 的默认运行位置是该服务器。代码只放
   `/home/manba/lyj/isaac_sim`，远端使用 `fasim-isaac:5.1.0`；本机主要用于代码同步

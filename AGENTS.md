@@ -1,7 +1,9 @@
 # 项目维护规则
 
 - 默认产品：RM75 + OmniPicker 水果抓取 Isaac Sim 场景。
-- 默认工作区：`/storage1t/isaac_sim`；默认运行镜像：`fasim-isaac:5.1.0`。
+- 核心开发服务器：`isaac4090-manba`（`manba@172.31.7.235`）；默认代码仓库为
+  `/home/manba/lyj/isaac_sim`，本机 `/storage1t/isaac_sim` 仅作同步和备用检查；
+  默认运行镜像：`fasim-isaac:5.1.0`。
 - 默认协作流程：读取核心记忆，完成一个独立功能，验证，再立即自动提交。
 - Git 强制规则：
   - 每个完整功能、修复或记忆变更必须形成独立提交，不把不相关改动混入同一提交。
@@ -10,7 +12,8 @@
   - 自动提交入口：`bash /home/lyj/.codex/skills/git-lyj/scripts/auto_commit.sh <repo> "<中文摘要>"`。
   - 未经明确要求不推送，不改写历史，不提交 `outputs/`、`.cache/`、数据集或大文件。
 - 子模块规则：`robots/` 与 `environment/fiveages_env/` 由主仓库固定提交管理；不把子模块里的临时修改混入主项目功能。
-- 运行边界：复用本地镜像，不擅自重建镜像；容器内以 `ubuntu` 用户运行，项目只读挂载，输出目录单独可写。
+- 运行边界：优先复用核心服务器已有镜像，不擅自重建镜像；容器内以 `ubuntu` 用户运行，
+  项目只读挂载，输出目录单独可写。
 - 相机验收必须查看真实渲染像素，并用全局视角交叉确认画面里的夹爪、货架、水果，不能只依据位姿或层级推断。
 - 产物规则：截图写到 `outputs/screenshots/`，属于可再生产物，不进入 Git。
 - 上下文预算：`kernel.md` 不超过 80 行，`context_index.md` 不超过 100 行，每个 mode 不超过 80 行。

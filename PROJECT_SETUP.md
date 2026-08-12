@@ -1,6 +1,6 @@
 # RM75 + OmniPicker 水果抓取项目
 
-当前项目复用本机的 `fasim-isaac:5.1.0` 镜像，不重新构建 Isaac Sim。镜像内
+当前项目默认在核心开发服务器复用 `fasim-isaac:5.1.0` 镜像，不重新构建 Isaac Sim。镜像内
 `/isaac-sim/VERSION` 为 `5.1.0-rc.19+release.26219.9c81211b.gl`，Python 为
 3.11.13，并包含 Humble/Jazzy bridge、`isaacsim.ros2.bridge` 和
 `isaacsim.ros2.urdf`。内置 Humble `rclpy` 和常用消息实测可创建节点并发布消息，
