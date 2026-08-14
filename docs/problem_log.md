@@ -2,6 +2,23 @@
 
 本文件是问题、根因、最终修复和防复发检查项的唯一归属。按问题追加，避免记录长终端输出。
 
+## USD-20260814-01 Kit Python 直接写 Physics Scene 时 PhysxSchema 未注册
+
+- 状态：已修复；输出 `Realman_RM75_camera_physics_ready.usd` 已成功生成并通过
+  `UsdPhysics.Scene`、`PhysxSceneAPI` 静态读取。
+- 症状：在不启动第二个 Kit 应用的容器 Python 进程中，导入 `PhysxSchema` 后直接
+  `PhysxSceneAPI.Apply()` 报 schema 未正确注册；不能因为该错误而重启正在提供
+  WebRTC 的 GUI 容器。
+- 根因：Isaac Sim 的生成 PhysX schema 插件不一定在纯 Kit Python 进程启动时已经
+  注册。问题不在 USD 输入文件，也不在容器 GPU。
+- 修复步骤：生成脚本优先注册 `PhysxSchema` 插件；若当前进程仍无法 Apply，则写入
+  同名的官方 schema API 元数据和 `physxScene:timeStepsPerSecond`/
+  `physxScene:enableCCD` 属性。打开输出文件时由完整 Isaac Sim 解析为
+  `PhysxSceneAPI`，属性已验证为非 custom、可读且 authored。
+- 防复发检查：不在已有 GUI 容器中启动第二个 `SimulationApp`；运行脚本后静态检查
+  `/physicsScene` 的类型、API metadata、步频和 CCD，再在 GUI Properties 中确认一次。
+- 官方依据：[Physics Simulation Fundamentals 5.1.0](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/physics/simulation_fundamentals.html)。
+
 ## USD-20260812-01 OmniPicker GUI 保存失败且材质绑定落在 instance proxy
 
 - 状态：根因已定位；源 `OmniPicker.usd` 未修改，输出目录没有生成半成品文件；需按

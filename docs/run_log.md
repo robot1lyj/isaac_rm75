@@ -2,6 +2,21 @@
 
 本文件只记录有意义的完成结果。精确提交历史、作者和时间以 Git 为准。
 
+## 2026-08-14（腕部相机与 Physics Scene 基线）
+
+- 新增 `scripts/prepare_rm75_camera_physics.py`，从
+  `outputs/gui_assembly/Realman_RM75.usd` 生成不覆盖源文件的
+  `Realman_RM75_camera_physics_ready.usd`。
+- 静态 USD/PhysX 检查通过：Default Prim `/Realman_RM75`、唯一
+  `/physicsScene`，重力 `(0,0,-1)`、`9.81 m/s²`、60 steps/s、场景 CCD 开启；
+  腕部 `Camera` 位于 D405 外壳下，内参/裁剪范围/局部外参均 authored。
+- 试启动独立 headless 渲染容器时，整套组合资产加载超过预期且未及时产出像素；
+  临时容器已停止，未影响 WebRTC GUI，也没有把未查看的构图标记为通过。下一步在
+  当前 GUI 打开输出文件，按教程完成腕部视口和全局视角真实像素交叉验收。
+- 官方依据：[Add Camera and Sensors to a Robot 5.1.0](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/robot_setup_tutorials/tutorial_gui_camera_sensors.html)、
+  [Physics Simulation Fundamentals 5.1.0](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/physics/simulation_fundamentals.html)、
+  [ROS 2 Cameras 5.1.0](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/ros2_tutorials/tutorial_ros2_camera.html)。
+
 ## 2026-08-12（OmniPicker 物理审计与两阶段装配流程）
 
 - 读取 `robots/grippers/OmniPicker/OmniPicker.usd` 的默认 PhysX 变体：9 个刚体均有

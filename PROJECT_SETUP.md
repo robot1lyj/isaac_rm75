@@ -144,9 +144,33 @@ Mac/Windows/Linux 客户端填写 `172.31.7.235` 连接；服务器需监听 Web
 
 旧水果场景和旧组合文件仍只作迁移参考，不再作为 GUI 启动参数。
 
+## 当前腕部相机与 Physics Scene 基线（2026-08-14）
+
+已在 4090 容器中从 `outputs/gui_assembly/Realman_RM75.usd` 生成只写输出副本：
+
+```text
+/workspace/FaSim-Isaac/outputs/gui_assembly/Realman_RM75_camera_physics_ready.usd
+```
+
+该文件保留 Default Prim `/Realman_RM75`，新增且仅新增一套基础物理/传感器基线：
+
+- Physics Scene：`/physicsScene`；重力方向 `(0,0,-1)`、大小 `9.81 m/s²`、
+  `physxScene:timeStepsPerSecond=60`、场景级 `physxScene:enableCCD=true`。
+- 腕部相机：
+  `/Realman_RM75/link7/ee/ee_fb_405/camera_stand_d405/d405/wrist_camera`；
+  局部平移 `(0.001,0,0)`，四元数 `(w=0,x=0.70710677,y=0,z=-0.70710677)`，
+  焦距 `11 mm`、水平孔径 `20.955 mm`、裁剪范围 `0.01–10 m`。
+- 该 USD `Camera` 只负责仿真成像；ROS 2 Render Product、`ROS 2 Camera Helper`、
+  图像话题和 `camera_info` 尚未接入，下一阶段按 NVIDIA 5.1.0 ROS 2 Cameras
+  教程配置。
+
+可复现入口为 `scripts/prepare_rm75_camera_physics.py`。源 USD 不覆盖；如输出文件已
+被 GUI 打开，先关闭它再使用 `--overwrite`。生成后必须在 GUI 中通过真实渲染像素确认
+支架、夹爪和操作区，并用全局视角交叉检查，不能只凭 Prim 层级或数值结论验收。
+
 ## 历史组合场景参考
 
-当前项目使用两个相机：
+历史组合场景参考中使用两个相机：
 
 - 场景相机：`/World/project_scene_camera`
 - 腕部相机：`/World/RM75_OmniPicker/Realman_RM75/link7/ee/ee_fb_405/camera_stand_d405/d405/wrist_camera`

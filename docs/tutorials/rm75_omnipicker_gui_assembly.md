@@ -1,15 +1,16 @@
 # RM75 + D405 + OmniPicker：从空 Stage 开始的 GUI 装配手册
 
-状态：当前建模入口（2026-08-12 重写）
+状态：当前建模入口（2026-08-14 更新：加入腕部相机与显式 Physics Scene 基线）
 
 本文采用“两阶段”装配流程：先在独立的空 Stage 中打开并审计 OmniPicker，建立只写
 到输出层的物理配置和接触测试基线；确认夹爪可动、碰撞和材质都合格后，再在第二个
 空 Stage 中加载 RM75、启用 RM75 自带的 D405 支架/外观，并用 Robot Assembler
 建立 `link7 -> gripper_base` 的物理固定连接，最后保存到项目输出层。
 
-这两步**不**做 ROS 2 URDF 导入、不创建可发布的 D405 `Camera` Prim、不接 ROS 2
-控制，也不加载水果场景。这样可以先把夹爪物理、几何、层级和装配关系固定下来，
-再进入 ROS 2 与 MimicGen 阶段。最终架构仍然是
+这两步**不**做 ROS 2 URDF 导入、不接 ROS 2 控制，也不加载水果场景。为了让
+eye-in-hand 相机和物理步进先有稳定基线，当前已从总装 USD 生成一个独立输出副本，
+其中包含真正的 D405 `Camera` Prim 和一个显式 Physics Scene；ROS 2 Render Product、
+Camera Helper 和控制仍留到后续阶段。最终架构仍然是
 `ROS 2 description -> USD/PhysX -> ROS 2 control -> MimicGen`；本手册是其中的
 “现有 USD 资产装配基线”，不是最终控制入口。
 
@@ -111,6 +112,7 @@ Isaac Sim GUI 在 Docker 容器内运行。`File > Add Reference...` 和 `File >
 | RM75 主 USD | `/storage1t/isaac_sim/robots/manipulators/Realman_RM75/Realman_RM75.usd` | `/home/manba/lyj/isaac_sim/robots/manipulators/Realman_RM75/Realman_RM75.usd` | `/workspace/FaSim-Isaac/robots/manipulators/Realman_RM75/Realman_RM75.usd` |
 | OmniPicker 主 USD | `/storage1t/isaac_sim/robots/grippers/OmniPicker/OmniPicker.usd` | `/home/manba/lyj/isaac_sim/robots/grippers/OmniPicker/OmniPicker.usd` | `/workspace/FaSim-Isaac/robots/grippers/OmniPicker/OmniPicker.usd` |
 | 已配置夹爪输出（第二阶段使用） | `/storage1t/isaac_sim/outputs/gui_assembly/OmniPicker_physics_ready.usda` | `/home/manba/lyj/isaac_sim/outputs/gui_assembly/OmniPicker_physics_ready.usda` | `/workspace/FaSim-Isaac/outputs/gui_assembly/OmniPicker_physics_ready.usda` |
+| 腕部相机 + Physics Scene 输出 | `/storage1t/isaac_sim/outputs/gui_assembly/Realman_RM75_camera_physics_ready.usd` | `/home/manba/lyj/isaac_sim/outputs/gui_assembly/Realman_RM75_camera_physics_ready.usd` | `/workspace/FaSim-Isaac/outputs/gui_assembly/Realman_RM75_camera_physics_ready.usd` |
 | D405 外观组件（本阶段不单独导入） | `/storage1t/isaac_sim/robots/manipulators/Realman_RM75/components/fb_d405/ee_fb.usd` | `/home/manba/lyj/isaac_sim/robots/manipulators/Realman_RM75/components/fb_d405/ee_fb.usd` | `/workspace/FaSim-Isaac/robots/manipulators/Realman_RM75/components/fb_d405/ee_fb.usd` |
 | D405 支架组件（本阶段不单独导入） | `/storage1t/isaac_sim/robots/manipulators/Realman_RM75/components/fb_d405/camera_stand_d405.usd` | `/home/manba/lyj/isaac_sim/robots/manipulators/Realman_RM75/components/fb_d405/camera_stand_d405.usd` | `/workspace/FaSim-Isaac/robots/manipulators/Realman_RM75/components/fb_d405/camera_stand_d405.usd` |
 | D405 外观模型（不是 ROS 2 Camera） | `/storage1t/isaac_sim/robots/sensors/d405.usd` | `/home/manba/lyj/isaac_sim/robots/sensors/d405.usd` | `/workspace/FaSim-Isaac/robots/sensors/d405.usd` |
@@ -570,8 +572,9 @@ Reference 的默认 Prim 是 `/Realman_RM75`，在 `/World` 下通常会出现
 ```
 
 `robots/sensors/d405.usd` 只是 D405 外观模型，不能直接提供 RGB、深度或
-`camera_info`。真正的 USD `Camera` Prim、Render Product 和 ROS 2 Camera Helper
-留到传感器阶段。
+`camera_info`。如果按第 6A 节生成了
+`Realman_RM75_camera_physics_ready.usd`，真正的 USD `Camera` Prim 已经存在；
+Render Product、`camera_info` 和 ROS 2 Camera Helper 仍留到传感器阶段。
 
 ### 停止点 B：RM75 + D405 外观
 
@@ -580,6 +583,117 @@ Reference 的默认 Prim 是 `/Realman_RM75`，在 `/World` 下通常会出现
 - [ ] `/link7/collisions` 保留。
 - [ ] 只有 `ee_fb_405` 可见。
 - [ ] 近距离像素中没有重复 link7、重复法兰或重复 D405。
+
+## 6A. 创建腕部相机和 Physics Scene（当前已生成的输出副本）
+
+这一步只在 RM75 的 D405 外观确认后执行。当前主输出的根路径是
+`/Realman_RM75`，不是历史水果场景中的 `/World/RM75_OmniPicker/...`。推荐使用
+仓库脚本一次性写入输出层，避免在正在运行的 GUI 中误改源 USD：
+
+```bash
+ssh isaac4090-manba
+cd /home/manba/lyj/isaac_sim
+docker exec -i -u ubuntu optimistic_yonath \
+  env PYTHONPATH=/isaac-sim/extscache/omni.usd.schema.physx-107.3.26+107.3.3.lx64.r.cp311.u353:/isaac-sim/extscache/omni.usd.libs-1.0.1+69cbf6ad.lx64.r.cp311 \
+  LD_LIBRARY_PATH=/isaac-sim/extscache/omni.usd.schema.physx-107.3.26+107.3.3.lx64.r.cp311.u353/bin:/isaac-sim/extscache/omni.usd.libs-1.0.1+69cbf6ad.lx64.r.cp311/bin:/isaac-sim/kit/lib \
+  /isaac-sim/kit/python/bin/python3 \
+  /workspace/FaSim-Isaac/scripts/prepare_rm75_camera_physics.py
+```
+
+脚本读取：
+
+```text
+/workspace/FaSim-Isaac/outputs/gui_assembly/Realman_RM75.usd
+```
+
+并生成：
+
+```text
+/workspace/FaSim-Isaac/outputs/gui_assembly/Realman_RM75_camera_physics_ready.usd
+```
+
+如果目标文件已经存在，先在 GUI 中关闭该文件，再在命令末尾增加
+`--overwrite`；脚本始终拒绝把输入 USD 当作输出覆盖。
+
+### 6A.1 腕部相机的固定层级和参数
+
+打开生成的输出文件，Stage 树展开到：
+
+```text
+/Realman_RM75/link7/ee/ee_fb_405/camera_stand_d405/d405/wrist_camera
+```
+
+它必须是 D405 外壳下的 `Camera` Prim，而不是 `/World` 下的独立相机。这样
+`link7` 运动时相机和真实支架一起运动，不能用运行时 look-at 单独瞄准水果。选中
+相机，在 Properties 中逐项核对：
+
+```text
+Focal Length       = 11.0 mm
+Horizontal Aperture= 20.955 mm
+Focus Distance     = 0.5 m
+Clipping Range     = 0.01 m ... 10.0 m
+Local Translate    = (0.001, 0, 0) m
+Local Orient       = (w=0, x=0.70710677, y=0, z=-0.70710677)
+```
+
+如果完全用 GUI 手工创建：
+
+1. 停止时间线，选中
+   `/Realman_RM75/link7/ee/ee_fb_405/camera_stand_d405/d405`。
+2. 执行 `Create > Camera`，将新 Prim 重命名为 `wrist_camera`。
+3. 若相机没有直接出现在 `d405` 下，把它拖到该父 Prim 下；不要拖动整个
+   `ee_fb_405`、`camera_stand_d405` 或 `d405` 来“找画面”。
+4. 在 Camera 属性中填写上面的内参和裁剪范围；在 Transform 中填写平移。四元数
+   朝向最好由脚本写入，避免把四元数误当作 XYZ 欧拉角。
+5. 在 Viewport 左上角眼睛菜单选择 `Show By Type > Cameras`；通过
+   `Window > Viewports > Viewport 2` 打开第二视口，将其中一个视口设为
+   `wrist_camera`。先从静止近景确认支架、夹爪和操作区，再点击 Play 检查相机是否
+   与 `link7` 同步运动。
+
+官方 Robot Setup Tutorial 4 的原则是“创建 Camera 后将其放到机器人刚体层级下，
+用局部变换固定外参，再播放检查随机器人运动”：[Add Camera and Sensors to a Robot
+5.1.0](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/robot_setup_tutorials/tutorial_gui_camera_sensors.html)。
+
+### 6A.2 Physics Scene 的设置
+
+生成文件中只有一个：
+
+```text
+/physicsScene  (PhysicsScene)
+```
+
+选中它，在 Properties 中核对：
+
+```text
+Gravity Direction       = (0, 0, -1)
+Gravity Magnitude       = 9.81 m/s²
+Simulation Steps/Second = 60
+Enable CCD              = On
+```
+
+如果手工操作而 Stage 中没有场景，执行 `Create > Physics > Simulation Scene`，然后
+在新建的场景上填写上述值；已有场景时不要重复创建，也不要把它设成 Default Prim。
+当前先不添加 Ground Plane，等基座高度和碰撞范围确认后再放置实际地面。Physics
+Scene 的步频、刚体/碰撞器、CCD 和接触偏移必须分别验收；打开场景级 CCD 不等于每个
+快速刚体都自动完成 per-body CCD 设置。[Physics Simulation Fundamentals
+5.1.0](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/physics/simulation_fundamentals.html)
+
+### 6A.3 这一阶段和 ROS 2 的边界
+
+USD `Camera` Prim 只提供仿真相机，不会自动发布 ROS 2 图像。后续 ROS 2 阶段在
+Action Graph 中加入 `Isaac Create Render Product` 和 `ROS 2 Camera Helper`，将
+`cameraPrim` 指向上面的相机、设置 `type=rgb`、`topicName` 和 `frameId`，再用
+`On Playback Tick` 驱动发布。官方相机教程的配置入口是
+`Tools > Robotics > ROS 2 OmniGraphs > Camera`：[ROS 2 Cameras
+5.1.0](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/ros2_tutorials/tutorial_ros2_camera.html)。
+
+### 停止点 B-相机/物理
+
+- [ ] 生成输出中只有一个 `/physicsScene`，Default Prim 仍是 `/Realman_RM75`。
+- [ ] `wrist_camera` 位于 D405 外壳下，局部外参与上表一致。
+- [ ] 相机视口是真实渲染像素，能辨认支架、夹爪和操作区。
+- [ ] Play 后相机随 `link7` 运动，没有动态 look-at 或独立漂移。
+- [ ] 场景级 CCD 已开启；刚体级 CCD 和接触偏移仍按快速接触测试逐项确认。
 
 ## 7. Reference 导入已准备的 OmniPicker
 
@@ -931,19 +1045,23 @@ git status --short
 - [ ] OmniPicker 是 `/World/RM75` 的兄弟节点，不是 link7 的视觉子节点。
 - [ ] 8 个 OmniPicker 指关节 collision Prim 已绑定显式 physics material。
 - [ ] `gripper_base` 的简化 collision proxy 已存在，或已记录为何不需要外部碰撞。
+- [ ] `/physicsScene` 存在且只有一个；重力 `(0,0,-1)`、`9.81 m/s²`、步频 `60`、场景 CCD 已确认。
+- [ ] `/Realman_RM75/link7/ee/ee_fb_405/camera_stand_d405/d405/wrist_camera` 为真实 `Camera` Prim，局部外参已确认。
 - [ ] Physics Scene 和可动刚体 CCD 已确认；接触/恢复偏移没有未经测试的手工放大。
 - [ ] Robot Assembler 使用 Stage Editing。
 - [ ] Base Attach Point 是 `/World/RM75/link7`，Attach Point 是 `/World/OmniPicker/gripper_base`。
 - [ ] 播放 5–10 秒无瞬移、爆炸、明显抖动、穿模或悬空。
 - [ ] 全局和末端近景都经过真实渲染像素检查。
-- [ ] 输出保存到 `/workspace/FaSim-Isaac/outputs/gui_assembly/rm75_omnipicker_d405.usda`。
+- [ ] 腕部相机/Physics Scene 基线输出为 `/workspace/FaSim-Isaac/outputs/gui_assembly/Realman_RM75_camera_physics_ready.usd`。
+- [ ] 最终装配输出保存到 `/workspace/FaSim-Isaac/outputs/gui_assembly/rm75_omnipicker_d405.usda`。
 - [ ] Asset Validator 的 PhysicsRules 和 RobotRules 已运行并记录结果。
 
 ## 14. 下一阶段，不要提前混入本手册
 
 装配 USD 通过上述清单后，再按以下顺序开展：
 
-1. 在固定的 D405 外壳内创建真正的 USD `Camera` Prim，确认固定外参和图像像素；
+1. 打开 `Realman_RM75_camera_physics_ready.usd`，确认固定外参、真实腕部图像像素和
+   Physics Scene；若从头 GUI 建模，则按第 6A 节创建同一相机路径；
 2. 启用 `isaacsim.ros2.bridge`，用 Action Graph 发布 `/joint_states`、`/tf` 和
    相机话题；
 3. 取得或建立权威 RM75 + OmniPicker + D405 URDF/Xacro，用 ROS 2 description node
