@@ -15,6 +15,25 @@
   payloads，迁移到容器可访问的 5.1.0 资产路径，再确认 Camera、RTX LiDAR、ROS 2
   Graph、Physics Scene 和碰撞，不直接修改主仓库源 USD。
 
+## GUI-20260814-01 4090 WebRTC 客户端停在最后一帧
+
+- 状态：已完成只读排查；本轮未重启，等待确认相机是否已经 `Save As` 到输出目录。
+- 症状：用户在手工创建腕部相机后反馈 GUI 似乎卡死。客户端可能仍显示 WebRTC 的
+  最后一帧，但服务器端已经没有对应的 Isaac Sim 会话。
+- 证据（4090 `isaac4090-manba`）：`docker ps` 无运行容器；仅有
+  `fasim-isaac-webrtc` 于 `2026-08-12T08:04:16Z` 退出，退出码 `0`、`OOMKilled=false`；
+  `pgrep` 未发现 `isaac-sim`/Kit 进程。GPU 的约 `29.8 GiB` 由三个独立 Python 进程占用，
+  不是 Isaac；主机 `free -h` 显示约 `68 GiB` 可用内存，未见 Linux OOM/Xid 记录。
+- 附带日志：上一会话退出前有 PhysX Support UI 的 `Accessed invalid null prim`，以及
+  对 OmniPicker instance proxy authoring 的警告；这些会使选择/编辑不可靠，但不能据此
+  断言本轮是显存 OOM。
+- 处理规则：不要为了恢复画面直接结束那三个非 Isaac Python 进程；先确认输出 USD 是否
+  已保存。未保存的 GUI 改动在 `--rm` 容器退出后不能从服务器会话恢复。确认后再启动
+  `scripts/run_isaac_gui.sh`，首轮保持单视口、低分辨率并保留日志。
+- 防复发检查：启动前记录 `docker ps`、`nvidia-smi` 和最新 Kit 日志；保存前确认标题栏
+  指向 `outputs/gui_assembly`；遇到失效选择时先清空选择并重载 Stage，不继续拖拽 null
+  prim。
+
 ## USD-20260814-01 Kit Python 直接写 Physics Scene 时 PhysxSchema 未注册
 
 - 状态：已修复；输出 `Realman_RM75_camera_physics_ready.usd` 已成功生成并通过

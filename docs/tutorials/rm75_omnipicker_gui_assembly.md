@@ -671,6 +671,49 @@ Action Graph 中加入 `Isaac Create Render Product` 和 `ROS 2 Camera Helper`�
 `Tools > Robotics > ROS 2 OmniGraphs > Camera`：[ROS 2 Cameras
 5.1.0](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/ros2_tutorials/tutorial_ros2_camera.html)。
 
+### 6A.4 分辨率、相机内参和 ROS 2 图像输出
+
+要区分两件事：
+
+- 选中 `wrist_camera` 后，Properties 中的 `Projection`、`Focal Length`、
+  `Horizontal/Vertical Aperture`、`Clipping Range`、`Focus Distance` 和 `F-Stop`
+  是光学参数（内参/成像范围），不是输出图像的像素宽高。
+- GUI 视口的显示分辨率在该视口左上角的 `Viewport` 菜单中设置。官方要求使用方形
+  像素，因此分辨率宽高比必须和相机孔径宽高比一致；否则会产生拉伸或裁切。[Camera
+  Sensors 5.1.0](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/sensors/isaacsim_sensors_camera.html)
+
+ROS 2 的实际图像大小由 `Isaac Create Render Product` 节点的 `width`、`height` 决定，
+而不是由 Camera Prim 或 Camera Inspector 决定。创建 Action Graph 后按以下顺序设置：
+
+1. 先 `File > Save As...` 到
+   `/workspace/FaSim-Isaac/outputs/gui_assembly/Realman_RM75_wrist_camera_gui.usd`，
+   不要覆盖 `robots/` 源文件。
+2. 打开 `Window > Graph Editors > Action Graph`，新建图；添加 `On Playback Tick`、
+   `ROS 2 Context`、`Isaac Create Render Product` 和 `ROS 2 Camera Helper`。
+3. 在 `Isaac Create Render Product` 中将 `cameraPrim` 设为当前 Stage 的实际路径，
+   例如 `/Realman_RM75/link7/ee/ee_fb_405/camera_stand_d405/d405/wrist_camera`；
+   设置 `width`、`height`。第一次调试建议 `640 x 480`（4:3），若相机孔径是 16:9
+   则使用 `1280 x 720`，不要盲目把 GUI 视口尺寸当成 ROS 输出尺寸。
+4. 将该节点的 `renderProductPath` 接到 `ROS 2 Camera Helper`，设置
+   `type=rgb`、`topicName=wrist_camera/color/image_raw`、
+   `frameId=wrist_camera_optical_frame`，并用 `On Playback Tick` 驱动执行端口。
+5. 需要 `camera_info` 时，在同一图中加入 `ROS 2 Camera Info Helper`，让它读取同一
+   Render Product；它会用输出的 `width/height` 和 Camera Prim 的焦距/孔径计算 K、P、R
+   矩阵。先按 `640 x 480` 验证链路，再换生产分辨率并重新检查内参。
+6. 也可以执行 `Tools > Robotics > ROS 2 OmniGraphs > Camera` 自动生成图。弹窗中
+   填写 Graph Path、Camera Prim、`frameId` 并勾选要发布的 RGB/Depth；生成后仍要在
+   `Isaac Create Render Product` 节点检查并修改 `width/height`。
+7. 点击 `Play` 后再从 ROS 2 终端执行 `ros2 topic list`、
+   `ros2 topic echo /wrist_camera/color/camera_info` 或用 `rqt_image_view` 看真实像素。
+   Camera Helper 启动后会在运行会话中生成 `/Render/PostProcessing/SDGPipeline`；不要
+   在它已经运行时直接把同一个 Helper 的 `type` 从 RGB 改成 Depth，应新建节点或重载
+   Stage。
+
+官方节点默认宽高为 `1280 x 720`，但本项目先用较低分辨率做稳定性验证；生产值应以
+D405 的标定文件和实际输出模式为准，不能把 D455 示例的参数直接当作 D405 标定值。
+节点字段定义见 [Isaac Create Render Product 5.1.0](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/py/source/extensions/isaacsim.core.nodes/docs/ogn/OgnIsaacCreateRenderProduct.html)，
+ROS 2 连接方式见 [ROS 2 Cameras 5.1.0](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/ros2_tutorials/tutorial_ros2_camera.html)。
+
 ### 停止点 B-相机/物理
 
 - [ ] 生成输出中只有一个 `/physicsScene`，Default Prim 仍是 `/Realman_RM75`。
