@@ -111,10 +111,10 @@ def _set_physics_scene(
             ]
         scene.GetPrim().SetMetadata("apiSchemas", api_schemas)
     scene.GetPrim().CreateAttribute(
-        "physxScene:timeStepsPerSecond", Sdf.ValueTypeNames.UInt
+        "physxScene:timeStepsPerSecond", Sdf.ValueTypeNames.UInt, custom=False
     ).Set(steps_per_second)
     scene.GetPrim().CreateAttribute(
-        "physxScene:enableCCD", Sdf.ValueTypeNames.Bool
+        "physxScene:enableCCD", Sdf.ValueTypeNames.Bool, custom=False
     ).Set(enable_ccd)
 
 
