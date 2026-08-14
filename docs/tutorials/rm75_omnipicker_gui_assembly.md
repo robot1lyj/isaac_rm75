@@ -584,75 +584,59 @@ Render Product、`camera_info` 和 ROS 2 Camera Helper 仍留到传感器阶段�
 - [ ] 只有 `ee_fb_405` 可见。
 - [ ] 近距离像素中没有重复 link7、重复法兰或重复 D405。
 
-## 6A. 创建腕部相机和 Physics Scene（当前已生成的输出副本）
+## 6A. 按 NVIDIA 官方 GUI 流程创建腕部相机和 Physics Scene
 
 这一步只在 RM75 的 D405 外观确认后执行。当前主输出的根路径是
-`/Realman_RM75`，不是历史水果场景中的 `/World/RM75_OmniPicker/...`。推荐使用
-仓库脚本一次性写入输出层，避免在正在运行的 GUI 中误改源 USD：
+`/Realman_RM75`，不是历史水果场景中的 `/World/RM75_OmniPicker/...`。本次先不用
+脚本自动写相机，严格按官方 Tutorial 4 在 GUI 中完成，然后再做真实像素验收。
 
-```bash
-ssh isaac4090-manba
-cd /home/manba/lyj/isaac_sim
-docker exec -i -u ubuntu optimistic_yonath \
-  env PYTHONPATH=/isaac-sim/extscache/omni.usd.schema.physx-107.3.26+107.3.3.lx64.r.cp311.u353:/isaac-sim/extscache/omni.usd.libs-1.0.1+69cbf6ad.lx64.r.cp311 \
-  LD_LIBRARY_PATH=/isaac-sim/extscache/omni.usd.schema.physx-107.3.26+107.3.3.lx64.r.cp311.u353/bin:/isaac-sim/extscache/omni.usd.libs-1.0.1+69cbf6ad.lx64.r.cp311/bin:/isaac-sim/kit/lib \
-  /isaac-sim/kit/python/bin/python3 \
-  /workspace/FaSim-Isaac/scripts/prepare_rm75_camera_physics.py
-```
-
-脚本读取：
+先停止时间线。如果当前标题栏指向 `robots/` 源文件，立即执行 `File > Save As...`，
+保存到下面的输出测试副本；如果已经在输出副本中，也建议另存一个新的测试文件：
 
 ```text
-/workspace/FaSim-Isaac/outputs/gui_assembly/Realman_RM75.usd
+/workspace/FaSim-Isaac/outputs/gui_assembly/Realman_RM75_wrist_camera_gui.usd
 ```
 
-并生成：
+### 6A.1 按官方方式创建并挂载 Camera
 
-```text
-/workspace/FaSim-Isaac/outputs/gui_assembly/Realman_RM75_camera_physics_ready.usd
-```
+1. 在 Stage 树选中 D405 的父级 Xform：
 
-如果目标文件已经存在，先在 GUI 中关闭该文件，再在命令末尾增加
-`--overwrite`；脚本始终拒绝把输入 USD 当作输出覆盖。
+   ```text
+   /Realman_RM75/link7/ee/ee_fb_405/camera_stand_d405/d405
+   ```
 
-### 6A.1 腕部相机的固定层级和参数
+   不要选 `d405` 下面的具体 Mesh，也不要选整个 `ee_fb_405`。
+2. 执行 `Create > Xform`，重命名为 `wrist_camera_mount`，并确认它成为 `d405`
+   的子节点。
+3. 选中 `wrist_camera_mount`，执行 `Create > Camera`，重命名为 `wrist_camera`。
+   如果 Camera 被创建在 Stage 根部，用鼠标把它拖到 `wrist_camera_mount` 下。
+4. 选中 `wrist_camera`，先把它的局部 Transform 设为：
 
-打开生成的输出文件，Stage 树展开到：
+   ```text
+   Translate = (0, 0, 0)
+   Rotate    = (0, 0, 0)
+   Scale     = (1, 1, 1)
+   ```
 
-```text
-/Realman_RM75/link7/ee/ee_fb_405/camera_stand_d405/d405/wrist_camera
-```
+   后续只移动和旋转 `wrist_camera_mount`，不要在 Camera 视口中拖动 Camera 本身。
+5. 执行 `Window > Viewports > Viewport 2`。一个视口保持 `Perspective`，另一个视口
+   在左上角相机菜单中选择 `Camera > wrist_camera`。
+6. 回到 `Perspective` 视口，选中 `wrist_camera_mount`，用移动/旋转 Gizmo 把
+   mount 原点放到 D405 前端镜头中心，让相机灰色视锥从 D405 镜头方向指向夹爪
+   工作区。不要移动整个 `ee_fb_405` 或支架。
+7. 点击视口左上角眼睛图标，选择 `Show By Type > Cameras`，确认能看到相机图标和
+   视锥。若相机没有出现在 Camera Inspector 的列表中，执行
+   `Tools > Robotics > Camera Inspector > Refresh`。
+8. 先不要改焦距和孔径；先用默认 Perspective 成像把外参和构图调正确。D405 的
+   实际内参在后续 ROS 2/传感器阶段根据标定值设置。
 
-它必须是 D405 外壳下的 `Camera` Prim，而不是 `/World` 下的独立相机。这样
-`link7` 运动时相机和真实支架一起运动，不能用运行时 look-at 单独瞄准水果。选中
-相机，在 Properties 中逐项核对：
+Isaac Sim 的相机坐标约定是 `Forward=-Z`、`Up=+Y`；世界坐标是 `+Z` 向上。不要把
+   USD 四元数顺序当成欧拉角输入：[Isaac Sim Conventions 5.1.0](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/reference_material/reference_conventions.html)。
 
-```text
-Focal Length       = 11.0 mm
-Horizontal Aperture= 20.955 mm
-Focus Distance     = 0.5 m
-Clipping Range     = 0.01 m ... 10.0 m
-Local Translate    = (0.001, 0, 0) m
-Local Orient       = (w=0, x=0.70710677, y=0, z=-0.70710677)
-```
-
-如果完全用 GUI 手工创建：
-
-1. 停止时间线，选中
-   `/Realman_RM75/link7/ee/ee_fb_405/camera_stand_d405/d405`。
-2. 执行 `Create > Camera`，将新 Prim 重命名为 `wrist_camera`。
-3. 若相机没有直接出现在 `d405` 下，把它拖到该父 Prim 下；不要拖动整个
-   `ee_fb_405`、`camera_stand_d405` 或 `d405` 来“找画面”。
-4. 在 Camera 属性中填写上面的内参和裁剪范围；在 Transform 中填写平移。四元数
-   朝向最好由脚本写入，避免把四元数误当作 XYZ 欧拉角。
-5. 在 Viewport 左上角眼睛菜单选择 `Show By Type > Cameras`；通过
-   `Window > Viewports > Viewport 2` 打开第二视口，将其中一个视口设为
-   `wrist_camera`。先从静止近景确认支架、夹爪和操作区，再点击 Play 检查相机是否
-   与 `link7` 同步运动。
-
-官方 Robot Setup Tutorial 4 的原则是“创建 Camera 后将其放到机器人刚体层级下，
-用局部变换固定外参，再播放检查随机器人运动”：[Add Camera and Sensors to a Robot
-5.1.0](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/robot_setup_tutorials/tutorial_gui_camera_sensors.html)。
+这正是官方 Tutorial 4 的流程：`Create > Camera`、第二视口同时查看 Camera 和
+Perspective、把 Camera 拖到机器人 body 下、播放检查跟随运动；官方还特别提醒，
+不要在 Camera 视口中直接移动 Camera，而应通过带正确偏移的父 Prim 固定它：[Add
+Camera and Sensors to a Robot 5.1.0](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/robot_setup_tutorials/tutorial_gui_camera_sensors.html)。
 
 ### 6A.2 Physics Scene 的设置
 
@@ -1046,7 +1030,7 @@ git status --short
 - [ ] 8 个 OmniPicker 指关节 collision Prim 已绑定显式 physics material。
 - [ ] `gripper_base` 的简化 collision proxy 已存在，或已记录为何不需要外部碰撞。
 - [ ] `/physicsScene` 存在且只有一个；重力 `(0,0,-1)`、`9.81 m/s²`、步频 `60`、场景 CCD 已确认。
-- [ ] `/Realman_RM75/link7/ee/ee_fb_405/camera_stand_d405/d405/wrist_camera` 为真实 `Camera` Prim，局部外参已确认。
+- [ ] `/Realman_RM75/link7/ee/ee_fb_405/camera_stand_d405/d405/wrist_camera_mount/wrist_camera` 为真实 `Camera` Prim，局部外参已确认。
 - [ ] Physics Scene 和可动刚体 CCD 已确认；接触/恢复偏移没有未经测试的手工放大。
 - [ ] Robot Assembler 使用 Stage Editing。
 - [ ] Base Attach Point 是 `/World/RM75/link7`，Attach Point 是 `/World/OmniPicker/gripper_base`。
