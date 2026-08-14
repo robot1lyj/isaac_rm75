@@ -83,10 +83,17 @@ def _set_physics_scene(
 
     physx_schema = _register_physx_schema()
     if physx_schema is not None:
-        physx_scene = physx_schema.PhysxSceneAPI.Apply(scene.GetPrim())
-        physx_scene.CreateTimeStepsPerSecondAttr().Set(steps_per_second)
-        physx_scene.CreateEnableCCDAttr().Set(enable_ccd)
-        return
+        try:
+            physx_scene = physx_schema.PhysxSceneAPI.Apply(scene.GetPrim())
+            physx_scene.CreateTimeStepsPerSecondAttr().Set(steps_per_second)
+            physx_scene.CreateEnableCCDAttr().Set(enable_ccd)
+            return
+        except Exception:
+            # Some Kit Python launches import the generated PhysxSchema
+            # bindings before the USD plugin registry is initialized.  The
+            # exact raw attributes below are equivalent and are resolved by
+            # the full Isaac Sim application when the file is opened.
+            pass
 
     # Fallback for a USD-only Python process.  These are the official PhysX
     # schema names and will be interpreted by Isaac Sim when the file opens.
