@@ -2,6 +2,19 @@
 
 本文件是问题、根因、最终修复和防复发检查项的唯一归属。按问题追加，避免记录长终端输出。
 
+## EXT-20260814-01 Scout Mini USD 外部资产引用无法在 4090 容器解析
+
+- 状态：仓库已下载到 `outputs/scout-mini/`；资产迁移尚未开始，暂不把该底盘接入
+  RM75 场景。
+- 症状：`scout_mini.usd` 和 `new.usd` 能打开，但静态加载提示 RealSense、Ouster、
+  Warehouse/Office 的远程引用无法打开；因此 Stage 中没有完整的 Camera Prim。`new.usd`
+  另外含有作者机器的 `/home/byengjae/isaacsim/...` 绝对路径。
+- 根因：外部仓库保存的是 Isaac Sim 4.5 时代的远程资产 URI/本机绝对路径；4090 当前
+  网络不能访问这些 URI，且项目运行版本固定为 5.1.0。
+- 防复发检查：优先使用 `scout_mini.usd` 作为底盘物理起点；导入前逐条审计 references/
+  payloads，迁移到容器可访问的 5.1.0 资产路径，再确认 Camera、RTX LiDAR、ROS 2
+  Graph、Physics Scene 和碰撞，不直接修改主仓库源 USD。
+
 ## USD-20260814-01 Kit Python 直接写 Physics Scene 时 PhysxSchema 未注册
 
 - 状态：已修复；输出 `Realman_RM75_camera_physics_ready.usd` 已成功生成并通过

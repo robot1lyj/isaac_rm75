@@ -168,6 +168,30 @@ Mac/Windows/Linux 客户端填写 `172.31.7.235` 连接；服务器需监听 Web
 被 GUI 打开，先关闭它再使用 `--overwrite`。生成后必须在 GUI 中通过真实渲染像素确认
 支架、夹爪和操作区，并用全局视角交叉检查，不能只凭 Prim 层级或数值结论验收。
 
+## 外部 Scout Mini 底盘资产（output-only，2026-08-14）
+
+已将 [Donok53/isaac-sim_scout-mini](https://github.com/Donok53/isaac-sim_scout-mini)
+的 `master` 分支（提交 `89da5fdec8b871a21038b3ac37be1260548ae3ff`）放入核心服务器
+输出目录；它不属于主仓库代码，不通过主仓库 Git 同步：
+
+```text
+服务器：/home/manba/lyj/isaac_sim/outputs/scout-mini/isaac-sim_scout-mini/
+容器：  /workspace/FaSim-Isaac/outputs/scout-mini/isaac-sim_scout-mini/
+```
+
+两个主要 USD：
+
+- `scout_mini.usd`：Default Prim `/scout_mini`，米制、Z-up，包含一个
+  `/physicsScene`、一个 articulation root、8 个刚体和 7 个碰撞体；适合作为后续
+  底盘物理审计起点。
+- `new.usd`：包含更多 ROS 2 Action Graph 节点，但当前没有 `PhysicsScene`，并且含有
+  作者机器路径 `/home/byengjae/isaacsim/...`，暂不作为项目底盘基线。
+
+两个 USD 都引用 Isaac Sim 4.5 的远程 RealSense/Ouster/Warehouse/Office 资产；当前
+静态加载时这些外部引用无法解析，因此 `Camera` Prim 不会完整出现。使用前需要把
+外部引用改成 5.1.0 可访问的本地/容器路径，并单独验证相机、激光雷达、ROS 2 Graph
+和碰撞。输出目录本身不进入主仓库提交。
+
 ## 历史组合场景参考
 
 历史组合场景参考中使用两个相机：

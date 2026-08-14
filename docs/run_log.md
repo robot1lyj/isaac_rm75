@@ -17,6 +17,17 @@
   [Physics Simulation Fundamentals 5.1.0](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/physics/simulation_fundamentals.html)、
   [ROS 2 Cameras 5.1.0](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/ros2_tutorials/tutorial_ros2_camera.html)。
 
+## 2026-08-14（Scout Mini 外部底盘下载）
+
+- 外部仓库 `Donok53/isaac-sim_scout-mini` 的 `master` 提交
+  `89da5fdec8b871a21038b3ac37be1260548ae3ff` 已通过 Git over SSH 放入
+  4090 的 `outputs/scout-mini/isaac-sim_scout-mini/`；主仓库 `git status` 保持干净。
+- `scout_mini.usd` 静态加载通过：Default Prim `/scout_mini`、Z-up、米制、1 个
+  Physics Scene、1 个 articulation root、8 个刚体、7 个碰撞体。
+- `new.usd` 没有 Physics Scene，并含作者机器绝对路径；两个 USD 的 RealSense/Ouster/
+  Warehouse/Office 依赖指向 Isaac Sim 4.5 远程资产，当前网络不可解析，不能直接宣称
+  相机/激光雷达完整可用。后续先做资产路径迁移和 5.1.0 传感器验收。
+
 ## 2026-08-12（OmniPicker 物理审计与两阶段装配流程）
 
 - 读取 `robots/grippers/OmniPicker/OmniPicker.usd` 的默认 PhysX 变体：9 个刚体均有
