@@ -302,6 +302,7 @@ v002 是当前用于“推冰壶手柄”的可运行输出。冰壶保持原尺
 本机：  outputs/gui_assembly/RM75_scout_curling_scene_v002.usd（产物不进 Git）
 构建：  scripts/build_rm75_scout_curling_scene_v002.py
 校验：  scripts/validate_rm75_scout_curling_scene_v002.py
+接口：  docs/reference/rm75_scout_curling_v002_ros2.md
 ```
 
 ### 手柄碰撞与夹爪接触材料

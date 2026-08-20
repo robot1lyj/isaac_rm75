@@ -3,6 +3,8 @@
 热记忆和任务 mode 不足时才读取这里。
 
 - 当前场景稳定技术说明：`PROJECT_SETUP.md`。
+- v002 场景层级、物理参数和 ROS 2 话题契约：
+  `docs/reference/rm75_scout_curling_v002_ros2.md`。
 - Isaac Sim 5.1.0 ROS 2 导入、控制与官方教程阅读入口：
   `docs/reference/isaac_sim_5_1_ros2_first.md`。
 - 从空 Stage 以 GUI 装配 RM75、D405 末端和 OmniPicker：
