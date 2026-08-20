@@ -10,6 +10,7 @@ Isaac Sim deliberately share this one FASIM container.
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from typing import Any
 
@@ -103,7 +104,6 @@ try:
     stage.Load()
     required = (
         "/World/RM75Mount/RM75/root_joint",
-        "/World/RM75Mount/RM75/OmniPicker_physics_ready/root_joint",
         "/World/ROS2/Arm/ROS_JointStates/PublisherJointState",
         "/World/ROS2/Gripper/ROS_JointStates/PublisherJointState",
         "/World/CurlingStonePlacement/Stone/Collisions/HandleBar",
@@ -120,20 +120,23 @@ try:
     arm = Articulation(
         prim_paths_expr="/World/RM75Mount/RM75", name="ros2_test_arm"
     )
-    gripper = Articulation(
-        prim_paths_expr=(
-            "/World/RM75Mount/RM75/OmniPicker_physics_ready/root_joint"
-        ),
-        name="ros2_test_gripper",
-    )
     arm.initialize()
-    gripper.initialize()
     arm_names = list(arm.dof_names)
-    gripper_names = list(gripper.dof_names)
+    gripper_names = [
+        name for name in arm_names if name not in {
+            "joint1",
+            "joint2",
+            "joint3",
+            "joint4",
+            "joint5",
+            "joint6",
+            "joint7",
+        }
+    ]
     print(f"ROS2_ARM_DOF_NAMES {arm_names}", flush=True)
     print(f"ROS2_GRIPPER_DOF_NAMES {gripper_names}", flush=True)
-    if len(arm_names) != 7:
-        raise RuntimeError(f"expected 7 RM75 DOFs, got {arm_names}")
+    if len(arm_names) != 15:
+        raise RuntimeError(f"expected 15 assembled DOFs, got {arm_names}")
     if "gripper_joint" not in gripper_names:
         raise RuntimeError(f"gripper_joint missing from {gripper_names}")
 
@@ -165,36 +168,39 @@ try:
         )
 
     arm_before = np.asarray(arm.get_joint_positions()[0], dtype=np.float64)
-    gripper_before = np.asarray(
-        gripper.get_joint_positions()[0], dtype=np.float64
-    )
+    gripper_indices = [arm_names.index(name) for name in gripper_names]
+    gripper_before = arm_before[gripper_indices].copy()
     arm_target = arm_before.copy()
     arm_target[0] = np.clip(arm_target[0] + 0.08, -2.8, 2.8)
-    gripper_target = gripper_before.copy()
     gripper_index = gripper_names.index("gripper_joint")
+    gripper_target = gripper_before.copy()
     gripper_target[gripper_index] = 0.30
 
     arm_msg = JointState()
     arm_msg.name = arm_names
     arm_msg.position = arm_target.tolist()
+    _step(APP, node, count=ARGS.command_frames, arm_pub=arm_pub, arm_msg=arm_msg)
+
+    arm_after = np.asarray(arm.get_joint_positions()[0], dtype=np.float64)
+    arm_delta = float(abs(arm_after[0] - arm_before[0]))
+
+    # The assembled gripper is part of the RM75 articulation.  Its dedicated
+    # ROS 2 graph still accepts a name-filtered JointState command, so only the
+    # gripper DOF is commanded here and the mimic joints follow in PhysX.
     gripper_msg = JointState()
-    gripper_msg.name = gripper_names
-    gripper_msg.position = gripper_target.tolist()
+    gripper_msg.name = ["gripper_joint"]
+    gripper_msg.position = [gripper_target[gripper_index]]
     _step(
         APP,
         node,
         count=ARGS.command_frames,
-        arm_pub=arm_pub,
-        arm_msg=arm_msg,
         gripper_pub=gripper_pub,
         gripper_msg=gripper_msg,
     )
 
-    arm_after = np.asarray(arm.get_joint_positions()[0], dtype=np.float64)
-    gripper_after = np.asarray(
-        gripper.get_joint_positions()[0], dtype=np.float64
-    )
-    arm_delta = float(abs(arm_after[0] - arm_before[0]))
+    gripper_after = np.asarray(arm.get_joint_positions()[0], dtype=np.float64)[
+        gripper_indices
+    ]
     gripper_delta = float(
         abs(gripper_after[gripper_index] - gripper_before[gripper_index])
     )

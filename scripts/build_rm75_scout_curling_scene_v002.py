@@ -19,6 +19,7 @@ No input USD is modified and the result remains a replaceable composition.
 from __future__ import annotations
 
 import argparse
+import os
 from pathlib import Path
 
 from pxr import Gf, Sdf, Usd, UsdGeom, UsdPhysics, UsdShade
@@ -27,7 +28,10 @@ from build_rm75_scout_curling_scene import build_scene
 
 
 ARM_ROOT = "/World/RM75Mount/RM75/root_joint"
-GRIPPER_ROOT = "/World/RM75Mount/RM75/OmniPicker_physics_ready/root_joint"
+# The assembly layer disables the source gripper root_joint and connects its
+# links to the RM75 articulation.  PhysX therefore exposes one 15-DOF
+# articulation, not a second nested gripper articulation.
+GRIPPER_ROOT = ARM_ROOT
 GRAPH_SOURCE = "/Graph"
 
 
@@ -224,7 +228,13 @@ def build_v002(
     stage = Usd.Stage.Open(str(output_path), load=Usd.Stage.LoadAll)
     if not stage:
         raise RuntimeError(f"cannot reopen generated scene: {output_path}")
-    result["features"] = add_v002_features(stage, rm75_path)
+    # Keep the graph reference relocatable.  Absolute paths would only work in
+    # the build container's /workspace mount and would break when the USD is
+    # opened from the server or from the local checkout.
+    graph_rm75_path = Path(
+        os.path.relpath(rm75_path, start=output_path.parent)
+    )
+    result["features"] = add_v002_features(stage, graph_rm75_path)
     stage.GetRootLayer().Save()
     return result
 
