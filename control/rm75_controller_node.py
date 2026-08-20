@@ -124,7 +124,12 @@ class Rm75ControllerNode:
             self._fault = "joint_state_missing_controlled_joint"
             return
         self._latest_state = {name: float(raw[name]) for name in names}
-        self._fault = None
+        try:
+            if not self._core.initialized:
+                self._core.initialize(self._latest_state, now=self._now())
+            self._fault = None
+        except (RuntimeError, ValueError) as error:
+            self._fault = f"invalid_joint_state:{error}"
 
     def _on_target(self, message) -> None:
         if not message.position:

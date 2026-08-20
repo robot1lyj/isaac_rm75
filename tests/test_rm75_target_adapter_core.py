@@ -24,6 +24,12 @@ class Rm75TargetAdapterCoreTest(unittest.TestCase):
         self.assertLess(point.positions[0], 1.0)
         self.assertEqual(point.positions[1:], (0.0,) * (len(self.names) - 1))
 
+    def test_explicit_state_initialization_allows_target_before_timer(self):
+        self.adapter.initialize(self.zero, now=0.0)
+        self.adapter.set_target(("joint1",), (0.3,), now=0.001)
+        point = self.adapter.step(self.zero, now=0.011, time_from_start_s=0.02)
+        self.assertGreater(point.positions[0], 0.0)
+
     def test_estop_emits_measured_hold_point(self):
         measured = dict(self.zero)
         measured["joint3"] = 0.2

@@ -50,6 +50,11 @@ class Rm75TargetAdapterCore:
     def estopped(self) -> bool:
         return self.controller.estopped
 
+    def initialize(self, measured: Mapping[str, float] | Sequence[float], *, now: float) -> None:
+        """Seed the shaper as soon as the first valid state message arrives."""
+
+        self.controller.initialize(measured, now)
+
     def set_target(
         self,
         joint_names: Iterable[str],
