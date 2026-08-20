@@ -2,6 +2,19 @@
 
 本文件是问题、根因、最终修复和防复发检查项的唯一归属。按问题追加，避免记录长终端输出。
 
+## ROS2-20260820-04 首帧状态与目标回调竞态
+
+- 状态：已修复并通过 11 项宿主机控制核心测试及 ROS 节点 fake-message smoke。
+- 现象：ROS 节点已收到第一帧 `/joint_states`，但在控制定时器第一次执行前收到
+  `/rm75/joint_target` 时，目标被拒绝为 `initialize from measured state before accepting a target`。
+- 根因：原适配器只在 timer 中用测量状态初始化，状态回调和目标回调之间存在正常的
+  ROS executor 调度窗口；目标消息本身没有问题。
+- 修复：`rm75_controller_node` 和 `rm75_target_adapter_node` 在首帧状态校验通过后立即
+  seed 控制核心；目标适配器核心暴露显式 `initialize()`，下一次 timer 仍按同一固定周期
+  输出。非法/越限首帧会进入 `invalid_joint_state`，不会把坏状态写给 JTC。
+- 防复发：所有 ROS 适配器都要覆盖“状态→目标先于 timer”的顺序测试；启动时必须先等
+  到一帧合法状态，不能把合成目标消息到达当成控制器已激活。
+
 ## ROS2-20260820-03 控制桥 v002 真实 Isaac 闭环门禁未完成
 
 - 状态：控制桥已在 FASIM Jazzy runtime 启动，合成 ROS 2 pub/sub 已通过；真实 v002
