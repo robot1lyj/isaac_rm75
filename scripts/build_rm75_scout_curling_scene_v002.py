@@ -148,6 +148,36 @@ def _reference_graph(
     graph = stage.DefinePrim(Sdf.Path(graph_path), "OmniGraph")
     graph.GetReferences().AddReference(str(rm75_path), GRAPH_SOURCE)
     node_root = f"{graph_path}/ROS_JointStates"
+
+    # The source graph was authored at absolute path ``/Graph``.  A USD
+    # reference relocates the prims but does not rewrite absolute connection
+    # paths, so repair every internal connection before overriding its target
+    # articulation and topic names.
+    source_prefix = Sdf.Path(GRAPH_SOURCE)
+    destination_prefix = Sdf.Path(graph_path)
+    for prim in Usd.PrimRange(graph):
+        for attr in prim.GetAttributes():
+            connections = attr.GetConnections()
+            if connections:
+                attr.SetConnections(
+                    [
+                        connection.ReplacePrefix(
+                            source_prefix, destination_prefix
+                        )
+                        for connection in connections
+                    ]
+                )
+        for relationship in prim.GetRelationships():
+            targets = relationship.GetTargets()
+            if targets:
+                relationship.SetTargets(
+                    [
+                        target.ReplacePrefix(
+                            source_prefix, destination_prefix
+                        )
+                        for target in targets
+                    ]
+                )
     publisher = stage.OverridePrim(
         Sdf.Path(f"{node_root}/PublisherJointState")
     )
