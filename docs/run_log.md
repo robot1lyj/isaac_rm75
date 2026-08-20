@@ -12,7 +12,7 @@
   `/ScoutMiniChassis`、1 个 Physics Scene、8 个刚体、7 个碰撞体、0 个 Camera、0 个
   Action Graph、0 个外部资产依赖。
 - 纯底盘文件已通过 SHA-256
-  `9f37a726e954a2cfcb0e5e36ab0b60f06d5212978cdf847a310e54ec1856d107` 同步到 4090；
+  `3efab0d9662b66f802e0e3969b87a0e5368a7eb9b69e5b393f16281cec226d5d` 同步到 4090；
   新 WebRTC GUI 容器启动完成，`49100/TCP` 可连通，日志出现
   `Isaac Sim Full Streaming App is loaded.`。下一次只加载纯底盘文件。
 

@@ -243,7 +243,8 @@ Reference 时填写：
 ```
 
 该文件的 Default Prim 为 `/ScoutMiniChassis`，只有 1 个 `/physicsScene`、8 个刚体和
-7 个碰撞体，没有 `/Warehouse`、`/ActionGraph`、Camera 或外部资产依赖。生成脚本是
+7 个碰撞体，没有 `/Warehouse`、`/ActionGraph`、Camera、IMU 或外部资产依赖；文件仍约
+16.8 MB，因为底盘网格本身被保留。生成脚本是
 `scripts/extract_scout_chassis.py`；原始 `scout_mini.usd` 保留为只读审计输入，不再直接
 Add Reference 到总装 Stage。
 

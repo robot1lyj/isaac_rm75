@@ -17,6 +17,7 @@ from pxr import Sdf, Usd
 
 SENSOR_CHILDREN = (
     "camera_link/Realsense",
+    "camera_link/Imu_Sensor",
     "laser_link/OS0_REV6_128_10hz___1024_resolution",
 )
 
@@ -74,6 +75,7 @@ def audit(path: Path) -> None:
     if "/Warehouse" in paths or "/ActionGraph" in paths:
         raise RuntimeError("environment or vendor ActionGraph leaked into chassis output")
     if any(path in paths for path in ("/ScoutMiniChassis/camera_link/Realsense",
+                                      "/ScoutMiniChassis/camera_link/Imu_Sensor",
                                       "/ScoutMiniChassis/laser_link/OS0_REV6_128_10hz___1024_resolution")):
         # In a flattened layer inactive specs may remain as metadata, but they must
         # not be active on the composed stage.
