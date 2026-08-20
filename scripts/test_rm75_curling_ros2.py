@@ -164,6 +164,12 @@ try:
     print("ROS2_WARMUP_START", flush=True)
     _step(APP, node, count=ARGS.warmup_frames)
     print("ROS2_WARMUP_DONE", flush=True)
+    print(
+        "ROS2_RECEIVED_STATUS "
+        f"arm={received['arm'] is not None} "
+        f"gripper={received['gripper'] is not None}",
+        flush=True,
+    )
     if received["arm"] is None or received["gripper"] is None:
         raise RuntimeError(
             "ROS2 state topics not received: "
