@@ -114,6 +114,7 @@ Isaac Sim GUI 在 Docker 容器内运行。`File > Add Reference...` 和 `File >
 | 已配置夹爪输出（第二阶段使用） | `/storage1t/isaac_sim/outputs/gui_assembly/OmniPicker_physics_ready.usda` | `/home/manba/lyj/isaac_sim/outputs/gui_assembly/OmniPicker_physics_ready.usda` | `/workspace/FaSim-Isaac/outputs/gui_assembly/OmniPicker_physics_ready.usda` |
 | 腕部相机 + Physics Scene 输出 | `/storage1t/isaac_sim/outputs/gui_assembly/Realman_RM75_camera_physics_ready.usd` | `/home/manba/lyj/isaac_sim/outputs/gui_assembly/Realman_RM75_camera_physics_ready.usd` | `/workspace/FaSim-Isaac/outputs/gui_assembly/Realman_RM75_camera_physics_ready.usd` |
 | Scout Mini 底盘 USD（output-only） | 不进入主仓库的 `outputs/` 副本 | `/home/manba/lyj/isaac_sim/outputs/scout-mini/isaac-sim_scout-mini/scout_mini.usd` | `/workspace/FaSim-Isaac/outputs/scout-mini/isaac-sim_scout-mini/scout_mini.usd` |
+| Scout Mini 纯底盘输出（总装使用） | 不进入主仓库的 `outputs/` 副本 | `/home/manba/lyj/isaac_sim/outputs/gui_assembly/scout_mini_chassis_only.usd` | `/workspace/FaSim-Isaac/outputs/gui_assembly/scout_mini_chassis_only.usd` |
 | D405 外观组件（本阶段不单独导入） | `/storage1t/isaac_sim/robots/manipulators/Realman_RM75/components/fb_d405/ee_fb.usd` | `/home/manba/lyj/isaac_sim/robots/manipulators/Realman_RM75/components/fb_d405/ee_fb.usd` | `/workspace/FaSim-Isaac/robots/manipulators/Realman_RM75/components/fb_d405/ee_fb.usd` |
 | D405 支架组件（本阶段不单独导入） | `/storage1t/isaac_sim/robots/manipulators/Realman_RM75/components/fb_d405/camera_stand_d405.usd` | `/home/manba/lyj/isaac_sim/robots/manipulators/Realman_RM75/components/fb_d405/camera_stand_d405.usd` | `/workspace/FaSim-Isaac/robots/manipulators/Realman_RM75/components/fb_d405/camera_stand_d405.usd` |
 | D405 外观模型（不是 ROS 2 Camera） | `/storage1t/isaac_sim/robots/sensors/d405.usd` | `/home/manba/lyj/isaac_sim/robots/sensors/d405.usd` | `/workspace/FaSim-Isaac/robots/sensors/d405.usd` |
@@ -825,19 +826,19 @@ Reference**。如果你从基础 RM75 空 Stage 重做，先完成第 7 节，�
 ### 7B.2 Add Reference Scout Mini
 
 1. 停止时间线，在 Stage 树选中场景根 `/World`（不要选 RM75 的 link 或 Mesh）。
-2. 执行 `File > Add Reference...`，粘贴：
+2. 执行 `File > Add Reference...`，粘贴纯底盘输出（不要再粘贴完整环境文件）：
 
    ```text
-   /workspace/FaSim-Isaac/outputs/scout-mini/isaac-sim_scout-mini/scout_mini.usd
+   /workspace/FaSim-Isaac/outputs/gui_assembly/scout_mini_chassis_only.usd
    ```
 
-3. 将新增根节点重命名为 `/World/ScoutMini`；资产内部底盘刚体应为
+3. 将新增根节点 `/ScoutMiniChassis` 重命名为 `/World/ScoutMini`；资产内部底盘刚体应为
    `/World/ScoutMini/base_link`。不要把 Reference 拖到 `/Realman_RM75` 子树内。
 4. 展开 `base_link`，确认四个轮关节、`camera_link`、`laser_link`、一个
    articulation root、8 个 RigidBody 和 7 个 Collision 都存在。
-5. 资产自带的 `camera_link/Realsense`、`laser_link/OS0...` 和 Warehouse 引用仍指向
-   Isaac Sim 4.5 的远程资源；出现 unresolved reference 时，先在组合层把这些传感器
-   外观设为 `invisible` 或停用，底盘本体先验收。不要用 `new.usd` 替换它。
+5. 纯底盘输出不包含 Camera、Warehouse、Action Graph 或外部传感器引用；如果 Stage
+   仍出现这些节点，说明误加了原始 `scout_mini.usd`，应撤销该 Reference 后重新添加
+   纯底盘文件。
 
 ### 7B.3 高度、地面和 Physics Scene
 
@@ -1187,7 +1188,7 @@ git status --short
 - [ ] `/physicsScene` 存在且只有一个；重力 `(0,0,-1)`、`9.81 m/s²`、步频 `60`、场景 CCD 已确认。
 - [ ] 最新输出中的 `/Realman_RM75/link7/ee/ee_fb_405/camera_stand_d405/d405/wrist_cam/wrist_camera` 为真实 `Camera` Prim，局部外参已通过真实像素确认；若从空 Stage 重做，才可使用 `wrist_camera_mount/wrist_camera` 命名。
 - [ ] Physics Scene 和可动刚体 CCD 已确认；接触/恢复偏移没有未经测试的手工放大。
-- [ ] Scout Mini Reference 使用 `/workspace/FaSim-Isaac/outputs/scout-mini/isaac-sim_scout-mini/scout_mini.usd`，根节点为 `/World/ScoutMini`，四轮接地且无穿模。
+- [ ] Scout Mini Reference 使用 `/workspace/FaSim-Isaac/outputs/gui_assembly/scout_mini_chassis_only.usd`，根节点为 `/World/ScoutMini`，四轮接地且无穿模。
 - [ ] 最新 RM75 输出已含 `EE=OmniPicker_physics_ready`；没有再次 Add Reference 第二套 OmniPicker。
 - [ ] Scout 与 RM75 已先独立播放验证；底盘 `cmd_vel` ROS 2 控制尚未通过前，不把 Scout 标记为 ROS 2 完成。
 - [ ] Robot Assembler 使用 Stage Editing。

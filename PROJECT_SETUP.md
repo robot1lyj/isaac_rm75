@@ -231,6 +231,22 @@ Reference 时填写：
 `ROS2RtxLidarHelper`（字段 `ouster/points`），没有 `cmd_vel`/差速驱动控制图。先把
 底盘作为独立 Reference 验证，再接入 ROS 2 差速控制；不要把 `new.usd` 当生产输入。
 
+完整文件在 GUI 中加载时会解析 Warehouse、RealSense 和 Ouster 的外部 4.5 资产；实测
+会让 Kit 占用约 11.8 GB 主机内存、CPU 约 138%，并使 WebRTC 长时间没有画面。这不是
+4090 显存耗尽，而是完整环境和传感器组合不适合作为当前底盘输入。
+
+已生成自包含的纯底盘输出（不依赖原始文件的外部传感器/环境引用）：
+
+```text
+服务器：/home/manba/lyj/isaac_sim/outputs/gui_assembly/scout_mini_chassis_only.usd
+容器：  /workspace/FaSim-Isaac/outputs/gui_assembly/scout_mini_chassis_only.usd
+```
+
+该文件的 Default Prim 为 `/ScoutMiniChassis`，只有 1 个 `/physicsScene`、8 个刚体和
+7 个碰撞体，没有 `/Warehouse`、`/ActionGraph`、Camera 或外部资产依赖。生成脚本是
+`scripts/extract_scout_chassis.py`；原始 `scout_mini.usd` 保留为只读审计输入，不再直接
+Add Reference 到总装 Stage。
+
 ## 4090 WebRTC 当前状态（2026-08-20）
 
 核心服务器上的 `fasim-isaac:5.1.0` GUI 容器正在运行，日志已出现

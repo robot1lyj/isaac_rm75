@@ -2,6 +2,22 @@
 
 本文件是问题、根因、最终修复和防复发检查项的唯一归属。按问题追加，避免记录长终端输出。
 
+## GUI-20260820-02 完整 Scout Mini 导入导致 WebRTC 无画面
+
+- 状态：已恢复；纯底盘输出已生成并同步到 4090。
+- 症状：加载原始 `scout_mini.usd` 后 WebRTC 客户端无界面，Kit 进程 CPU 约 138%、
+  RSS 约 11.8 GB；日志持续出现 4.5 RealSense/Ouster/Warehouse 引用解析和 Hydra
+  多相机警告，49100 端口仍在监听。
+- 根因：原始 USD 同时包含 Warehouse、RealSense D455、Ouster 和 Action Graph；远程
+  4.5 资产不可解析却仍触发组合/渲染开销。4090 GPU 显存当时仅约 2.1 GB，排除显存
+  OOM。
+- 修复：停止失去响应的 GUI；运行 `scripts/extract_scout_chassis.py`，只保留
+  `/scout_mini` 子树并停用外部传感器子节点，再 flatten 成无外部依赖的
+  `outputs/gui_assembly/scout_mini_chassis_only.usd`；重启空 Stage WebRTC GUI。
+- 防复发：总装只 Add Reference 纯底盘输出；原始 `scout_mini.usd` 仅作审计输入，不能
+  直接加载到 GUI。出现无画面时先查 CPU/RSS、Kit 日志和端口，不要重复启动第二个
+  Isaac Sim。
+
 ## USD-20260820-01 最新 RM75 输出已含夹爪变体，不能重复导入
 
 - 状态：已确认；最终 Scout Mini 总装文件尚未创建。

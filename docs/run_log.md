@@ -2,6 +2,20 @@
 
 本文件只记录有意义的完成结果。精确提交历史、作者和时间以 Git 为准。
 
+## 2026-08-20（Scout Mini 纯底盘提取与 WebRTC 恢复）
+
+- 完整 `scout_mini.usd` 加载到 GUI 后，Kit 进程约占用 11.8 GB 主机内存、CPU 约
+  138%；日志正在解析 Isaac Sim 4.5 的 Warehouse、RealSense、Ouster 外部引用，GPU
+  仅约 2.1 GB，并非显存 OOM。WebRTC 端口仍监听但画面无响应，确认是资产组合过重。
+- 已停止失去响应的 GUI 容器，使用 `scripts/extract_scout_chassis.py` 生成自包含
+  `outputs/gui_assembly/scout_mini_chassis_only.usd`。静态验证：Default Prim
+  `/ScoutMiniChassis`、1 个 Physics Scene、8 个刚体、7 个碰撞体、0 个 Camera、0 个
+  Action Graph、0 个外部资产依赖。
+- 纯底盘文件已通过 SHA-256
+  `9f37a726e954a2cfcb0e5e36ab0b60f06d5212978cdf847a310e54ec1856d107` 同步到 4090；
+  新 WebRTC GUI 容器启动完成，`49100/TCP` 可连通，日志出现
+  `Isaac Sim Full Streaming App is loaded.`。下一次只加载纯底盘文件。
+
 ## 2026-08-20（最新 USD、Scout Mini 与 WebRTC 复核）
 
 - 4090 上 `fasim-isaac:5.1.0` GUI 容器保持运行，日志出现 `Streaming server started`、
