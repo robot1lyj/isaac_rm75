@@ -199,6 +199,17 @@ def _reference_graph(
     )
     publisher.GetAttribute("inputs:topicName").Set(state_topic)
     subscriber.GetAttribute("inputs:topicName").Set(command_topic)
+    # The source RM75 graph uses the example namespace ``isaac``.  Export the
+    # project interface at the explicit root topics instead of silently
+    # producing /isaac/<topic> names.
+    for name in (
+        "PublisherJointState",
+        "SubscriberJointState",
+        "ros2_publish_clock",
+        "ros2_service_prim",
+    ):
+        node = stage.OverridePrim(Sdf.Path(f"{node_root}/{name}"))
+        node.GetAttribute("inputs:nodeNamespace").Set("")
     if disable_clock_and_service:
         for name in ("ros2_publish_clock", "ros2_service_prim"):
             prim = stage.OverridePrim(Sdf.Path(f"{node_root}/{name}"))
