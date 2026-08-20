@@ -11,6 +11,7 @@
   `docs/decisions/2026-08-20-rm75-decoupled-control.md`。
 - RM75 + 固定 Scout 总体规划 URDF 与 primitive 碰撞场景：
   `models/rm75_scout_planning/`。
+- RM75 中性 ROS 2 `JointTarget` 消息包源：`ros2_ws/src/rm75_control_msgs/`。
 - 从空 Stage 以 GUI 装配 RM75、D405 末端和 OmniPicker：
   `docs/tutorials/rm75_omnipicker_gui_assembly.md`。
 - RM75 原始资产：`robots/manipulators/Realman_RM75/`。

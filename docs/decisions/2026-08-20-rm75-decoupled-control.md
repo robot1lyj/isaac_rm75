@@ -213,6 +213,9 @@ URDF 需要 RM75 的 7 个旋转关节、关节轴/原点、限位、末端 fram
 从 `openarm_interfaces/msg/JointTarget` 转为 RM75 中性消息；VR、Mink 和仿真都不直接
 依赖 OpenArm 包名。
 
+消息源代码已经落在 `ros2_ws/src/rm75_control_msgs/`；当前 FASIM 没有 `colcon`/完整
+ROS 2 workspace，因此只完成源包门禁，尚未宣称它已在镜像内构建。
+
 当前 v002 的 `GraphGripper` 与主图指向同一 articulation。正式控制时只保留一个 ROS
 控制器作为写入者，避免 `/joint_command` 和 `/gripper/joint_command` 同时驱动同一
 root；夹爪独立图暂保留为兼容 smoke test，后续标记为 legacy。

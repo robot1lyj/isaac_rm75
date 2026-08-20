@@ -37,6 +37,9 @@
 - 新增 `scripts/test_rm75_controller_v002.py`，单进程启动 Isaac v002、ROS 2 Bridge 和
   控制桥，检查 `joint1`/`gripper_joint` 的 `/joint_states` 回读；脚本已完成宿主机
   语法检查，待同步到 4090 后进行实际仿真闭环。
+- 新增 `ros2_ws/src/rm75_control_msgs/` 源包和 `JointTarget.msg`，字段与既有 OpenArm
+  目标语义一致但包名中立；XML、消息字段和 Git diff 门禁通过。当前 FASIM 没有完整
+  `colcon`/`ros2_control` workspace，尚未宣称已构建安装。
 
 ## 2026-08-20（RM75 解耦控制方案与参考仓库审计）
 
