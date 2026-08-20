@@ -32,6 +32,10 @@ ROS 2 description，用镜像内嵌 `rclpy` parameter node 提供 `robot_descrip
 最终目标是 robomimic/MimicGen 环境接口和自动生成数据集，阶段门禁写在
 `docs/architecture/ros2_mimicgen.md`。
 
+当前第一阶段只把 Scout Mini 当作固定底座：不启用轮驱动、`cmd_vel`、底盘 articulation
+ 或 ROS 2 底盘运动。先完成底盘接地/碰撞、RM75、夹爪和腕部相机的稳定装配；底盘运动
+ 控制留到后续阶段单独设计和验收。
+
 下面的 FASIM 抓放和旧组合场景内容全部是历史迁移参考，不是当前入口。
 
 ## 历史实现（legacy，仅迁移参考）
@@ -244,17 +248,20 @@ Reference 时填写：
 
 该文件的 Default Prim 为 `/ScoutMiniChassis`，只有 1 个 `/physicsScene`、8 个刚体和
 7 个碰撞体，没有 `/Warehouse`、`/ActionGraph`、Camera、IMU 或外部资产依赖；文件仍约
-16.8 MB，因为底盘网格本身被保留。生成脚本是
+16.8 MB，因为底盘网格本身被保留。该二进制必须用 `fasim-isaac:5.1.0` 容器内的
+USD 0.24.5 生成；当前 canonical SHA-256 为
+`654d632157455f6217fe7e23172f83df914a684bb4f2b75faba255e8c2fdc938`。生成脚本是
 `scripts/extract_scout_chassis.py`；原始 `scout_mini.usd` 保留为只读审计输入，不再直接
 Add Reference 到总装 Stage。
 
 ## 4090 WebRTC 当前状态（2026-08-20）
 
-核心服务器上的 `fasim-isaac:5.1.0` GUI 容器正在运行，日志已出现
-`Streaming server started`、`rclpy loaded`、`app ready` 和
-`Isaac Sim Full Streaming App is loaded.`；TCP `49100` 正在监听。Mac 客户端填写
-`172.31.7.235` 即可连接，媒体端口按 NVIDIA 5.1.0 文档使用 UDP `47998`。当前只
-允许一个 Isaac Sim GUI 实例，不要重复启动容器。
+核心服务器上的 `fasim-isaac:5.1.0` GUI 容器由 `scripts/run_isaac_gui.sh` 启动，保持
+空白 Stage，不自动加载场景。启动成功的判据是日志出现 `Streaming server started`、
+`app ready` 和 `Isaac Sim Full Streaming App is loaded.`，并且 TCP `49100` 正在监听。
+Mac 客户端填写 `172.31.7.235` 即可连接，媒体端口按 NVIDIA 5.1.0 文档使用 UDP
+`47998`。当前只允许一个 Isaac Sim GUI 实例，不要重复启动容器；若客户端空白，先在
+客户端 View > Reload，不要再开第二个 Sim。
 
 ## 历史组合场景参考
 

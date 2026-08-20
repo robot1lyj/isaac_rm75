@@ -31,18 +31,21 @@ try:
         "/physicsScene",
     )
     results = {path: stage.GetPrimAtPath(path).IsValid() for path in required}
-    print(f"SCOUT_LOAD updates={update_count + 1} status={context.get_stage_loading_status()}")
-    print(f"SCOUT_PRIMS {results}")
+    print(f"SCOUT_LOAD updates={update_count + 1} status={context.get_stage_loading_status()}", flush=True)
+    print(f"SCOUT_PRIMS {results}", flush=True)
     if not all(results.values()):
         raise RuntimeError("extracted Scout chassis is missing a required prim")
 
-    forbidden = [
-        prim.GetPath().pathString
-        for prim in stage.Traverse()
-        if prim.GetTypeName() in ("Camera", "IsaacImuSensor")
-        or prim.GetPath().pathString in ("/Warehouse", "/ActionGraph")
-    ]
-    print(f"SCOUT_FORBIDDEN {forbidden}")
+    forbidden = []
+    for prim in stage.Traverse():
+        path = prim.GetPath().pathString
+        # Kit's default viewport cameras are outside the extracted asset and
+        # must not be treated as leaked Scout sensors.
+        inside_asset = path == "/ScoutMiniChassis" or path.startswith("/ScoutMiniChassis/")
+        if (inside_asset and prim.GetTypeName() in ("Camera", "IsaacImuSensor")) \
+                or path in ("/Warehouse", "/ActionGraph"):
+            forbidden.append(path)
+    print(f"SCOUT_FORBIDDEN {forbidden}", flush=True)
     if forbidden:
         raise RuntimeError(f"environment or sensor leaked into chassis: {forbidden}")
 
@@ -51,6 +54,6 @@ try:
     for _ in range(30):
         app.update()
     timeline.stop()
-    print("SCOUT_STEP_OK")
+    print("SCOUT_STEP_OK", flush=True)
 finally:
     app.close()

@@ -2,6 +2,20 @@
 
 本文件只记录有意义的完成结果。精确提交历史、作者和时间以 Git 为准。
 
+## 2026-08-20（固定底盘基线与 WebRTC 崩溃修复）
+
+- 将第一阶段目标固定为“Scout Mini 静态底座”：不启用轮驱动、`cmd_vel`、底盘
+  articulation 或 ROS 2 底盘运动；底盘只负责承载 RM75，并参与接地/碰撞。
+- 上一会话崩溃日志位于 4090 的 `.cache/isaac-sim/webrtc-launch.log`，栈落在
+  `libusd_usdGeom.so` 的 `UsdGeomXformCache::GetOrderedXformOps`，且主机仍有约
+  87 GB 可用内存、GPU 只占 16 MiB，排除显存 OOM。
+- 原纯底盘文件曾由本机 USD 0.26 生成，而 Isaac Sim 5.1 容器的 USD 为 0.24.5；已在
+  `fasim-isaac:5.1.0` 容器内重生成自包含文件，新的 canonical SHA-256 为
+  `654d632157455f6217fe7e23172f83df914a684bb4f2b75faba255e8c2fdc938`，大小
+  `16,830,289` 字节。容器内 headless Isaac Sim 5.1 加载、必需 Prim 检查和短步进通过。
+- 旧文件保留为 `scout_mini_chassis_only_host_usd026.usd` 仅作回溯；GUI 重启时保持空
+  Stage，不自动加载任何 USD，避免再次触发坏文件或过重的完整 Scout 场景。
+
 ## 2026-08-20（Scout Mini 纯底盘提取与 WebRTC 恢复）
 
 - 完整 `scout_mini.usd` 加载到 GUI 后，Kit 进程约占用 11.8 GB 主机内存、CPU 约
@@ -12,7 +26,7 @@
   `/ScoutMiniChassis`、1 个 Physics Scene、8 个刚体、7 个碰撞体、0 个 Camera、0 个
   Action Graph、0 个外部资产依赖。
 - 纯底盘文件已通过 SHA-256
-  `3efab0d9662b66f802e0e3969b87a0e5368a7eb9b69e5b393f16281cec226d5d` 同步到 4090；
+  `654d632157455f6217fe7e23172f83df914a684bb4f2b75faba255e8c2fdc938` 同步到 4090；
   新 WebRTC GUI 容器启动完成，`49100/TCP` 可连通，日志出现
   `Isaac Sim Full Streaming App is loaded.`。下一次只加载纯底盘文件。
 

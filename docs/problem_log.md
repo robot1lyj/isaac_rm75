@@ -2,6 +2,24 @@
 
 本文件是问题、根因、最终修复和防复发检查项的唯一归属。按问题追加，避免记录长终端输出。
 
+## USD-20260820-03 Isaac Sim 5.1 加载旧版本生成的纯底盘后原生崩溃
+
+- 状态：已修复并通过容器内 headless 加载/短步进验证。
+- 症状：WebRTC 客户端无画面，Kit 进程在选中/切换 USD 可见性后退出；崩溃栈位于
+  Isaac Sim 5.1 的 `libusd_usdGeom.so`，读取 `xformOpOrder` 时触发 abort。主机仍有约
+  87 GB 可用内存、4090 显存仅占 16 MiB，不是 OOM。
+- 根因判断：旧 canonical `scout_mini_chassis_only.usd` 是用本机 USD 0.26 生成的二进制
+  layer，而镜像 `fasim-isaac:5.1.0` 使用 USD 0.24.5；跨 USD 版本直接复用该二进制层
+  可能触发 Isaac Sim 原生解析崩溃。完整 Scout 的 Warehouse/4.5 传感器组合仍是
+  另一个独立的负载过重问题。
+- 修复：在 `fasim-isaac:5.1.0` 内运行 `scripts/extract_scout_chassis.py` 重新生成
+  canonical 文件 `outputs/gui_assembly/scout_mini_chassis_only.usd`；保留旧文件为
+  `scout_mini_chassis_only_host_usd026.usd`。新的 SHA-256 为
+  `654d632157455f6217fe7e23172f83df914a684bb4f2b75faba255e8c2fdc938`。
+- 防复发：所有 Isaac Sim 将要加载的二进制 USD 生成/flatten 操作都在同一 `5.1.0`
+  容器内完成；GUI 只加载新 canonical 或 ASCII USDA，加载前先核对 SHA-256；不再把完整
+  `scout_mini.usd` 或宿主机 USD 0.26 产物直接 Add Reference。
+
 ## GUI-20260820-02 完整 Scout Mini 导入导致 WebRTC 无画面
 
 - 状态：已恢复；纯底盘输出已生成并同步到 4090。

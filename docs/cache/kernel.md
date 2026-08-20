@@ -22,6 +22,8 @@
 - ROS 2：镜像内嵌 Humble/Jazzy `rclpy` 与 bridge；第一阶段单容器，当前没有完整
   `ros2` CLI、`robot_state_publisher`、`xacro`、RViz2 或 MoveIt 2。
 - 旧入口、旧脚本和旧 USD 只作 legacy 对照，不是当前默认产品入口。
+- 第一阶段边界：Scout Mini 只作为固定底座；不启用轮驱动、`cmd_vel`、底盘 articulation
+  控制或 ROS 2 底盘运动，先保证 RM75/夹爪/相机的稳定装配与静态物理。
 - 旧内容的边界清单见 `docs/legacy/README.md`；迁移完成前不直接删除历史资产。
 - 稳定技术细节与完整命令由 `PROJECT_SETUP.md` 唯一负责。
 
