@@ -119,6 +119,12 @@ try:
         if not graph.is_valid():
             raise RuntimeError(f"invalid OmniGraph: {graph_path}")
         graph.reload_from_stage()
+        print(
+            "ROS2_GRAPH_NODES "
+            f"{graph_path}="
+            f"{[str(node) for node in graph.get_nodes()]}",
+            flush=True,
+        )
     for _ in range(20):
         APP.update()
 
