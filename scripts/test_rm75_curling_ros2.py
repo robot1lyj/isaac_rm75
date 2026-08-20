@@ -78,6 +78,7 @@ class _RosNodeAdapter:
 try:
     import omni.timeline
     import omni.usd
+    import omni.graph.core as og
     import rclpy
     from isaacsim.core.utils.extensions import enable_extension
     from isaacsim.core.prims import Articulation
@@ -109,6 +110,17 @@ try:
     missing = [path for path in required if not stage.GetPrimAtPath(path).IsValid()]
     if missing:
         raise RuntimeError(f"v002 missing runtime prims: {missing}")
+
+    # The bridge extension may be loaded after the USD stage.  Reloading the
+    # two graphs once the node types are registered materializes all ROS 2
+    # nodes (otherwise Kit keeps only the core OnPlaybackTick nodes).
+    for graph_path in ("/Graph/ROS_JointStates", "/GraphGripper/ROS_JointStates"):
+        graph = og.Controller.graph(graph_path)
+        if not graph.is_valid():
+            raise RuntimeError(f"invalid OmniGraph: {graph_path}")
+        graph.reload_from_stage()
+    for _ in range(20):
+        APP.update()
 
     timeline = omni.timeline.get_timeline_interface()
     timeline.play()
