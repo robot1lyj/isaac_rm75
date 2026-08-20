@@ -71,3 +71,4 @@ datasets/
 .venv/
 .env
 .cache/
+docker/wheelhouse/*.whl

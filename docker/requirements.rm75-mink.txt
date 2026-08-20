@@ -4,4 +4,7 @@ mujoco==3.3.6
 mink==1.1.0
 qpsolvers[daqp]==4.8.2
 daqp==0.7.2
-typing_extensions>=4.8,<5
+numpy==1.26.0
+scipy==1.15.3
+fsspec==2024.6.1
+typing_extensions==4.12.2

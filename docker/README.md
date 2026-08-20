@@ -21,6 +21,18 @@ DOCKER_BUILDKIT=0 docker build \
   -t fasim-isaac:5.1.0-rm75 .
 ```
 
+若 4090 无法解析 PyPI，先在可联网机器下载与 Python 3.11/`x86_64` 匹配的 wheels，
+临时放入 `docker/wheelhouse/`（该目录的 `*.whl` 已被 Git 忽略），再在 4090 使用：
+
+```bash
+DOCKER_BUILDKIT=0 docker build \
+  --build-arg RM75_OFFLINE=1 \
+  -f docker/Dockerfile.fasim-isaac-rm75 \
+  -t fasim-isaac:5.1.0-rm75 .
+```
+
+wheel 只用于依赖安装，不是项目代码；构建完成后应从工作树移除，不要提交到 Git。
+
 运行时可以令项目 GUI 使用派生镜像：
 
 ```bash

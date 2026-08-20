@@ -24,6 +24,8 @@ def main() -> int:
         "rm75_mink_ik/package.xml",
         "rm75_control_msgs/msg/JointTarget.msg",
         "COPY docker/requirements.rm75-mink.txt /tmp/requirements.rm75-mink.txt",
+        "COPY docker/wheelhouse /tmp/rm75_wheelhouse",
+        "RM75_OFFLINE",
         "COPY --chown=ubuntu:ubuntu scripts/test_rm75_mink_runtime.py",
     )
     for token in required_docker_tokens:
