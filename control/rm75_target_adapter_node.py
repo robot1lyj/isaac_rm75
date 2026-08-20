@@ -41,7 +41,9 @@ class Rm75TargetAdapterNode:
             "/rm75_joint_trajectory_controller/joint_trajectory",
         )
         self._node.declare_parameter("status_topic", "/rm75/target_adapter_status")
-        self._node.declare_parameter("control_period_s", 0.01)
+        # Match the formal controller_manager update rate (200 Hz) by default;
+        # the value remains configurable for a slower hardware adapter.
+        self._node.declare_parameter("control_period_s", 0.005)
         self._node.declare_parameter("trajectory_horizon_s", 0.02)
         self._node.declare_parameter("watchdog_timeout_s", 0.20)
         self._node.declare_parameter("joint_names", list(JOINT_NAMES))
