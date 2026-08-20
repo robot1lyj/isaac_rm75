@@ -95,7 +95,10 @@ def _check_graph(
     publisher = _prim(stage, f"{node_root}/PublisherJointState")
     subscriber = _prim(stage, f"{node_root}/SubscriberJointState")
     controller = _prim(stage, f"{node_root}/ArticulationController")
-    for node in (publisher, subscriber, controller):
+    # The publisher and articulation controller target the assembled root.
+    # The ROS 2 subscriber is a message source and intentionally has no
+    # targetPrim relationship.
+    for node in (publisher, controller):
         targets = node.GetRelationship("inputs:targetPrim").GetTargets()
         if targets != [Sdf.Path(ARM_ROOT)]:
             raise RuntimeError(
