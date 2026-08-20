@@ -2,6 +2,22 @@
 
 本文件是问题、根因、最终修复和防复发检查项的唯一归属。按问题追加，避免记录长终端输出。
 
+## ROS2-20260820-03 控制桥 v002 真实 Isaac 闭环门禁未完成
+
+- 状态：控制桥已在 FASIM Jazzy runtime 启动，合成 ROS 2 pub/sub 已通过；真实 v002
+  Isaac 闭环等待下一次独占 Isaac 进程运行，不能标记为完整通过。
+- 现象：在当前 WebRTC GUI 容器中只读探测 `/joint_states` 2 秒，收到 `0` 条消息。
+  容器内现有 Kit 进程仍在提供远程 GUI，不能为了测试再启动第二个 `SimulationApp`。
+- 根因判断：当前 GUI 会话没有处于已加载并 Play 的 v002 场景状态（具体是空 Stage、暂停
+  或客户端未触发播放尚未进一步破坏会话确认）；这不是控制核心或 ROS2 import 失败。
+- 已验证：`control/rm75_controller_node.py` 在 Jazzy bridge 中可以启动；用合成
+  `/joint_states` 与 `/rm75/joint_target` 运行 40 个周期，产生受限的 `/joint_command`
+  并输出 `ROS2_CONTROLLER_ADAPTER_OK`。`scripts/test_rm75_controller_v002.py` 已准备
+  为单进程 Isaac+rclpy 闭环门禁。
+- 防复发：完整 v002 控制器 smoke 必须在唯一 Isaac Sim 进程中运行，先确认 Stage 已加载
+  并 Play，再检查 `/joint_states`；不要在 WebRTC GUI 仍运行时启动第二个 Kit，也不要把
+  合成 ROS2 测试当作 PhysX 运动通过。
+
 ## ROS2-20260820-02 v002 组合图与单 articulation 实测修复
 
 - 状态：已修复；静态 v002 校验和单容器 live ROS 2 运动测试均通过。
