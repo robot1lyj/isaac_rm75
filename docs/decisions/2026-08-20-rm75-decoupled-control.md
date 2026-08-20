@@ -235,6 +235,10 @@ root；夹爪独立图暂保留为兼容 smoke test，后续标记为 legacy。
 - 已落地 `control/rm75_controller_core.py`：纯 Python 的命名目标映射、限位钳制、
   速度/加速度斜率、首次状态初始化、watchdog、soft-estop 和 gripper 主关节支持；
   `tests/test_rm75_controller_core.py` 先在宿主机验证，不依赖 FASIM 镜像的缺失组件。
+- 已新增 `control/rm75_controller_node.py` 作为 FASIM 第一阶段兼容适配器：用
+  `sensor_msgs/msg/JointState` 临时承载 `/rm75/joint_target`，输出 v002 的
+  `/joint_command`，并提供 `/rm75/controller/estop`；它调用同一个纯 Python 核心，
+  不是最终的 `controller_manager` plugin，也不改变长期采用 `ros2_control` 的决定。
 - 下一步把该核心包进纯 ROS 2 的 `rm75_controller`（可用 fake state 做单元测试）；
 - 复用 `arms_ros2_control` 的限位、初始化、回绕、mimic 和 topic hardware 设计；
 - 在 FASIM 当前缺少 `ros2_control`/`controller_manager`/Mink 的事实下，不重建镜像，

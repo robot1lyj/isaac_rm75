@@ -70,6 +70,12 @@ ROS 2 control 阶段的第一层已经有一个不依赖 ROS/Isaac 的控制核�
 单元测试。它不是 PID，也不直接写 USD，后续由 ROS 2 controller wrapper 和 sim/real
 hardware interface 调用。
 
+当前 FASIM 兼容适配器为 `control/rm75_controller_node.py`：临时使用
+`sensor_msgs/msg/JointState` 接收 `/rm75/joint_target`，向 v002 发布 `/joint_command`，
+并提供 `/rm75/controller/estop`。这只是验证控制语义和 Isaac topic 边界的桥接节点；
+正式版本仍要替换为 `ros2_control` `ControllerInterface` + `SystemInterface`，不把该
+节点当作最终 controller_manager 插件。
+
 下面的 FASIM 抓放和旧组合场景内容全部是历史迁移参考，不是当前入口。
 
 ## 历史实现（legacy，仅迁移参考）

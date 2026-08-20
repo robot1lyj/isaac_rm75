@@ -30,6 +30,10 @@
   interface 共用同一状态机。
 - 明确边界：该核心只生成平滑 position/velocity target，不实现 PID/力矩环；PhysX
   Drive 或 RealMan 伺服器仍是执行端内环。
+- 新增 `control/rm75_controller_node.py` 作为第一阶段 FASIM 兼容桥：临时用
+  `sensor_msgs/msg/JointState` 接收 `/rm75/joint_target`、输出 `/joint_command`，并提供
+  `/rm75/controller/estop`；宿主机完成语法检查，FASIM 内的 Jazzy import/live smoke
+  需在下一步和运行中的 v002 Isaac 进程一起验证。
 
 ## 2026-08-20（RM75 解耦控制方案与参考仓库审计）
 
