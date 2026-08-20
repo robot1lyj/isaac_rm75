@@ -254,6 +254,43 @@ USD 0.24.5 生成；当前 canonical SHA-256 为
 `scripts/extract_scout_chassis.py`；原始 `scout_mini.usd` 保留为只读审计输入，不再直接
 Add Reference 到总装 Stage。
 
+## 固定底盘 + RM75 + 原尺寸冰壶总装 v001（2026-08-20）
+
+已在 `fasim-isaac:5.1.0` 容器内生成第一阶段组合输出；源 USD 均保持不变，组合层
+保留为独立 Reference，便于后续替换冰壶物理参数或夹爪版本：
+
+```text
+服务器：/home/manba/lyj/isaac_sim/outputs/gui_assembly/RM75_scout_curling_scene_v001.usd
+容器：  /workspace/FaSim-Isaac/outputs/gui_assembly/RM75_scout_curling_scene_v001.usd
+本机：  outputs/gui_assembly/RM75_scout_curling_scene_v001.usd
+```
+
+组合层的固定安装关系如下：
+
+- `/World/ScoutMiniMount/ScoutMini` Reference 纯底盘；外层平移
+  `Z=-0.410781698 m`，使四个轮子的最低点落在世界 `Z=0`。底盘的 8 个动态刚体均
+  authored `physics:kinematicEnabled=true`，第一阶段不启用轮驱动、`cmd_vel` 或底盘
+  articulation 控制。
+- `/World/RM75Mount/RM75` Reference
+  `Realman_RM75_camera_physics_ready.usd`，其 `EE=OmniPicker_physics_ready` 变体和
+  D405 腕部相机一起保留。安装平移为 `Z=0.250238714 m`，RM75 `base_link` 底面与
+  Scout `base_link` 顶面重合；`/World/RM75ScoutFixedJoint` 将两个 `base_link` 固定。
+- `/World/CurlingStonePlacement` 的自身平移为 `(0.55, 0, 0)`；子 Reference
+  `/World/CurlingStonePlacement/Stone` 保持原文件 `scale=1.0`，局部 `Z=0.057500001 m`
+  用于让主体底部贴合世界 `Z=0`。原始 `19 kg`、直径 `0.29 m` 和原冰面摩擦先保留，
+  尚未声明为适合 OmniPicker 抓取的最终物理参数。
+- `/World/GroundPlane` 是世界 `Z=0` 的静态碰撞地面。唯一有效 Physics Scene 是
+  `/World/physicsScene`（60 steps/s、重力 `9.81 m/s²`、CCD 开启）；Reference 内部的
+  Physics Scene 已停用。
+- `/World/Lighting/DomeLight`（强度 `600`、蓝灰环境色）提供可见背景和全局光；
+  `/World/Lighting/DistantLight`（强度 `1200`）提供方向光。冰壶源文件本身没有灯光或
+  背景，所以这里采用中性工作室背景，不把灯光写进冰壶资产。
+
+该组合已在容器内通过结构审计和包围盒检查，SHA-256 为
+`3d6c761f088e498507726a008433bbdc000cbdae0502f071065f7aef76551dbf`。尚未在 WebRTC
+GUI 中通过真实渲染像素和 Play 状态验收；打开后必须检查机械臂、夹爪、D405、底盘和冰壶
+是否同时可见，并确认冰壶/轮胎不穿过地面。
+
 ## 4090 WebRTC 当前状态（2026-08-20）
 
 核心服务器上的 `fasim-isaac:5.1.0` GUI 容器由 `scripts/run_isaac_gui.sh` 启动，保持

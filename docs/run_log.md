@@ -2,6 +2,24 @@
 
 本文件只记录有意义的完成结果。精确提交历史、作者和时间以 Git 为准。
 
+## 2026-08-20（固定底盘 RM75 + 原尺寸冰壶组合 v001）
+
+- 将 `curling_stone.usd`（SHA-256
+  `b73a507b83cb646cca770d9798176327a14c6b78717e0c7a6af1e22d24305b14`）作为 output-only
+  资产放入 4090 的 `outputs/gui_assembly/`，保持原始 `scale=1.0`、质量 `19 kg` 和
+  冰面摩擦参数；未修改源文件。
+- 用 `scripts/build_rm75_scout_curling_scene.py` 在 `fasim-isaac:5.1.0` 的 USD 0.24.5
+  环境内生成 `RM75_scout_curling_scene_v001.usd`。自动计算 Scout 地面偏移
+  `-0.410781698 m`、RM75 安装高度 `0.250238714 m` 和冰壶局部落地偏移
+  `0.057500001 m`，而不是覆盖供应商根节点变换。
+- 容器静态验证通过：唯一有效 `/World/physicsScene`、底盘 8 个刚体均为 kinematic、
+  `RM75ScoutFixedJoint` 连接两个 `base_link`、Scout 与冰壶最低点均为 `Z=0`，RM75
+  基座底面与 Scout 主体顶面重合。验证入口为
+  `scripts/validate_rm75_scout_curling_scene.py`。
+- 组合文件 SHA-256 为
+  `3d6c761f088e498507726a008433bbdc000cbdae0502f071065f7aef76551dbf`；真实 GUI 像素、
+  播放和冰壶抓取物理仍待用户在 WebRTC 中检查，未提前标记为通过。
+
 ## 2026-08-20（固定底盘基线与 WebRTC 崩溃修复）
 
 - 将第一阶段目标固定为“Scout Mini 静态底座”：不启用轮驱动、`cmd_vel`、底盘
