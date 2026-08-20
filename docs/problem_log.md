@@ -2,6 +2,37 @@
 
 本文件是问题、根因、最终修复和防复发检查项的唯一归属。按问题追加，避免记录长终端输出。
 
+## ROS2-20260820-02 v002 组合图与单 articulation 实测修复
+
+- 状态：已修复；静态 v002 校验和单容器 live ROS 2 运动测试均通过。
+- 现象：初次把 OmniPicker 独立 `root_joint` 当作控制目标会得到无效 articulation；
+  直接 reference RM75 的 `/Graph` 时，图内绝对连接仍指向源 `/Graph`，且示例
+  `nodeNamespace=isaac` 会把话题隐藏到 `/isaac/...`。另一次测试误用了 Humble 的
+  rclpy 路径，容器实际加载 Jazzy bridge，出现动态库符号错误。
+- 根因：Robot Assembler 组合层已停用夹爪源 root，夹爪和 RM75 是一个 15-DOF
+  articulation；USD reference 不会自动重写图内绝对连接；不同 ROS 发行版的 bridge
+  库不能混用。
+- 修复：v002 将两个图都绑定到
+  `/World/RM75Mount/RM75/root_joint`，重写图内连接到各自 graph 前缀，清空 namespace，
+  夹爪图关闭重复 Clock/Service；live 测试统一设置 `ROS_DISTRO=jazzy`、
+  `RMW_IMPLEMENTATION=rmw_fastrtps_cpp` 和 Jazzy 的 `PYTHONPATH/LD_LIBRARY_PATH`。
+- 防复发：先运行 `scripts/validate_rm75_scout_curling_scene_v002.py`，再运行唯一
+  Isaac Sim 进程的 `scripts/test_rm75_curling_ros2.py`；不要实例化独立夹爪 root，也
+  不要混用 Humble/Jazzy bridge 路径。官方依据：[ROS 2 Reference Architecture 5.1.0](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/ros2_tutorials/ros2_reference_architecture.html)、
+  [ROS 2 Joint Control 5.1.0](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/ros2_tutorials/tutorial_ros2_manipulation.html)。
+
+## PHYS-20260820-01 冰壶手柄碰撞与夹爪接触材料补齐
+
+- 状态：已写入 v002 组合层并通过静态 USD 校验；尚未把低速推手柄作为独立接触力/穿模
+  场景验收，因此不宣称“绝对不穿模”。
+- 修复：手柄新增 `HandleBar` Capsule 和 `HandleHub` Cylinder，绑定 `HandleContact`
+  （静/动摩擦 `0.60/0.45`、恢复 `0`）；四个运动指 link 绑定 `FingerContact`
+  （`0.80/0.60`、恢复 `0`）。原 OmniPicker 输出已有的全 link `PhysicsMaterial`
+  （`1.0/0.8`）保留，指 link 的直接 physics binding 用于夹爪-手柄接触。
+- 防复发：接触材料是 PhysX 物理参数，不是 render 材质；碰撞代理必须带
+  `PhysicsCollisionAPI`，并在 Play/真实像素中检查接触，不能因为看到碰撞体或材质关系
+  就认定没有穿模。官方依据：[Physics Fundamentals 5.1.0](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/physics/simulation_fundamentals.html)。
+
 ## USD-20260820-03 Isaac Sim 5.1 加载旧版本生成的纯底盘后原生崩溃
 
 - 状态：已修复并通过容器内 headless 加载/短步进验证。

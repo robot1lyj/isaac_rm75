@@ -58,8 +58,9 @@ isaacsim.ros2.urdf  ──► USD asset layers
 
 ## 当前容器边界
 
-镜像内嵌 Humble/Jazzy ROS 2 runtime，设置 bridge 的 `LD_LIBRARY_PATH` 和
-`PYTHONPATH` 后，`/isaac-sim/python.sh` 可使用 `rclpy`、常用消息和 DDS；因此
+镜像内嵌 Humble/Jazzy ROS 2 runtime，设置同一发行版 bridge 的 `LD_LIBRARY_PATH` 和
+`PYTHONPATH` 后，`/isaac-sim/python.sh` 可使用 `rclpy`、常用消息和 DDS；v002 当前
+实测统一使用 Jazzy，不能混用 Humble/Jazzy 的库路径。因此
 第一阶段模型导入与最小 ROS 2 控制使用单个 FASIM 容器。镜像没有 `ros2` CLI、
 `robot_state_publisher`、`xacro`、RViz2、MoveIt 2；MoveIt 2 是后续独立依赖决策，
 不能假定它已经存在。

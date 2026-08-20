@@ -4,26 +4,16 @@
 
 ## 默认事实（重启路线）
 
-- 最终目标：ROS 2-first 的 RM75 + OmniPicker 水果抓取环境，接入 MimicGen/robomimic
-  自动生成数据集；架构真相见 `docs/architecture/ros2_mimicgen.md`。
-- 核心服务器仓库：`/home/manba/lyj/isaac_sim`；本机同步副本为
-  `/storage1t/isaac_sim`。
-- 双端 Git 同步唯一远程为
-  `ssh://git@172.31.10.10:2222/lyj/isaac-sim-rm75.git`，两端默认分支均为 `main`。
-  每次本机或 4090 完成提交后，先 `git push origin main`，另一端再执行
-  `git pull --ff-only origin main`；代码只通过 Git 同步，不能用 SCP、rsync 或手工
-  覆盖仓库文件。`outputs/`、`.cache/`、数据集和权重仍不进入 Git。
+- 最终目标：ROS 2-first 的 RM75 + OmniPicker 水果抓取环境，接入 MimicGen/robomimic 自动生成数据集；架构真相见 `docs/architecture/ros2_mimicgen.md`。
+- 核心服务器仓库：`/home/manba/lyj/isaac_sim`；本机同步副本：`/storage1t/isaac_sim`。
+- 双端 Git 唯一远程为 `ssh://git@172.31.10.10:2222/lyj/isaac-sim-rm75.git`，分支 `main`；提交端先 push，另一端 `git pull --ff-only`，代码禁止 SCP/rsync/手工覆盖，`outputs/`、`.cache/`、数据集和权重不入 Git。
 - 运行：核心开发服务器上的 Docker 镜像 `fasim-isaac:5.1.0`，版本文件为
   5.1.0-rc.19 构建。
-- 核心开发服务器：`isaac4090-manba`（`manba@172.31.7.235`）；Isaac Sim、ROS 2、
-  USD、传感器和 MimicGen 的默认运行位置是该服务器。代码只放
-  `/home/manba/lyj/isaac_sim`，远端使用 `fasim-isaac:5.1.0`；本机主要用于代码同步
-  和备用检查。
-- ROS 2：镜像内嵌 Humble/Jazzy `rclpy` 与 bridge；第一阶段单容器，当前没有完整
-  `ros2` CLI、`robot_state_publisher`、`xacro`、RViz2 或 MoveIt 2。
+- 核心开发服务器：`isaac4090-manba`（`manba@172.31.7.235`）；Isaac Sim、ROS 2、USD、传感器和 MimicGen 默认在此运行，镜像为 `fasim-isaac:5.1.0`，本机只作同步/备用检查。
+- ROS 2：镜像内嵌 Humble/Jazzy `rclpy` 与 bridge；第一阶段单容器（v002 live 测试使用 Jazzy），没有完整 `ros2` CLI、`robot_state_publisher`、`xacro`、RViz2 或 MoveIt 2。
 - 旧入口、旧脚本和旧 USD 只作 legacy 对照，不是当前默认产品入口。
-- 第一阶段边界：Scout Mini 只作为固定底座；不启用轮驱动、`cmd_vel`、底盘 articulation
-  控制或 ROS 2 底盘运动，先保证 RM75/夹爪/相机的稳定装配与静态物理。
+- 第一阶段边界：Scout Mini 只作为固定底座，不启用轮驱动、`cmd_vel` 或底盘 articulation 控制，先保证 RM75/夹爪/相机的稳定装配与静态物理。
+- 当前产物：v002 原尺寸冰壶手柄有 Capsule/Cylinder 碰撞和 HandleContact；四个指 link 有 FingerContact；最终 root `/World/RM75Mount/RM75/root_joint` 为单一 15-DOF articulation。图话题为 `/joint_states`、`/joint_command` 与 `/gripper/joint_states`、`/gripper/joint_command`，live smoke 已通过。
 - 旧内容的边界清单见 `docs/legacy/README.md`；迁移完成前不直接删除历史资产。
 - 稳定技术细节与完整命令由 `PROJECT_SETUP.md` 唯一负责。
 

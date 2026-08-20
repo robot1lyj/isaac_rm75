@@ -291,6 +291,77 @@ Add Reference 到总装 Stage。
 GUI 中通过真实渲染像素和 Play 状态验收；打开后必须检查机械臂、夹爪、D405、底盘和冰壶
 是否同时可见，并确认冰壶/轮胎不穿过地面。
 
+## 固定底盘 + RM75 + 原尺寸冰壶总装 v002（2026-08-20）
+
+v002 是当前用于“推冰壶手柄”的可运行输出。冰壶保持原尺寸 `scale=1.0`，没有缩小；
+在组合层新增手柄专用碰撞体和 ROS 2 图，源 RM75、OmniPicker 与冰壶 USD 均未修改：
+
+```text
+服务器：/home/manba/lyj/isaac_sim/outputs/gui_assembly/RM75_scout_curling_scene_v002.usd
+容器：  /workspace/FaSim-Isaac/outputs/gui_assembly/RM75_scout_curling_scene_v002.usd
+本机：  outputs/gui_assembly/RM75_scout_curling_scene_v002.usd（产物不进 Git）
+构建：  scripts/build_rm75_scout_curling_scene_v002.py
+校验：  scripts/validate_rm75_scout_curling_scene_v002.py
+```
+
+### 手柄碰撞与夹爪接触材料
+
+- `/World/CurlingStonePlacement/Stone/Collisions/HandleBar` 是沿 X 轴的 Capsule，
+  半径 `0.014 m`、长度 `0.112 m`，中心平移 `(0.028, 0, 0.123) m`，对应视觉手柄横杆。
+- `/World/CurlingStonePlacement/Stone/Collisions/HandleHub` 是沿 Z 轴的 Cylinder，
+  半径 `0.016 m`、长度 `0.05 m`，中心平移 `(-0.028, 0, 0.096) m`，防止指尖从手柄根部穿过。
+- 两个碰撞体绑定 `/World/CurlingStonePlacement/Stone/Physics/HandleContact`：
+  `staticFriction=0.60`、`dynamicFriction=0.45`、`restitution=0.0`。这不是外观材质，
+  而是 PhysX 接触求解器使用的摩擦/恢复参数；它只作用于手柄碰撞体。
+- 已配置夹爪输出里的 `/World/RM75Mount/RM75/OmniPicker_physics_ready/PhysicsMaterial`
+  仍保留在各刚体上（静摩擦 `1.0`、动摩擦 `0.8`）。v002 另外把四个运动指 link
+  （`narrow2/3_Link`、`wide2/3_Link`）绑定到
+  `/World/RM75Mount/RM75/OmniPickerFingerContact`（静摩擦 `0.80`、动摩擦 `0.60`、
+  恢复 `0.0`）。因此“接触材料”是给夹爪碰撞刚体的物理材料，不是给可见 mesh 上色；
+  以前源 `OmniPicker.usd` 没有显式材料，v002 已补齐夹爪指尖和手柄两侧的绑定。
+- 物理材料不等于“绝对不会穿模”。手柄碰撞体是简化代理，场景 Physics Scene 开启 CCD；
+  仍需在 GUI Play 时用低速推手柄并查看真实像素/接触结果，不能只凭 Stage 树宣称通过。
+
+### 组合 articulation 与 ROS 2 接口
+
+Robot Assembler 的装配层停用了夹爪源 `/OmniPicker_physics_ready/root_joint`，把夹爪
+通过 `gripper_base/AssemblerFixedJoint` 固定到 RM75 `link7`，所以最终只有一个
+articulation root：`/World/RM75Mount/RM75/root_joint`，PhysX 暴露 15 个 DOF：RM75
+七轴加 `gripper_joint` 和七个 mimic 关节。ROS 2 的两个图都控制这个同一 root，不要在
+程序里再创建独立的夹爪 articulation。
+
+v002 顶层图和话题为：
+
+| 图 | 发布 | 订阅 | targetPrim | Clock/Service |
+| --- | --- | --- | --- | --- |
+| `/Graph/ROS_JointStates` | `/joint_states` | `/joint_command` | `/World/RM75Mount/RM75/root_joint` | 开启 |
+| `/GraphGripper/ROS_JointStates` | `/gripper/joint_states` | `/gripper/joint_command` | 同一 root | 关闭，避免重复 `/clock` |
+
+两个图的 `nodeNamespace` 为空，话题就是表中根话题，不会隐式变成 `/isaac/...`。图节点
+只有在 Isaac Sim `Play` 后运行；程序端发送 `sensor_msgs/msg/JointState` 时，机械臂
+可发送完整 15 维名称/位置，夹爪图也可发送只含 `gripper_joint` 的名称/位置，mimic
+关节由 PhysX 跟随。底盘仍是固定 kinematic，不提供 `cmd_vel`。
+
+4090 容器内的最小实测环境使用 Isaac Sim 内置 Jazzy bridge（同一容器，不跨 DDS 容器）：
+
+```bash
+ROS_DISTRO=jazzy
+RMW_IMPLEMENTATION=rmw_fastrtps_cpp
+PYTHONPATH=/isaac-sim/exts/isaacsim.ros2.bridge/jazzy/rclpy:$PYTHONPATH
+LD_LIBRARY_PATH=/isaac-sim/exts/isaacsim.ros2.bridge/jazzy/lib:$LD_LIBRARY_PATH
+```
+
+先运行 `scripts/validate_rm75_scout_curling_scene_v002.py` 做静态门禁，再用
+`scripts/test_rm75_curling_ros2.py` 做唯一 Isaac Sim 进程的 live 测试。2026-08-20 测试
+已收到 `/joint_states` 和 `/gripper/joint_states`，RM75 `joint1` 位移约 `0.07997 rad`，
+`gripper_joint` 位移约 `0.09582 rad`，输出 `ROS2_LIVE_TEST_OK`。这证明接口能动；尚未
+把“推手柄”的接触力/不穿模验收与运动测试混为一谈。
+
+官方依据：[ROS 2 Joint Control 5.1.0](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/ros2_tutorials/tutorial_ros2_manipulation.html)、
+[ROS 2 Reference Architecture 5.1.0](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/ros2_tutorials/ros2_reference_architecture.html)、
+[Physics Fundamentals 5.1.0](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/physics/simulation_fundamentals.html)、
+[Robot Assembler 5.1.0](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/robot_setup/assemble_robots.html)。
+
 ## 4090 WebRTC 当前状态（2026-08-20）
 
 核心服务器上的 `fasim-isaac:5.1.0` GUI 容器由 `scripts/run_isaac_gui.sh` 启动，保持

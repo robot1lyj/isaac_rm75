@@ -11,8 +11,8 @@
 - 本机 Ubuntu 20.04 仅作为代码同步和备用检查环境，只有 ROS 1 Noetic，不作为项目
   ROS 2 或 Isaac Sim GUI 运行环境。
 - 镜像没有 `ros2` CLI、`robot_state_publisher`、`xacro`、RViz2 或 MoveIt 2，
-  但内置 Humble/Jazzy 的 `rclpy`、常用消息和 DDS 库。实测设置内置 Humble
-  路径后可创建 ROS 2 节点并发布消息，因此模型导入与最小控制先采用单容器。
+  但内置 Humble/Jazzy 的 `rclpy`、常用消息和 DDS 库。v002 当前实测统一使用
+  Jazzy bridge；模型导入与最小控制仍采用单容器，不能混用两个发行版的库路径。
 - NVIDIA 已把 5.1.0 标记为不再支持的旧版本。项目仍固定使用 5.1.0 文档，
   不把 `latest` 页面的 API 或节点行为混入实现。
 
@@ -82,7 +82,7 @@ Robot Setup → 物理 → 传感器 → ROS 2 安装/教程 → 控制/MoveIt�
 
 ```text
 Isaac Sim 5.1.0 container
-  embedded Humble rclpy description node (robot_description)
+  embedded Jazzy/Humble rclpy description node (robot_description; v002 uses Jazzy)
   isaacsim.ros2.urdf -> versioned USD robot asset
   Physics/Articulation + collisions + drives
   Action Graph:
@@ -116,11 +116,12 @@ ROS 驱动仓库里的描述文件，并只为 OmniPicker/D405 组合关系新�
 
 ### 阶段 1：建立 ROS 2 通信基线
 
-选择 Humble 作为第一条基线：它与 Isaac 5.1.0 内置 bridge 匹配。单个 FASIM
-容器内的 Isaac 进程和项目 rclpy 节点统一：
+镜像同时带有 Humble/Jazzy bridge；当前 v002 已验证的基线是 Jazzy。选择哪一个都可以，
+但 Isaac bridge、`rclpy`、消息和 DDS 库必须来自同一个发行版；单个 FASIM 容器内的
+Isaac 进程和项目节点统一：
 
 ```bash
-ROS_DISTRO=humble
+ROS_DISTRO=jazzy
 RMW_IMPLEMENTATION=rmw_fastrtps_cpp
 ROS_DOMAIN_ID=0
 ```
@@ -128,13 +129,14 @@ ROS_DOMAIN_ID=0
 同时把下列镜像内路径加入运行环境：
 
 ```bash
-ISAAC_ROS2=/isaac-sim/exts/isaacsim.ros2.bridge/humble
+ISAAC_ROS2=/isaac-sim/exts/isaacsim.ros2.bridge/jazzy
 LD_LIBRARY_PATH="$ISAAC_ROS2/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 PYTHONPATH="$ISAAC_ROS2/rclpy${PYTHONPATH:+:$PYTHONPATH}"
 ```
 
 实测 `/isaac-sim/python.sh` 在该环境下可以 import `rclpy`、`sensor_msgs`、
-`geometry_msgs` 和 `tf2_ros` 并完成发布。先用项目自带的 rclpy 探针做 pub/sub
+`geometry_msgs` 和 `tf2_ros` 并完成发布；v002 还通过了 `/joint_states`、
+`/gripper/joint_states` 的 live 回读和关节运动。先用项目自带的 rclpy 探针做 pub/sub
 验收；未通过时不要开始导入模型。
 
 ### 阶段 2：由 ROS 2 节点导入模型

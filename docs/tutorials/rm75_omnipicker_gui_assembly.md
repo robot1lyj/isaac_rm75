@@ -14,6 +14,42 @@ Camera Helper 和控制仍留到后续阶段。最终架构仍然是
 `ROS 2 description -> USD/PhysX -> ROS 2 control -> MimicGen`；本手册是其中的
 “现有 USD 资产装配基线”，不是最终控制入口。
 
+## 当前 v002 输出：推冰壶手柄的检查入口（2026-08-20）
+
+如果目标是先验证“机械臂/夹爪能动并接触冰壶手柄”，不要在旧 Stage 上重复 Add
+Reference 或重新保存供应商源文件，直接在 WebRTC GUI 打开：
+
+```text
+/workspace/FaSim-Isaac/outputs/gui_assembly/RM75_scout_curling_scene_v002.usd
+```
+
+按以下顺序检查：
+
+1. `File > Open` 选择上面的容器路径；标题栏确认不是 `robots/` 源 USD。
+2. 在 Stage 树确认 `/World/RM75Mount/RM75/root_joint` 存在，且没有把
+   `/World/RM75Mount/RM75/OmniPicker_physics_ready/root_joint` 重新激活。
+3. 展开 `/World/CurlingStonePlacement/Stone/Collisions`，应看到 `HandleBar` 和
+   `HandleHub` 两个代理；在 Property 面板确认它们带 `PhysicsCollisionAPI`，不要把
+   `Show By Type > Physics > Colliders` 的灰色代理误认为多出来的视觉零件。
+4. 选中 `HandleBar`/`HandleHub`，Property > Physics Material 检查绑定为
+   `HandleContact`；选中四个运动指 link，确认 physics binding 为
+   `OmniPickerFingerContact`。接触材料是摩擦/恢复参数，不是 render 材质。
+5. 点击 `Play`，先只发送小幅、低速的 `joint1` 和 `gripper_joint` 命令；用全局视角
+   同时确认夹爪、手柄、冰壶主体和底盘。若指尖快速穿过手柄，先停止时间线，降低命令
+   速度并检查 collider/CCD，不要继续保存覆盖该 USD。
+
+静态门禁和 ROS 2 live 闭环不在 GUI 里手工猜测，分别运行：
+
+```bash
+scripts/validate_rm75_scout_curling_scene_v002.py \
+  /workspace/FaSim-Isaac/outputs/gui_assembly/RM75_scout_curling_scene_v002.usd
+scripts/test_rm75_curling_ros2.py \
+  /workspace/FaSim-Isaac/outputs/gui_assembly/RM75_scout_curling_scene_v002.usd
+```
+
+官方依据：[Physics Fundamentals 5.1.0](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/physics/simulation_fundamentals.html)、
+[ROS 2 Joint Control 5.1.0](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/ros2_tutorials/tutorial_ros2_manipulation.html)。
+
 ## 当前 OmniPicker 物理审计结论（2026-08-12）
 
 在不修改源 USD 的前提下，对 `OmniPicker.usd` 及其默认 `PhysX` 变体做了结构读取：

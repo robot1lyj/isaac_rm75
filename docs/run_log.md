@@ -2,6 +2,28 @@
 
 本文件只记录有意义的完成结果。精确提交历史、作者和时间以 Git 为准。
 
+## 2026-08-20（v002 手柄碰撞、夹爪材料与 ROS 2 live 闭环）
+
+- 在 `fasim-isaac:5.1.0` 内生成
+  `outputs/gui_assembly/RM75_scout_curling_scene_v002.usd`，冰壶保持原尺寸
+  `scale=1.0`。静态校验入口为 `scripts/validate_rm75_scout_curling_scene_v002.py`。
+- 校验通过：手柄 `HandleBar` Capsule、`HandleHub` Cylinder 均有
+  `PhysicsCollisionAPI`；`HandleContact` 为静/动摩擦 `0.60/0.45`；四个运动指 link
+  的 `FingerContact` 为 `0.80/0.60`；最终只有
+  `/World/RM75Mount/RM75/root_joint` 一个 15-DOF articulation，夹爪源 root 已停用。
+- ROS 2 图通过静态检查：`/Graph` 发布/订阅 `/joint_states`、`/joint_command`；
+  `/GraphGripper` 发布/订阅 `/gripper/joint_states`、`/gripper/joint_command`；两者
+  targetPrim 都是同一 RM75 root，夹爪图不重复发布 `/clock`。
+- 以唯一 Isaac Sim 进程运行 `scripts/test_rm75_curling_ros2.py`，容器环境为
+  `ROS_DISTRO=jazzy`、`RMW_IMPLEMENTATION=rmw_fastrtps_cpp`。收到两个状态话题，
+  `joint1` 从约 `0.023463` 移到 `0.103432 rad`（delta `0.079968`），
+  `gripper_joint` delta `0.095816 rad`，输出 `ROS2_LIVE_TEST_OK`，Docker 退出码 `0`。
+- 这次只证明 ROS 2 能读状态并驱动机械臂/夹爪；手柄低速推动时的接触力、静摩擦和视觉
+  穿模仍需在 WebRTC GUI 的 Play 状态单独验收，不能由 live 关节测试替代。
+- 官方依据：[ROS 2 Joint Control 5.1.0](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/ros2_tutorials/tutorial_ros2_manipulation.html)、
+  [ROS 2 Reference Architecture 5.1.0](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/ros2_tutorials/ros2_reference_architecture.html)、
+  [Physics Fundamentals 5.1.0](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/physics/simulation_fundamentals.html)。
+
 ## 2026-08-20（固定底盘 RM75 + 原尺寸冰壶组合 v001）
 
 - 将 `curling_stone.usd`（SHA-256
