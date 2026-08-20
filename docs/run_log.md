@@ -20,6 +20,17 @@
   [RealMan RM75 Xacro](https://raw.githubusercontent.com/RealManRobot/ros2_rm_robot/humble/rm_description/urdf/rm_75.urdf.xacro)、
   [Mink collision limits](https://kevinzakka.github.io/mink/api/limits.html)。
 
+## 2026-08-20（ROS 2 control 阶段 B：纯 Python 控制核心）
+
+- 新增 `control/rm75_controller_core.py`，先把正式 ROS 2 controller 必须具备的语义
+  从 middleware 中解耦出来：命名关节目标、限位钳制、首次实测状态初始化、速度/加速度
+  斜率、watchdog、soft-estop、部分关节目标和夹爪主关节。
+- 新增 `tests/test_rm75_controller_core.py`，6 项宿主机单元测试通过；核心不依赖
+  `rclpy`、Isaac Sim、`controller_manager` 或厂商 SDK，后续 sim/real hardware
+  interface 共用同一状态机。
+- 明确边界：该核心只生成平滑 position/velocity target，不实现 PID/力矩环；PhysX
+  Drive 或 RealMan 伺服器仍是执行端内环。
+
 ## 2026-08-20（RM75 解耦控制方案与参考仓库审计）
 
 - 完整下载 `fiveages-sim/arms_ros2_control` 主分支工作树到隔离目录

@@ -64,6 +64,12 @@ python3 scripts/validate_rm75_scout_planning.py
 总体规划模型、ROS 2 control 和仿真 USD 的分工及后续阶段见
 `docs/decisions/2026-08-20-rm75-decoupled-control.md`。
 
+ROS 2 control 阶段的第一层已经有一个不依赖 ROS/Isaac 的控制核心：
+`control/rm75_controller_core.py`。它负责命名关节目标、限位钳制、速度/加速度斜率、
+首次状态初始化、watchdog 和 soft-estop；`tests/test_rm75_controller_core.py` 是其宿主机
+单元测试。它不是 PID，也不直接写 USD，后续由 ROS 2 controller wrapper 和 sim/real
+hardware interface 调用。
+
 下面的 FASIM 抓放和旧组合场景内容全部是历史迁移参考，不是当前入口。
 
 ## 历史实现（legacy，仅迁移参考）
