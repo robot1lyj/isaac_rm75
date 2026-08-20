@@ -15,6 +15,9 @@
   `16,830,289` 字节。容器内 headless Isaac Sim 5.1 加载、必需 Prim 检查和短步进通过。
 - 旧文件保留为 `scout_mini_chassis_only_host_usd026.usd` 仅作回溯；GUI 重启时保持空
   Stage，不自动加载任何 USD，避免再次触发坏文件或过重的完整 Scout 场景。
+- 已重新启动 4090 空 Stage WebRTC GUI（当前容器由 Docker 分配名称），运行约一分钟后
+  仍存活；本机 TCP `172.31.7.235:49100` 连通，显存约 `823 MiB`，日志无新的
+  `Fatal`/`Aborted`。Mac 客户端现在可以重新 Connect。
 
 ## 2026-08-20（Scout Mini 纯底盘提取与 WebRTC 恢复）
 
