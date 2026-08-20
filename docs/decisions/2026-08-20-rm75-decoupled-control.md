@@ -257,8 +257,12 @@ root；夹爪独立图暂保留为兼容 smoke test，后续标记为 legacy。
   配置，固定 200 Hz、position command、position/velocity state、命令超时和单一
   八关节控制资源；`scripts/validate_rm75_ros2_control.py` 可在没有 ROS 2 的宿主机上
   做 YAML/XML/package 静态门禁；
-- 下一步把该核心包进 `rm75_target_adapter`（可用 fake state 做单元测试），再由
-  Controller Manager 加载标准 JTC；
+- 已新增 `control/rm75_target_adapter_core.py` 与
+  `control/rm75_target_adapter_node.py`：接收中性的 `JointTarget`，每个周期输出
+  完整八关节 `JointTrajectory` 点，复用同一限位/斜率/watchdog/soft-estop 核心；
+  4 项适配器单元测试和原有 6 项控制核心测试均通过；
+- 下一步将目标适配器收编为独立 ROS 2 包，用 fake state/hardware 做 Controller Manager
+  门禁，再接运行中的 Isaac v002；
 - 复用 `arms_ros2_control` 的限位、初始化、回绕、mimic 和 topic hardware 设计；
 - 在 FASIM 当前缺少 `ros2_control`/`controller_manager`/Mink 的事实下，不重建镜像，
   先以同一语义的轻量 rclpy 适配器完成单容器 smoke；

@@ -18,6 +18,19 @@
   [Jazzy JointTrajectoryController](https://control.ros.org/jazzy/doc/ros2_controllers/joint_trajectory_controller/doc/userdoc.html)、
   [Jazzy topic-based hardware](https://control.ros.org/jazzy/doc/topic_based_hardware_interfaces/doc/index.html)。
 
+## 2026-08-20（RM75 JTC 目标适配器核心）
+
+- 新增 `control/rm75_control_defaults.py`，统一仿真兼容桥和正式目标适配器的八关节
+  顺序、限位、速度和加速度安全默认值，避免两套配置漂移。
+- 新增 `control/rm75_target_adapter_core.py`：把 `JointTarget` 的安全整形结果变成
+  JTC 所需的完整 `JointTrajectory` 单点；即使上层目标是部分关节，也会每周期发出
+  完整八关节点，避免未指定关节失去控制。
+- 新增 `control/rm75_target_adapter_node.py`：ROS 2 壳订阅中性 `JointTarget`，发布
+  `/rm75_joint_trajectory_controller/joint_trajectory`，并复用同一 soft-estop 服务。
+  当前节点依赖尚未在 FASIM 构建的 `rm75_control_msgs`，只完成源码/语法门禁。
+- 新增 `tests/test_rm75_target_adapter_core.py`；目标平滑、完整 JTC 点、最短持续时间
+  和急停保持测试通过，连同控制核心共 10 项单元测试通过。
+
 ## 2026-08-20（总体规划模型阶段 A）
 
 - 用户确认采用 ROS 2 control 长期路线，并批准“规划 URDF/碰撞场景”和 Isaac USD 分层；

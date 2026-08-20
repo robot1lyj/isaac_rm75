@@ -20,28 +20,16 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from control.rm75_controller_core import (  # noqa: E402
-    JointLimit,
     Rm75ControllerConfig,
     Rm75ControllerCore,
 )
-
-
-JOINT_NAMES = (
-    "joint1",
-    "joint2",
-    "joint3",
-    "joint4",
-    "joint5",
-    "joint6",
-    "joint7",
-    "gripper_joint",
+from control.rm75_control_defaults import (  # noqa: E402
+    DEFAULT_LOWER,
+    DEFAULT_MAX_ACCELERATION,
+    DEFAULT_MAX_VELOCITY,
+    DEFAULT_UPPER,
+    JOINT_NAMES,
 )
-DEFAULT_LOWER = (-3.1, -2.268, -3.1, -2.355, -3.1, -2.233, -6.28, 0.0)
-DEFAULT_UPPER = (3.1, 2.268, 3.1, 2.355, 3.1, 2.233, 6.28, 1.0)
-DEFAULT_MAX_VELOCITY = (3.14, 3.14, 3.92, 3.92, 3.92, 3.92, 3.92, 3.141592654)
-# These are controller safety defaults, not RealMan torque/servo limits.  They
-# are intentionally conservative until the real hardware adapter is identified.
-DEFAULT_MAX_ACCELERATION = (6.0, 6.0, 8.0, 8.0, 8.0, 8.0, 8.0, 12.0)
 
 
 class Rm75ControllerNode:

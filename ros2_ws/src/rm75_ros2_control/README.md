@@ -49,9 +49,11 @@ joint_state_topic_hardware_interface/JointStateTopicSystem
    状态初始化，防止上电/仿真启动跳动。
 
 当前 FASIM smoke 仍使用 `control/rm75_controller_node.py` 直接输出兼容
-`/joint_command`；它和这里的消息/限位语义一致，但不是正式 plugin。下一步是在
-完整 ROS 2 workspace 中实现 `rm75_target_adapter`，把同一纯 Python 核心的输出转成
-JTC 的短轨迹输入，并用 fake hardware 做控制器门禁。
+`/joint_command`；它和这里的消息/限位语义一致，但不是正式 plugin。目标适配器核心
+和 ROS 节点壳已落在 `control/rm75_target_adapter_core.py` 与
+`control/rm75_target_adapter_node.py`，会把同一纯 Python 核心的输出转成 JTC 的完整
+短轨迹点；它尚未在当前镜像构建安装，下一步用 fake hardware 做 Controller Manager
+门禁，再将节点收编到独立 ROS 2 包。
 
 ## 来源
 
