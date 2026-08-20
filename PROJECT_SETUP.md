@@ -168,6 +168,33 @@ Mac/Windows/Linux 客户端填写 `172.31.7.235` 连接；服务器需监听 Web
 被 GUI 打开，先关闭它再使用 `--overwrite`。生成后必须在 GUI 中通过真实渲染像素确认
 支架、夹爪和操作区，并用全局视角交叉检查，不能只凭 Prim 层级或数值结论验收。
 
+## 最新 GUI USD 审计（2026-08-20）
+
+当前要继续建模的最新 RM75 文件是：
+
+```text
+容器：/workspace/FaSim-Isaac/outputs/gui_assembly/Realman_RM75_camera_physics_ready.usd
+服务器：/home/manba/lyj/isaac_sim/outputs/gui_assembly/Realman_RM75_camera_physics_ready.usd
+```
+
+它比 `Realman_RM75.usd` 更新，并且根层选择了
+`EE=OmniPicker_physics_ready`；因此**已经带有 OmniPicker 夹爪变体**，打开它后不要
+再次 Add Reference `OmniPicker_physics_ready.usda`，否则会出现两套夹爪。最终的 Scout
+Mini 总装文件尚未生成，下一次必须先 `File > Save As...` 成新的输出文件，再添加底盘。
+
+最新文件的相机 Prim 实际路径为：
+
+```text
+/Realman_RM75/link7/ee/ee_fb_405/camera_stand_d405/d405/wrist_cam/wrist_camera
+```
+
+静态层检查确认它有一个 `Camera` 和一个 `/physicsScene`，但当前 Camera 子 Prim 的
+局部平移约为 `(288.31, -5.09, -3.89)`，且该文件尚未有 ROS 2 Camera Helper；这只能
+标记为“结构已存在”，不能代替 GUI 的真实渲染像素验收。ROS 2 关节图中已 authored
+`ROS2PublishJointState`（字段 `/joint_states`）、`ROS2SubscribeJointState`（字段
+`/joint_command`，目标 `/Realman_RM75/root_joint`）和 Clock 节点；尚未完成播放状态
+下的外部 ROS 2 发布/回读验收。
+
 ## 外部 Scout Mini 底盘资产（output-only，2026-08-14）
 
 已将 [Donok53/isaac-sim_scout-mini](https://github.com/Donok53/isaac-sim_scout-mini)
@@ -191,6 +218,26 @@ Mac/Windows/Linux 客户端填写 `172.31.7.235` 连接；服务器需监听 Web
 静态加载时这些外部引用无法解析，因此 `Camera` Prim 不会完整出现。使用前需要把
 外部引用改成 5.1.0 可访问的本地/容器路径，并单独验证相机、激光雷达、ROS 2 Graph
 和碰撞。输出目录本身不进入主仓库提交。
+
+当前 `scout_mini.usd` 大小为 `17,910,920` 字节，SHA-256 为
+`3bb4d2c7fccd20696daba8337f3f3d40ab3c0e247fec1fedac45738929f34dcc`。GUI 中 Add
+Reference 时填写：
+
+```text
+/workspace/FaSim-Isaac/outputs/scout-mini/isaac-sim_scout-mini/scout_mini.usd
+```
+
+它是“底盘物理起点”，不是已经完成的 ROS 2 底盘控制器：根层 Action Graph 只有
+`ROS2RtxLidarHelper`（字段 `ouster/points`），没有 `cmd_vel`/差速驱动控制图。先把
+底盘作为独立 Reference 验证，再接入 ROS 2 差速控制；不要把 `new.usd` 当生产输入。
+
+## 4090 WebRTC 当前状态（2026-08-20）
+
+核心服务器上的 `fasim-isaac:5.1.0` GUI 容器正在运行，日志已出现
+`Streaming server started`、`rclpy loaded`、`app ready` 和
+`Isaac Sim Full Streaming App is loaded.`；TCP `49100` 正在监听。Mac 客户端填写
+`172.31.7.235` 即可连接，媒体端口按 NVIDIA 5.1.0 文档使用 UDP `47998`。当前只
+允许一个 Isaac Sim GUI 实例，不要重复启动容器。
 
 ## 历史组合场景参考
 

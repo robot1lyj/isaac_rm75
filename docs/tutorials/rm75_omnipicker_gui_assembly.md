@@ -113,6 +113,7 @@ Isaac Sim GUI 在 Docker 容器内运行。`File > Add Reference...` 和 `File >
 | OmniPicker 主 USD | `/storage1t/isaac_sim/robots/grippers/OmniPicker/OmniPicker.usd` | `/home/manba/lyj/isaac_sim/robots/grippers/OmniPicker/OmniPicker.usd` | `/workspace/FaSim-Isaac/robots/grippers/OmniPicker/OmniPicker.usd` |
 | 已配置夹爪输出（第二阶段使用） | `/storage1t/isaac_sim/outputs/gui_assembly/OmniPicker_physics_ready.usda` | `/home/manba/lyj/isaac_sim/outputs/gui_assembly/OmniPicker_physics_ready.usda` | `/workspace/FaSim-Isaac/outputs/gui_assembly/OmniPicker_physics_ready.usda` |
 | 腕部相机 + Physics Scene 输出 | `/storage1t/isaac_sim/outputs/gui_assembly/Realman_RM75_camera_physics_ready.usd` | `/home/manba/lyj/isaac_sim/outputs/gui_assembly/Realman_RM75_camera_physics_ready.usd` | `/workspace/FaSim-Isaac/outputs/gui_assembly/Realman_RM75_camera_physics_ready.usd` |
+| Scout Mini 底盘 USD（output-only） | 不进入主仓库的 `outputs/` 副本 | `/home/manba/lyj/isaac_sim/outputs/scout-mini/isaac-sim_scout-mini/scout_mini.usd` | `/workspace/FaSim-Isaac/outputs/scout-mini/isaac-sim_scout-mini/scout_mini.usd` |
 | D405 外观组件（本阶段不单独导入） | `/storage1t/isaac_sim/robots/manipulators/Realman_RM75/components/fb_d405/ee_fb.usd` | `/home/manba/lyj/isaac_sim/robots/manipulators/Realman_RM75/components/fb_d405/ee_fb.usd` | `/workspace/FaSim-Isaac/robots/manipulators/Realman_RM75/components/fb_d405/ee_fb.usd` |
 | D405 支架组件（本阶段不单独导入） | `/storage1t/isaac_sim/robots/manipulators/Realman_RM75/components/fb_d405/camera_stand_d405.usd` | `/home/manba/lyj/isaac_sim/robots/manipulators/Realman_RM75/components/fb_d405/camera_stand_d405.usd` | `/workspace/FaSim-Isaac/robots/manipulators/Realman_RM75/components/fb_d405/camera_stand_d405.usd` |
 | D405 外观模型（不是 ROS 2 Camera） | `/storage1t/isaac_sim/robots/sensors/d405.usd` | `/home/manba/lyj/isaac_sim/robots/sensors/d405.usd` | `/workspace/FaSim-Isaac/robots/sensors/d405.usd` |
@@ -121,6 +122,10 @@ Isaac Sim GUI 在 Docker 容器内运行。`File > Add Reference...` 和 `File >
 
 特别注意：
 
+- 当前最新输入 `/workspace/FaSim-Isaac/outputs/gui_assembly/Realman_RM75_camera_physics_ready.usd`
+  的根层已经选择 `EE=OmniPicker_physics_ready`，所以它已经含有夹爪；打开这个文件
+  后不要再 Add Reference 一份 `OmniPicker_physics_ready.usda`。只有从基础
+  `Realman_RM75.usd` 的空 Stage 重做时，才按第 7 节单独添加夹爪。
 - 先单独阶段使用 `OmniPicker.usd`，总装阶段使用已验收的
   `OmniPicker_physics_ready.usda`；RM75 主 USD 是总装阶段的另一条输入。
 - `ee_fb.usd`、`camera_stand_d405.usd` 和 `robots/sensors/d405.usd` 用于后续排查或
@@ -722,6 +727,23 @@ ROS 2 连接方式见 [ROS 2 Cameras 5.1.0](https://docs.isaacsim.omniverse.nvid
 - [ ] Play 后相机随 `link7` 运动，没有动态 look-at 或独立漂移。
 - [ ] 场景级 CCD 已开启；刚体级 CCD 和接触偏移仍按快速接触测试逐项确认。
 
+### 6A.5 最新输出的相机复核（必须先做）
+
+如果你打开的是当前服务器上最新的
+`Realman_RM75_camera_physics_ready.usd`，Stage 树中的相机实际路径是：
+
+```text
+/Realman_RM75/link7/ee/ee_fb_405/camera_stand_d405/d405/wrist_cam/wrist_camera
+```
+
+它不是早期教程中的 `wrist_camera_mount/wrist_camera` 路径。选中
+`wrist_camera`，在 `Local Transform` 中确认 `Scale=(1,1,1)`；当前静态审计发现其
+局部平移约为 `(288.31,-5.09,-3.89)`，这是需要在 GUI 中优先复核的异常值。保留
+`wrist_cam` 作为固定安装父节点，只移动父节点调外参，不能在 Camera 视口里拖动子
+Camera。打开第二视口选择 `Camera > wrist_camera`，同时在 Perspective 视口播放，
+必须看到真实像素中的 D405 外壳、夹爪和工作区；未完成这个像素检查前，不把相机标记
+为“已校准”。当前文件还没有 `ROS 2 Camera Helper`，相机 ROS 2 图按第 14 节另建。
+
 ## 7. Reference 导入已准备的 OmniPicker
 
 ### 7.1 添加夹爪 Reference
@@ -776,6 +798,96 @@ Articulation Root 和世界固定关系。
 - [ ] OmniPicker 没有被拖进 `/World/RM75/link7` 子树。
 - [ ] 当前仍未加载水果、货架或历史组合 USD。
 - [ ] 时间线仍处于停止状态。
+
+## 7B. 将 Scout Mini 底盘加入当前 Stage
+
+这一步针对“打开最新相机输出”的路线。它已经含有
+`EE=OmniPicker_physics_ready` 夹爪变体，因此**不要再次执行第 7 节的夹爪 Add
+Reference**。如果你从基础 RM75 空 Stage 重做，先完成第 7 节，再回到本节。
+
+### 7B.1 先另存为新总装文件
+
+1. 在 WebRTC GUI 中打开：
+
+   ```text
+   /workspace/FaSim-Isaac/outputs/gui_assembly/Realman_RM75_camera_physics_ready.usd
+   ```
+
+2. 确认 Stage 树中只有一套 RM75、D405 和 OmniPicker；不要在此时修改源文件。
+3. 执行 `File > Save As...`，保存为：
+
+   ```text
+   /workspace/FaSim-Isaac/outputs/gui_assembly/RM75_scout_mini_assembly_v001.usd
+   ```
+
+4. 后续所有移动、可见性覆盖和固定连接都写在这个新输出层。
+
+### 7B.2 Add Reference Scout Mini
+
+1. 停止时间线，在 Stage 树选中场景根 `/World`（不要选 RM75 的 link 或 Mesh）。
+2. 执行 `File > Add Reference...`，粘贴：
+
+   ```text
+   /workspace/FaSim-Isaac/outputs/scout-mini/isaac-sim_scout-mini/scout_mini.usd
+   ```
+
+3. 将新增根节点重命名为 `/World/ScoutMini`；资产内部底盘刚体应为
+   `/World/ScoutMini/base_link`。不要把 Reference 拖到 `/Realman_RM75` 子树内。
+4. 展开 `base_link`，确认四个轮关节、`camera_link`、`laser_link`、一个
+   articulation root、8 个 RigidBody 和 7 个 Collision 都存在。
+5. 资产自带的 `camera_link/Realsense`、`laser_link/OS0...` 和 Warehouse 引用仍指向
+   Isaac Sim 4.5 的远程资源；出现 unresolved reference 时，先在组合层把这些传感器
+   外观设为 `invisible` 或停用，底盘本体先验收。不要用 `new.usd` 替换它。
+
+### 7B.3 高度、地面和 Physics Scene
+
+1. 选中 `/World/ScoutMini`，保持 `Scale=(1,1,1)`；资产作者态根平移的 Z 约为
+   `0.591812`，不要直接改写源 USD。用一个新的 `/World/ScoutMount`（或直接在
+   组合层的 ScoutMini 上）调整安装高度，让四个轮子的碰撞体刚好接触地面。
+2. 当前 RM75 输出已经有 `/physicsScene`。组合层最终只保留一个有效 Physics Scene；
+   若 Reference 展开出嵌套场景，不要再创建第二个根场景，先在 Stage/Property 中确认
+   场景级重力 `(0,0,-1)`、`9.81 m/s²`、60 steps/s、CCD On。
+3. `Create > Physics > Ground Plane` 创建测试地面。先只播放 2–5 秒，检查底盘不下沉、
+   不弹飞、轮子不穿过地面，再进行机械臂/底盘连接。
+
+### 7B.4 暂不把两个机器人强行合并
+
+第一轮把 Scout 和 RM75 保持两个独立 Reference，分别验证：
+
+- Scout 播放时四轮和 `base_link` 稳定；
+- RM75/OmniPicker 播放时末端不漂移；
+- 全局视角真实像素中能同时辨认底盘、机械臂、夹爪和相机支架。
+
+只有这三项通过后，才进入下一小节的固定安装。Scout 当前没有底盘 `cmd_vel` 控制
+图；不能因为它能播放就宣称 ROS 2 底盘控制已接通。
+
+## 8A. 将 RM75 固定到 Scout Mini（第二阶段）
+
+如果目标是移动机械臂，最终必须有明确的机械安装面和物理连接。推荐先在
+`/World/ScoutMini` 下创建一个代表真实安装板的 `Xform`（例如
+`/World/ScoutMini/arm_mount`），再把 RM75 的基座放到安装板上；不要把 RM75 根节点
+直接缩放或随意平移来“贴合”底盘。
+
+1. 停止时间线，先用 Transform 对齐安装板与 `/Realman_RM75` 基座，保存一个新的
+   `..._mounting_test_v001.usd`。
+2. 若两套资产都被 Robot Assembler 识别为 Robot Schema，执行
+   `Tools > Robotics > Asset Editors > Robot Assembler`，选择 `Stage Editing`；
+   Base Robot 选 `/World/ScoutMini`，Attach Robot 选 `/World/RM75`，Attach Point
+   只能选择实际安装刚体/安装板，不能选择相机、轮 Mesh 或夹指 Mesh。
+3. 点击 `Begin Assembly` 对齐，随后 `Assemble and Simulate` 播放 5–10 秒。出现
+   瞬移、爆炸、轮子脱离或 RM75 漂移，立即 `Cancel Assemble`，回到独立 Reference
+   路线，不要手动删除两个资产的 articulation root。
+4. 如果 Robot Assembler 拒绝 Scout（缺少 Robot Schema），本阶段不要硬改资产；
+   保持两个独立 articulation，先用 ROS 2 同时控制底盘和 RM75。等真实安装面、质量
+   和固定关节方案确定后，再在单独 assembly 层建立 Physics Fixed Joint。
+5. 通过固定连接后再 `File > Save As...`：
+
+   ```text
+   /workspace/FaSim-Isaac/outputs/gui_assembly/RM75_scout_mini_assembly_v001.usd
+   ```
+
+官方 Robot Assembler 只在两个资产具有相应 Robot Schema/Attach Point 时适用；它是
+Stage Editing 的固定连接工具，不是把任意两个 USD 自动变成可控移动底盘的替代品。
 
 ## 8. 使用 Robot Assembler 连接 `link7 -> gripper_base`
 
@@ -1073,8 +1185,11 @@ git status --short
 - [ ] 8 个 OmniPicker 指关节 collision Prim 已绑定显式 physics material。
 - [ ] `gripper_base` 的简化 collision proxy 已存在，或已记录为何不需要外部碰撞。
 - [ ] `/physicsScene` 存在且只有一个；重力 `(0,0,-1)`、`9.81 m/s²`、步频 `60`、场景 CCD 已确认。
-- [ ] `/Realman_RM75/link7/ee/ee_fb_405/camera_stand_d405/d405/wrist_camera_mount/wrist_camera` 为真实 `Camera` Prim，局部外参已确认。
+- [ ] 最新输出中的 `/Realman_RM75/link7/ee/ee_fb_405/camera_stand_d405/d405/wrist_cam/wrist_camera` 为真实 `Camera` Prim，局部外参已通过真实像素确认；若从空 Stage 重做，才可使用 `wrist_camera_mount/wrist_camera` 命名。
 - [ ] Physics Scene 和可动刚体 CCD 已确认；接触/恢复偏移没有未经测试的手工放大。
+- [ ] Scout Mini Reference 使用 `/workspace/FaSim-Isaac/outputs/scout-mini/isaac-sim_scout-mini/scout_mini.usd`，根节点为 `/World/ScoutMini`，四轮接地且无穿模。
+- [ ] 最新 RM75 输出已含 `EE=OmniPicker_physics_ready`；没有再次 Add Reference 第二套 OmniPicker。
+- [ ] Scout 与 RM75 已先独立播放验证；底盘 `cmd_vel` ROS 2 控制尚未通过前，不把 Scout 标记为 ROS 2 完成。
 - [ ] Robot Assembler 使用 Stage Editing。
 - [ ] Base Attach Point 是 `/World/RM75/link7`，Attach Point 是 `/World/OmniPicker/gripper_base`。
 - [ ] 播放 5–10 秒无瞬移、爆炸、明显抖动、穿模或悬空。
@@ -1089,12 +1204,20 @@ git status --short
 
 1. 打开 `Realman_RM75_camera_physics_ready.usd`，确认固定外参、真实腕部图像像素和
    Physics Scene；若从头 GUI 建模，则按第 6A 节创建同一相机路径；
-2. 启用 `isaacsim.ros2.bridge`，用 Action Graph 发布 `/joint_states`、`/tf` 和
-   相机话题；
-3. 取得或建立权威 RM75 + OmniPicker + D405 URDF/Xacro，用 ROS 2 description node
+2. 先在**当前同一个 FASIM 容器**中播放场景，确认 `/clock`、RM75 的 joint state 发布
+   和 joint command 回读；当前只完成了 bridge 启动与 USD 图静态审计，还没有把外部
+   ROS 2 节点驱动到实际关节，因此不能写“ROS 2 链路已验证”。
+3. 为 Scout Mini 新建差速底盘 ROS 2 Graph/节点（`cmd_vel` 到四个轮关节），同时
+   发布 `/tf`、里程计和底盘状态；Scout 现有文件只有 `ouster/points` 激光图，不能
+   直接当作底盘控制器。
+4. 启用 `isaacsim.ros2.bridge`，用 Action Graph 发布 RM75 的 `/joint_states`、
+   `/tf` 和相机话题；最新 RM75 文件已 authored 关节图字段
+   `/joint_states`、`/joint_command`，但有效命名空间和动态运动仍需 live echo 验收。
+5. 取得或建立权威 RM75 + OmniPicker + D405 URDF/Xacro，用 ROS 2 description node
    提供 `robot_description`，另行验证 `isaacsim.ros2.urdf` 导入；
-4. 以 ROS 2 topic/service 控制七轴和 `gripper_joint`，完成 reset/step/成功信号；
-5. 最后实现 robomimic/MimicGen 环境接口和自动数据集生成。
+6. 以 ROS 2 topic/service 控制 Scout、七轴和 `gripper_joint`，完成 reset/step/成功
+   信号；
+7. 最后实现 robomimic/MimicGen 环境接口和自动数据集生成。
 
 官方后续阅读入口：[URDF Import](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/importer_exporter/import_urdf.html)、
 [Physics](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/physics/index.html)、

@@ -2,6 +2,23 @@
 
 本文件只记录有意义的完成结果。精确提交历史、作者和时间以 Git 为准。
 
+## 2026-08-20（最新 USD、Scout Mini 与 WebRTC 复核）
+
+- 4090 上 `fasim-isaac:5.1.0` GUI 容器保持运行，日志出现 `Streaming server started`、
+  `rclpy loaded`、`app ready` 和 `Isaac Sim Full Streaming App is loaded.`；TCP `49100`
+  正在监听，Mac WebRTC 客户端填写 `172.31.7.235`。
+- 当前最新 RM75 输入为
+  `outputs/gui_assembly/Realman_RM75_camera_physics_ready.usd`；根层选择
+  `EE=OmniPicker_physics_ready`，所以已包含 OmniPicker，不能再次叠加一份夹爪。
+  最新相机路径为 `.../d405/wrist_cam/wrist_camera`；静态检查未代替真实像素验收。
+- Scout Mini `scout_mini.usd` 已存在于 `outputs/scout-mini/isaac-sim_scout-mini/`，
+  SHA-256 为 `3bb4d2c7fccd20696daba8337f3f3d40ab3c0e247fec1fedac45738929f34dcc`。
+  它有 1 个 Physics Scene、1 个 articulation root、8 个刚体和 7 个碰撞体；当前只
+  作为底盘物理起点，不能把其 `ouster/points` 激光图当作 `cmd_vel` 控制器。
+- ROS 2 目前只完成 bridge 启动日志和 USD Action Graph 静态审计：RM75 authored
+  `/joint_states`、`/joint_command` 和 Clock 节点，Scout 没有底盘驱动图；尚未完成
+  Play 状态下外部 ROS 2 节点的 live topic/运动回读，故不标记为链路通过。
+
 ## 2026-08-14（腕部相机与 Physics Scene 基线）
 
 - 新增 `scripts/prepare_rm75_camera_physics.py`，从

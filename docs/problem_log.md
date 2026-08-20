@@ -2,6 +2,37 @@
 
 本文件是问题、根因、最终修复和防复发检查项的唯一归属。按问题追加，避免记录长终端输出。
 
+## USD-20260820-01 最新 RM75 输出已含夹爪变体，不能重复导入
+
+- 状态：已确认；最终 Scout Mini 总装文件尚未创建。
+- 证据：`outputs/gui_assembly/Realman_RM75_camera_physics_ready.usd` 根层的
+  `EE` variant selection 为 `OmniPicker_physics_ready`，其 payload 为
+  `configuration/Realman_RM75_EE_OmniPicker_physics_ready.usd`。
+- 影响：在该文件上再次 Add Reference `OmniPicker_physics_ready.usda` 会得到两套
+  夹爪，并可能造成重叠刚体/固定关节。
+- 防复发：继续建模前先 `File > Save As...` 为新的组合输出；仅在打开基础
+  `Realman_RM75.usd` 的空 Stage 时单独导入夹爪。
+
+## CAM-20260820-01 最新 GUI 相机外参与 ROS 2 图未完成验收
+
+- 状态：结构存在，真实像素和 ROS 2 图均未通过。
+- 证据：最新 Camera Prim 路径为
+  `/Realman_RM75/link7/ee/ee_fb_405/camera_stand_d405/d405/wrist_cam/wrist_camera`，
+  子 Camera 局部平移约 `(288.31,-5.09,-3.89)`；根层没有 ROS 2 Camera Helper。
+- 处理：在 GUI 中用第二视口查看真实渲染像素，只移动 `wrist_cam` 父节点修正外参；
+  后续按 NVIDIA 5.1.0 ROS 2 Camera 教程新建 Render Product/Camera Helper，不凭
+  Stage 树或静态数值宣称相机通过。
+
+## ROS2-20260820-01 RM75/Scout ROS 2 链路尚未端到端验证
+
+- 状态：Isaac Sim ROS 2 bridge 启动成功，链路未通过。
+- 证据：Kit 日志出现 `rclpy loaded`；RM75 静态图 authored joint state、joint command
+  和 Clock 节点；Scout 静态图只有 `ouster/points` RTX LiDAR Helper，没有 `cmd_vel`
+  或差速驱动节点。
+- 防复发：必须在同一个 FASIM 容器中加载组合 Stage、Play，然后由外部 ROS 2 节点
+  live echo `/clock`/joint state 并发送 command 观察实际关节/轮子运动；完成前不标记
+  ROS 2 控制已接通，也不启动第二个 DDS 容器。
+
 ## EXT-20260814-01 Scout Mini USD 外部资产引用无法在 4090 容器解析
 
 - 状态：仓库已下载到 `outputs/scout-mini/`；资产迁移尚未开始，暂不把该底盘接入
