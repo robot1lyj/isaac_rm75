@@ -2,6 +2,23 @@
 
 本文件是问题、根因、最终修复和防复发检查项的唯一归属。按问题追加，避免记录长终端输出。
 
+## DEP-20260820-02 4090 派生镜像构建时无法解析 PyPI
+
+- 状态：已绕过并验证；4090 已生成 `fasim-isaac:5.1.0-rm75`，远端容器运行门禁通过。
+- 现象：首次在 4090 执行 Docker build 时，`docker/dockerfile:1` 前端请求被代理拒绝；
+  去掉外部 syntax 前端后，`pip` 报 `Temporary failure in name resolution`，不能访问
+  PyPI。基础镜像和 Git 工作树本身没有问题。
+- 根因：4090 的 Docker/PyPI 出口 DNS 受限；不是 Mink wheel 或 Python ABI 不兼容。
+- 修复：Dockerfile 改为内置解析器可用的旧式语法，并提供 `RM75_OFFLINE=1` 与
+  `docker/wheelhouse/` 入口。可联网端仅下载 13 个 Python 3.11 x86_64 wheels，作为
+  临时构建输入放到 4090；构建后移出 Git 工作树，未提交二进制。
+- 验证：4090 离线构建安装 `mink==1.1.0`、`mujoco==3.3.6`、DAQP 后端；镜像内
+  `RM75_MINK_IMAGE_OK`、`RM75_MINK_RUNTIME_OK` 和运行用户/版本检查均通过，
+  `/home/manba/lyj/isaac_sim` 保持干净。
+- 防复发：默认先尝试在线构建；DNS/代理失败时只传递依赖 wheels，不把 wheelhouse、
+  镜像 tar 或手工复制的代码提交/覆盖 Git 仓库；完成后检查 `git status --short` 和
+  镜像标签，基础 `fasim-isaac:5.1.0` 不覆盖。
+
 ## ROS2-20260820-04 首帧状态与目标回调竞态
 
 - 状态：已修复并通过 11 项宿主机控制核心测试及 ROS 节点 fake-message smoke。

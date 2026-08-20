@@ -32,6 +32,10 @@
 - 额外的容器运行检查通过：派生镜像内模型 `nq=8/nv=8`、`link7` body、
   `base_footprint`→MuJoCo `world` 折叠语义和 `0.0735 m` 工具偏移均通过；未把
   `ros2_control/controller_manager` 写成已安装，完整 Jazzy workspace 仍是后续门禁。
+- 4090 首次在线构建受 DNS 限制，改用临时 13-wheel 离线 wheelhouse；在远端以
+  `DOCKER_BUILDKIT=0 RM75_OFFLINE=1` 构建成功。远端容器实际运行
+  `RM75_MINK_RUNTIME_OK`，wheel 已移出工作树，`git status --short` 干净，基础镜像
+  `fasim-isaac:5.1.0` 仍保留未覆盖。
 
 ## 2026-08-20（正式 ros2_control bringup 契约）
 

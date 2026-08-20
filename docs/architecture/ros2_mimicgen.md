@@ -83,8 +83,9 @@ isaacsim.ros2.urdf  ──► USD asset layers
 先实现与正式 `ros2_control` 相同的 RM75 控制契约；具备完整 ROS 2 workspace 后再
 启用 `joint_state_topic_hardware_interface`/Controller Manager，不擅自重建当前镜像。
 Mink 节点的模型和坐标契约已经落在 `ros2_ws/src/rm75_mink_ik/`，但实际求解仍需要
-在派生 FASIM 镜像中补齐兼容的 `mujoco` 与 `mink` Python 依赖；定义见
-`docker/Dockerfile.fasim-isaac-rm75`，模型门禁不等于求解运行门禁。
+在派生 FASIM 镜像中使用兼容的 `mujoco` 与 `mink` Python 依赖；定义见
+`docker/Dockerfile.fasim-isaac-rm75`，本机与 4090 的模型/零误差 QP 门禁已经通过。
+基础镜像仍没有 `ros2_control/controller_manager`，因此这不等于正式 ROS 2 控制器闭环。
 
 ## 实施阶段和门禁
 

@@ -41,9 +41,9 @@ FASIM_IMAGE=fasim-isaac:5.1.0-rm75 \
   ./scripts/run_isaac_gui.sh
 ```
 
-当前 Dockerfile 不把派生镜像覆盖回 `fasim-isaac:5.1.0`。本机已完成一次构建和
-`RM75_MINK_RUNTIME_OK` 门禁；4090 端要在 Git 快进同步后重新构建。构建前要确认 Docker
-能访问 PyPI，或把同样版本的 wheels 放入受控 wheelhouse 后再改为离线安装。
+当前 Dockerfile 不把派生镜像覆盖回 `fasim-isaac:5.1.0`。本机和 4090 均已完成一次
+构建及 `RM75_MINK_RUNTIME_OK` 门禁；4090 本次使用临时 wheelhouse，构建后已移出 Git
+工作树。后续构建前先确认 Docker 能访问 PyPI，或按上面的方式放入同样版本的 wheels。
 `ros2_control/controller_manager` 仍需完整 ROS 2 Jazzy workspace，不能因为源包已 COPY
 进镜像就宣称 Controller Manager 已安装。
 

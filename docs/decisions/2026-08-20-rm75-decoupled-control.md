@@ -269,7 +269,7 @@ root；夹爪独立图暂保留为兼容 smoke test，后续标记为 legacy。
   先以同一语义的轻量 rclpy 适配器完成单容器 smoke；
 - 已新增 `docker/Dockerfile.fasim-isaac-rm75` 和固定依赖清单，将控制核心、规划 URDF、
   三个 ROS 2 源包及 `mujoco==3.3.6`、`mink==1.1.0` 放入派生镜像；基础
-  `fasim-isaac:5.1.0` 不被覆盖，实际构建/运行门禁单独验收；
+  `fasim-isaac:5.1.0` 不被覆盖，本机和 4090 的实际构建/运行门禁已通过；
 - 具备完整 ROS2 workspace 后，先用 `rm75_ros2_control` 的标准 JTC + topic hardware
   运行 fake-state 门禁，再让仿真和真机只替换 SystemInterface。
 
