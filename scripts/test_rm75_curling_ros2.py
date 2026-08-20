@@ -80,8 +80,15 @@ try:
     import omni.timeline
     import omni.usd
     import rclpy
+    from isaacsim.core.utils.extensions import enable_extension
     from isaacsim.core.prims import Articulation
     from sensor_msgs.msg import JointState
+
+    if not enable_extension("isaacsim.ros2.bridge"):
+        raise RuntimeError("isaacsim.ros2.bridge could not be enabled")
+    for _ in range(10):
+        APP.update()
+    print("ROS2_BRIDGE_EXTENSION_ENABLED", flush=True)
 
     context = omni.usd.get_context()
     context.open_stage(ARGS.scene)
@@ -115,7 +122,7 @@ try:
     )
     gripper = Articulation(
         prim_paths_expr=(
-            "/World/RM75Mount/RM75/OmniPicker_physics_ready"
+            "/World/RM75Mount/RM75/OmniPicker_physics_ready/root_joint"
         ),
         name="ros2_test_gripper",
     )
