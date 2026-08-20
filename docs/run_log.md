@@ -34,6 +34,9 @@
   `sensor_msgs/msg/JointState` 接收 `/rm75/joint_target`、输出 `/joint_command`，并提供
   `/rm75/controller/estop`；宿主机完成语法检查，FASIM 内的 Jazzy import/live smoke
   需在下一步和运行中的 v002 Isaac 进程一起验证。
+- 新增 `scripts/test_rm75_controller_v002.py`，单进程启动 Isaac v002、ROS 2 Bridge 和
+  控制桥，检查 `joint1`/`gripper_joint` 的 `/joint_states` 回读；脚本已完成宿主机
+  语法检查，待同步到 4090 后进行实际仿真闭环。
 
 ## 2026-08-20（RM75 解耦控制方案与参考仓库审计）
 

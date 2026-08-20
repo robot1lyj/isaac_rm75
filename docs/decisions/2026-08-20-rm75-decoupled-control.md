@@ -239,6 +239,9 @@ root；夹爪独立图暂保留为兼容 smoke test，后续标记为 legacy。
   `sensor_msgs/msg/JointState` 临时承载 `/rm75/joint_target`，输出 v002 的
   `/joint_command`，并提供 `/rm75/controller/estop`；它调用同一个纯 Python 核心，
   不是最终的 `controller_manager` plugin，也不改变长期采用 `ros2_control` 的决定。
+- 新增 `scripts/test_rm75_controller_v002.py` 作为单进程 Isaac+rclpy 闭环门禁；它会
+  让控制桥接收 v002 `/joint_states`，由 `/rm75/joint_target` 生成 `/joint_command`，
+  再检查 RM75 `joint1` 和 `gripper_joint` 的实测回读位移。
 - 下一步把该核心包进纯 ROS 2 的 `rm75_controller`（可用 fake state 做单元测试）；
 - 复用 `arms_ros2_control` 的限位、初始化、回绕、mimic 和 topic hardware 设计；
 - 在 FASIM 当前缺少 `ros2_control`/`controller_manager`/Mink 的事实下，不重建镜像，

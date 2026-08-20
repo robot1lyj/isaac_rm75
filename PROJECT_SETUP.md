@@ -76,6 +76,11 @@ hardware interface 调用。
 正式版本仍要替换为 `ros2_control` `ControllerInterface` + `SystemInterface`，不把该
 节点当作最终 controller_manager 插件。
 
+单进程 Isaac+rclpy 闭环门禁为 `scripts/test_rm75_controller_v002.py`。它必须在
+`ROS_DISTRO=jazzy` 和 FASIM Jazzy bridge 环境中运行；该测试将 `/rm75/joint_target`
+送进控制桥，确认 v002 `/joint_command` → PhysX → `/joint_states` 能驱动 `joint1` 和
+`gripper_joint`，不再把直接发布 `/joint_command` 的旧 smoke 当作控制器验收。
+
 下面的 FASIM 抓放和旧组合场景内容全部是历史迁移参考，不是当前入口。
 
 ## 历史实现（legacy，仅迁移参考）
