@@ -31,6 +31,16 @@
 - 新增 `tests/test_rm75_target_adapter_core.py`；目标平滑、完整 JTC 点、最短持续时间
   和急停保持测试通过，连同控制核心共 10 项单元测试通过。
 
+## 2026-08-20（4090 主机 ROS 2 源包构建门禁）
+
+- 复用 4090 主机已有的 `/opt/ros/humble` 与 `colcon`，将构建输出放在临时目录，未改动
+  FASIM 镜像，也未把主机 Humble 结果冒充 FASIM/Jazzy 运行结果。
+- `colcon build` 成功构建 `rm75_control_msgs` 和 `rm75_ros2_control` 两个源包；生成的
+  `rm75_control_msgs/msg/JointTarget` Python 消息可导入并写入 `minimum_duration`。
+- 主机 Humble 当前没有 `joint_state_topic_hardware_interface`，因此这次只证明消息包、
+  CMake 安装和配置资源可构建；Controller Manager + topic hardware + Isaac v002 的
+  运行门禁仍需完整 Jazzy workspace/依赖后执行。
+
 ## 2026-08-20（总体规划模型阶段 A）
 
 - 用户确认采用 ROS 2 control 长期路线，并批准“规划 URDF/碰撞场景”和 Isaac USD 分层；
