@@ -214,7 +214,7 @@ def _reference_graph(
 def _add_ros2_graphs(stage: Usd.Stage, rm75_path: Path) -> dict[str, object]:
     arm = _reference_graph(
         stage,
-        graph_path="/World/ROS2/Arm",
+        graph_path="/Graph",
         rm75_path=rm75_path,
         target_root=ARM_ROOT,
         state_topic="/joint_states",
