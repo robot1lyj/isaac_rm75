@@ -1,0 +1,59 @@
+# syntax=docker/dockerfile:1
+#
+# Derived runtime image for the ROS 2-first RM75 stack.
+#
+# The NVIDIA/FaSim 5.1.0 image remains the immutable base.  Do not retag this
+# output as fasim-isaac:5.1.0: the derived tag makes the extra Python runtime
+# and the copied ROS 2 source packages auditable.
+
+ARG BASE_IMAGE=fasim-isaac:5.1.0
+FROM ${BASE_IMAGE}
+
+USER root
+
+ARG RM75_ROOT=/opt/rm75
+ARG RM75_PYTHON=/isaac-sim/python.sh
+
+ENV RM75_ROOT=${RM75_ROOT} \
+    PYTHONPATH=${RM75_ROOT}
+
+# Mink 1.1 is the first pinned release we use here.  Its upstream metadata
+# requires MuJoCo >= 3.3.6; keep the MuJoCo wheel separate from Isaac Sim's
+# Kit/PhysX libraries.  qpsolvers[daqp] is the QP backend selected by the
+# project configuration.
+COPY docker/requirements.rm75-mink.txt /tmp/requirements.rm75-mink.txt
+RUN ${RM75_PYTHON} -m pip install \
+        --no-cache-dir \
+        --disable-pip-version-check \
+        --requirement /tmp/requirements.rm75-mink.txt \
+    && rm -f /tmp/requirements.rm75-mink.txt
+
+# Keep the model, controller cores, ROS 2 source packages and static gates in
+# the image so it can run without a source checkout.  The normal project
+# launcher still mounts the checkout read-only for development iteration.
+COPY --chown=ubuntu:ubuntu control ${RM75_ROOT}/control
+COPY --chown=ubuntu:ubuntu models/rm75_scout_planning ${RM75_ROOT}/models/rm75_scout_planning
+COPY --chown=ubuntu:ubuntu ros2_ws/src ${RM75_ROOT}/ros2_ws/src
+COPY --chown=ubuntu:ubuntu scripts/validate_rm75_mink_model.py ${RM75_ROOT}/scripts/validate_rm75_mink_model.py
+COPY --chown=ubuntu:ubuntu scripts/validate_rm75_mink_config.py ${RM75_ROOT}/scripts/validate_rm75_mink_config.py
+COPY --chown=ubuntu:ubuntu scripts/test_rm75_mink_runtime.py ${RM75_ROOT}/scripts/test_rm75_mink_runtime.py
+
+RUN test -f ${RM75_ROOT}/control/rm75_mink_ik.py \
+    && test -f ${RM75_ROOT}/ros2_ws/src/rm75_mink_ik/package.xml \
+    && test -f ${RM75_ROOT}/ros2_ws/src/rm75_control_msgs/msg/JointTarget.msg \
+    && test -f ${RM75_ROOT}/scripts/test_rm75_mink_runtime.py \
+    && ${RM75_PYTHON} - <<'PY'
+import importlib.metadata
+import mujoco
+
+mink_version = importlib.metadata.version("mink")
+mujoco_version = tuple(int(part) for part in mujoco.__version__.split(".")[:3])
+assert mink_version == "1.1.0"
+assert mujoco_version >= (3, 3, 6)
+print("RM75_MINK_IMAGE_OK", mink_version, mujoco.__version__)
+PY
+
+RUN ${RM75_PYTHON} ${RM75_ROOT}/scripts/test_rm75_mink_runtime.py
+
+USER ubuntu
+WORKDIR /workspace/FaSim-Isaac
