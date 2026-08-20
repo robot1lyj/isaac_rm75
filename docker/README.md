@@ -12,6 +12,15 @@ docker build \
   -t fasim-isaac:5.1.0-rm75 .
 ```
 
+4090 网络受限时可使用 Docker 内置旧式 Dockerfile 解析器，避免拉取外部
+`docker/dockerfile` 前端：
+
+```bash
+DOCKER_BUILDKIT=0 docker build \
+  -f docker/Dockerfile.fasim-isaac-rm75 \
+  -t fasim-isaac:5.1.0-rm75 .
+```
+
 运行时可以令项目 GUI 使用派生镜像：
 
 ```bash

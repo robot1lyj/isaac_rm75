@@ -17,6 +17,7 @@ def main() -> int:
     requirements = REQUIREMENTS.read_text(encoding="utf-8")
     required_docker_tokens = (
         "FROM ${BASE_IMAGE}",
+        "ARG BASE_IMAGE=fasim-isaac:5.1.0",
         "COPY --chown=ubuntu:ubuntu control ${RM75_ROOT}/control",
         "COPY --chown=ubuntu:ubuntu models/rm75_scout_planning ${RM75_ROOT}/models/rm75_scout_planning",
         "COPY --chown=ubuntu:ubuntu ros2_ws/src ${RM75_ROOT}/ros2_ws/src",
