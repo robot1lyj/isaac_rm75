@@ -33,6 +33,7 @@ ARM_ROOT = "/World/RM75Mount/RM75/root_joint"
 # articulation, not a second nested gripper articulation.
 GRIPPER_ROOT = ARM_ROOT
 GRAPH_SOURCE = "/Graph"
+GRIPPER_GRAPH_PATH = "/GraphGripper"
 
 
 def _physics_material(
@@ -145,7 +146,10 @@ def _reference_graph(
     command_topic: str,
     disable_clock_and_service: bool,
 ) -> dict[str, object]:
-    graph = stage.DefinePrim(Sdf.Path(graph_path), "OmniGraph")
+    # The source ``/Graph`` is an untyped container with an ``OmniGraph``
+    # child.  Preserve that shape; making the container itself an
+    # ``OmniGraph`` prevents Kit from evaluating the referenced graph.
+    graph = stage.DefinePrim(Sdf.Path(graph_path))
     graph.GetReferences().AddReference(str(rm75_path), GRAPH_SOURCE)
     node_root = f"{graph_path}/ROS_JointStates"
 
@@ -219,7 +223,7 @@ def _add_ros2_graphs(stage: Usd.Stage, rm75_path: Path) -> dict[str, object]:
     )
     gripper = _reference_graph(
         stage,
-        graph_path="/World/ROS2/Gripper",
+        graph_path=GRIPPER_GRAPH_PATH,
         rm75_path=rm75_path,
         target_root=GRIPPER_ROOT,
         state_topic="/gripper/joint_states",

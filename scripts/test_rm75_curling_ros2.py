@@ -102,8 +102,8 @@ try:
     stage.Load()
     required = (
         "/World/RM75Mount/RM75/root_joint",
-        "/World/ROS2/Arm/ROS_JointStates/PublisherJointState",
-        "/World/ROS2/Gripper/ROS_JointStates/PublisherJointState",
+        "/Graph/ROS_JointStates/PublisherJointState",
+        "/GraphGripper/ROS_JointStates/PublisherJointState",
         "/World/CurlingStonePlacement/Stone/Collisions/HandleBar",
     )
     missing = [path for path in required if not stage.GetPrimAtPath(path).IsValid()]
