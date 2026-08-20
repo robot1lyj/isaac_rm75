@@ -222,11 +222,12 @@ def main(args=None) -> None:
     node = Rm75ControllerNode(rclpy, Node, JointState, SetBool, String)
     try:
         rclpy.spin(node._node)
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, rclpy.executors.ExternalShutdownException):
         pass
     finally:
         node._node.destroy_node()
-        rclpy.shutdown()
+        if rclpy.ok():
+            rclpy.shutdown()
 
 
 if __name__ == "__main__":
