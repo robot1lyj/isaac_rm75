@@ -79,9 +79,12 @@ isaacsim.ros2.urdf  ──► USD asset layers
 `PYTHONPATH` 后，`/isaac-sim/python.sh` 可使用 `rclpy`、常用消息和 DDS；v002 当前
 实测统一使用 Jazzy，不能混用 Humble/Jazzy 的库路径。镜像没有 `ros2` CLI、完整的
 `ros2_control/controller_manager`、`mink`、`robot_state_publisher`、`xacro`、RViz2
-或 MoveIt 2。因此第一阶段仍用单个 FASIM 容器做 ROS 2 bridge 和最小 smoke test，
+或 MoveIt 2。因此固定基础镜像第一阶段仍用单个 FASIM 容器做 ROS 2 bridge 和最小 smoke test，
 先实现与正式 `ros2_control` 相同的 RM75 控制契约；具备完整 ROS 2 workspace 后再
 启用 `joint_state_topic_hardware_interface`/Controller Manager，不擅自重建当前镜像。
+Mink 节点的模型和坐标契约已经落在 `ros2_ws/src/rm75_mink_ik/`，但实际求解仍需要
+在派生 FASIM 镜像中补齐兼容的 `mujoco` 与 `mink` Python 依赖；定义见
+`docker/Dockerfile.fasim-isaac-rm75`，模型门禁不等于求解运行门禁。
 
 ## 实施阶段和门禁
 
@@ -108,6 +111,11 @@ joint7 的 USD/官方 Xacro 原点差异在校准前必须保持显式记录，�
 
 先单关节低速命令，再七轴同步，再夹爪开合；确认 `/joint_states`、`/tf`、相机 RGB
 和 clock。每次控制修改都要有停止/复位路径和真实渲染验收。
+
+Mink 接入顺序固定为：`/joint_states` → `/rm75/ee_target` →
+`control/rm75_mink_ik_node.py` → `/rm75/joint_target` →
+`control/rm75_target_adapter_node.py` → 标准 JTC → Isaac `/joint_command`。Mink 不得
+绕过目标适配器直接写仿真话题。
 
 ### D. 数据环境
 

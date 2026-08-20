@@ -26,6 +26,8 @@
 - RM75 + 固定 Scout 总体规划 URDF/碰撞场景：`models/rm75_scout_planning/`。
 - RM75 中性 ROS 2 消息源：`ros2_ws/src/rm75_control_msgs/`。
 - RM75 ros2_control 标准控制器/话题硬件契约：`ros2_ws/src/rm75_ros2_control/`。
+- RM75 Mink 独立 IK 契约、配置和节点 shell：`ros2_ws/src/rm75_mink_ik/`、
+  `control/rm75_mink_ik.py`、`control/rm75_mink_ik_node.py`。
 - 当前重启架构：`docs/architecture/ros2_mimicgen.md`。
 - GUI 从空 Stage 装配 RM75、D405 和 OmniPicker：
   `docs/tutorials/rm75_omnipicker_gui_assembly.md`。

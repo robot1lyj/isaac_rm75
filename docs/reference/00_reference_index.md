@@ -13,6 +13,10 @@
   `models/rm75_scout_planning/`。
 - RM75 中性 ROS 2 `JointTarget` 消息包源：`ros2_ws/src/rm75_control_msgs/`。
 - RM75 正式 ros2_control bringup 契约：`ros2_ws/src/rm75_ros2_control/`。
+- RM75 Mink differential-IK 契约：`ros2_ws/src/rm75_mink_ik/` 和
+  `control/rm75_mink_ik.py`。
+- RM75 FASIM 派生镜像：`docker/Dockerfile.fasim-isaac-rm75` 和
+  `docker/requirements.rm75-mink.txt`。
 - 从空 Stage 以 GUI 装配 RM75、D405 末端和 OmniPicker：
   `docs/tutorials/rm75_omnipicker_gui_assembly.md`。
 - RM75 原始资产：`robots/manipulators/Realman_RM75/`。

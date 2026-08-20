@@ -2,6 +2,37 @@
 
 本文件只记录有意义的完成结果。精确提交历史、作者和时间以 Git 为准。
 
+## 2026-08-20（RM75 Mink 独立 IK 契约）
+
+- 新增 `control/rm75_mink_ik.py`：MuJoCo/Mink 独立单臂 differential-IK 核心；规划
+  URDF 加载后为 `nq=8/nv=8`，七轴顺序为 `joint1..joint7`，夹爪为独立
+  `gripper_joint`，末端任务 frame 固定为 MuJoCo 的 `link7` body。
+- 新增 `control/rm75_mink_ik_node.py` 与 `ros2_ws/src/rm75_mink_ik/`：固定
+  `/rm75/ee_target` → `/rm75/joint_target` 的 ROS 2 契约，工具偏移为
+  `[0, 0, 0.0735] m`，默认 90 Hz；Mink 只输出目标，不直接写 Isaac `/joint_command`。
+- `scripts/validate_rm75_mink_model.py`、`scripts/validate_rm75_mink_config.py` 和
+  `tests/test_rm75_mink_ik.py` 通过；全套 RM75 测试共 15 项通过，`git diff --check`
+  通过。
+- 固定基础 FASIM 镜像缺少 `mink`（本机探测为 `mujoco=True, mink=False`），因此这一
+  项先只证明模型/坐标/配置契约；随后由派生镜像门禁补上一次实际 QP smoke。正式
+  运行前仍要在完整 ROS 2 工作区增加 FK 误差、碰撞和连续性门禁。
+- 官方依据：[Mink quickstart](https://kevinzakka.github.io/mink/tutorial/quickstart.html)、
+  [Mink solve_ik API](https://kevinzakka.github.io/mink/api/inverse_kinematics.html)、
+  [Mink tasks/limits example](https://github.com/kevinzakka/mink/blob/main/examples/docs/tasks_and_limits.py)。
+
+## 2026-08-20（RM75 FASIM 派生镜像门禁）
+
+- 新增 `docker/Dockerfile.fasim-isaac-rm75`、`docker/requirements.rm75-mink.txt` 和
+  `.dockerignore`；基础 `fasim-isaac:5.1.0` 保持不变，派生标签为
+  `fasim-isaac:5.1.0-rm75`。镜像复制 RM75 控制核心、规划 URDF、三个 ROS 2 源包和
+  静态验证脚本，使用 `--chown=ubuntu:ubuntu` 确保默认运行用户可读。
+- 本机构建成功，安装 `mujoco==3.3.6`、`mink==1.1.0`、`qpsolvers[daqp]==4.8.2`、
+  `daqp==0.7.2`；Dockerfile 内置 `RM75_MINK_IMAGE_OK` 和一次零误差
+  `RM75_MINK_RUNTIME_OK` 门禁，运行用户为 `ubuntu`。
+- 额外的容器运行检查通过：派生镜像内模型 `nq=8/nv=8`、`link7` body、
+  `base_footprint`→MuJoCo `world` 折叠语义和 `0.0735 m` 工具偏移均通过；未把
+  `ros2_control/controller_manager` 写成已安装，完整 Jazzy workspace 仍是后续门禁。
+
 ## 2026-08-20（正式 ros2_control bringup 契约）
 
 - 新增 `ros2_ws/src/rm75_ros2_control/`：固定 RM75 七轴加 `gripper_joint` 的 200 Hz

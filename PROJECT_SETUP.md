@@ -1,6 +1,8 @@
 # RM75 + OmniPicker 水果抓取项目
 
-当前项目默认在核心开发服务器复用 `fasim-isaac:5.1.0` 镜像，不重新构建 Isaac Sim。镜像内
+当前项目默认在核心开发服务器复用 `fasim-isaac:5.1.0` 镜像，不重建 Isaac Sim 基础镜像。
+RM75 Mink 的派生镜像定义在 `docker/Dockerfile.fasim-isaac-rm75`，标签固定为
+`fasim-isaac:5.1.0-rm75`，只有显式构建并完成门禁后才切换运行入口。基础镜像内
 `/isaac-sim/VERSION` 为 `5.1.0-rc.19+release.26219.9c81211b.gl`，Python 为
 3.11.13，并包含 Humble/Jazzy bridge、`isaacsim.ros2.bridge` 和
 `isaacsim.ros2.urdf`。内置 Humble `rclpy` 和常用消息实测可创建节点并发布消息，
@@ -18,8 +20,8 @@ ROS 1 Noetic，不作为 ROS 2 运行环境。ROS 2-first 重建路线见
 初始化或复制代码仓库。`outputs/` 和 `.cache/` 不随代码同步。
 
 本机 SSH 别名为 `isaac4090-manba`，私钥保存在
-`/home/lyj/.ssh/isaacsim_4090_manba_ed25519`（服务器仅保存公钥）；直接使用
-`ssh isaac4090-manba` 或 `scp <文件> isaac4090-manba:/home/manba/lyj/`。
+`/home/lyj/.ssh/isaacsim_4090_manba_ed25519`（服务器仅保存公钥）；代码只通过唯一
+Git 远程同步，不用 SCP、rsync 或手工覆盖仓库文件。
 NoMachine 9.8.2 已启用并监听 TCP 4000，SSH 监听 TCP 22；服务器图形目标和显示
 管理器为 active。远端 NVIDIA 文档可访问，但 Docker Registry HTTPS 请求超时，
 大型镜像和依赖优先在本机下载、校验后经 SSH 传输；不要把凭据写入仓库。

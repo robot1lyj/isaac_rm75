@@ -1,0 +1,63 @@
+#!/usr/bin/env python3
+"""Static gate for the derived RM75 FASIM image definition."""
+
+from __future__ import annotations
+
+from pathlib import Path
+import sys
+
+
+ROOT = Path(__file__).resolve().parents[1]
+DOCKERFILE = ROOT / "docker/Dockerfile.fasim-isaac-rm75"
+REQUIREMENTS = ROOT / "docker/requirements.rm75-mink.txt"
+
+
+def main() -> int:
+    dockerfile = DOCKERFILE.read_text(encoding="utf-8")
+    requirements = REQUIREMENTS.read_text(encoding="utf-8")
+    required_docker_tokens = (
+        "FROM ${BASE_IMAGE}",
+        "COPY --chown=ubuntu:ubuntu control ${RM75_ROOT}/control",
+        "COPY --chown=ubuntu:ubuntu models/rm75_scout_planning ${RM75_ROOT}/models/rm75_scout_planning",
+        "COPY --chown=ubuntu:ubuntu ros2_ws/src ${RM75_ROOT}/ros2_ws/src",
+        "rm75_mink_ik/package.xml",
+        "rm75_control_msgs/msg/JointTarget.msg",
+        "COPY docker/requirements.rm75-mink.txt /tmp/requirements.rm75-mink.txt",
+        "COPY --chown=ubuntu:ubuntu scripts/test_rm75_mink_runtime.py",
+    )
+    for token in required_docker_tokens:
+        if token not in dockerfile:
+            raise SystemExit(f"RM75_IMAGE_INVALID: missing Dockerfile token {token!r}")
+    required_requirements = (
+        "mujoco==3.3.6",
+        "mink==1.1.0",
+        "qpsolvers[daqp]==4.8.2",
+        "daqp==0.7.2",
+    )
+    for token in required_requirements:
+        if token not in requirements:
+            raise SystemExit(f"RM75_IMAGE_INVALID: missing dependency pin {token!r}")
+    for relative in (
+        "control/rm75_mink_ik.py",
+        "models/rm75_scout_planning/rm75_scout_planning.urdf",
+        "ros2_ws/src/rm75_control_msgs/msg/JointTarget.msg",
+        "ros2_ws/src/rm75_mink_ik/package.xml",
+        "scripts/test_rm75_mink_runtime.py",
+    ):
+        if not (ROOT / relative).is_file():
+            raise SystemExit(f"RM75_IMAGE_INVALID: missing build-context file {relative}")
+    print(
+        "RM75_IMAGE_OK",
+        {
+            "base": "fasim-isaac:5.1.0",
+            "derived_tag": "fasim-isaac:5.1.0-rm75",
+            "mink": "1.1.0",
+            "mujoco": "3.3.6",
+            "ros_sources": ["rm75_control_msgs", "rm75_ros2_control", "rm75_mink_ik"],
+        },
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

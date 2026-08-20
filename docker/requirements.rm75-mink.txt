@@ -1,0 +1,7 @@
+# Pinned runtime dependencies for the simulator-independent RM75 Mink node.
+# Mink 1.1.0 declares mujoco>=3.3.6 and qpsolvers[daqp]>=4.3.1 upstream.
+mujoco==3.3.6
+mink==1.1.0
+qpsolvers[daqp]==4.8.2
+daqp==0.7.2
+typing_extensions>=4.8,<5

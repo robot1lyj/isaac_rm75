@@ -2,9 +2,9 @@
 
 日期：2026-08-20
 
-状态：已获批准；阶段 A 已完成，阶段 B 的无 ROS 依赖控制核心和正式
-`ros2_control` bringup 契约已落地，VR、Mink、目标适配器和实际 Controller Manager
-运行门禁尚未完成。
+状态：已获批准；阶段 A 已完成，阶段 B 的无 ROS 依赖控制核心、目标适配器和正式
+`ros2_control` bringup 契约已落地，阶段 C 的 Mink 模型/配置/ROS shell 已落地；
+VR、Mink 实际求解依赖和 Controller Manager 运行门禁尚未完成。
 
 ## 1. 决策摘要
 
@@ -261,11 +261,15 @@ root；夹爪独立图暂保留为兼容 smoke test，后续标记为 legacy。
   `control/rm75_target_adapter_node.py`：接收中性的 `JointTarget`，每个周期输出
   完整八关节 `JointTrajectory` 点，复用同一限位/斜率/watchdog/soft-estop 核心；
   4 项适配器单元测试和原有 6 项控制核心测试均通过；
-- 下一步将目标适配器收编为独立 ROS 2 包，用 fake state/hardware 做 Controller Manager
-  门禁，再接运行中的 Isaac v002；
+- `rm75_control_msgs`、`rm75_ros2_control` 和 `rm75_mink_ik` 已形成独立源包边界；
+  目标适配器仍由纯 Python 核心和 ROS shell组成，待完整 Jazzy 工作区后用 fake
+  state/hardware 做 Controller Manager 门禁，再接运行中的 Isaac v002；
 - 复用 `arms_ros2_control` 的限位、初始化、回绕、mimic 和 topic hardware 设计；
-- 在 FASIM 当前缺少 `ros2_control`/`controller_manager`/Mink 的事实下，不重建镜像，
+- 在固定基础 FASIM 镜像缺少 `ros2_control`/`controller_manager`/Mink 的事实下，不覆盖基础镜像，
   先以同一语义的轻量 rclpy 适配器完成单容器 smoke；
+- 已新增 `docker/Dockerfile.fasim-isaac-rm75` 和固定依赖清单，将控制核心、规划 URDF、
+  三个 ROS 2 源包及 `mujoco==3.3.6`、`mink==1.1.0` 放入派生镜像；基础
+  `fasim-isaac:5.1.0` 不被覆盖，实际构建/运行门禁单独验收；
 - 具备完整 ROS2 workspace 后，先用 `rm75_ros2_control` 的标准 JTC + topic hardware
   运行 fake-state 门禁，再让仿真和真机只替换 SystemInterface。
 
@@ -274,12 +278,22 @@ root；夹爪独立图暂保留为兼容 smoke test，后续标记为 legacy。
 
 ### 阶段 C：Mink IK（第三步）
 
-- 把 OpenArm Mink 节点改成单臂、可配置 joint names/base/ee frame；
-- 去除 OpenArm 双臂 authority、硬件和 TF 锚定依赖；
-- 使用 `/rm75/joint_states` 做种子和 FK，输出 `/rm75/joint_target`；
-- 加入奇异性、限位、不可收敛和 stale target 状态。
+- 已新增 `control/rm75_mink_ik.py`：单臂、可配置 base/ee frame 的 MuJoCo/Mink
+  differential-IK 核心，使用 `FrameTask + PostureTask + ConfigurationLimit +
+  VelocityLimit`，不导入 Isaac Sim 或厂商 SDK；
+- 已新增 `control/rm75_mink_ik_node.py` 与 `ros2_ws/src/rm75_mink_ik/`：使用
+  `/joint_states` 做种子，接收 `/rm75/ee_target`，输出 `/rm75/joint_target`，
+  目标超时和 frame 校验在 ROS shell 中完成；
+- 规划 URDF 的固定 Scout/base 链和 `tool0` 在 MuJoCo 中折叠，因此 ROS 的
+  `base_footprint` 是目标语义 frame、MuJoCo 根 body 是 `world`，任务 frame 固定为
+  `link7`；通过 `tool_offset_xyz=[0,0,0.0735]` 将 tool pose 转换为 link7 pose；
+  夹爪 DOF 被强制从 IK 速度中清零；
+- 已通过 MuJoCo 模型、坐标、配置和 4 项 Mink contract 单元门禁；固定基础 FASIM 没有
+  `mink`，派生镜像已经通过一次零误差 QP smoke，但仍要补齐 FK 误差、奇异性、碰撞
+  和连续性实测。
 
 验收：目标 Pose → q → FK 的误差、限位和速度连续性有离线测试；不启动 Isaac 也能跑。
+模型门禁已通过，实际求解门禁待 Mink 依赖进入完整 ROS 2 工作区后执行。
 
 ### 阶段 D：VR 遥操作（第四步）
 
@@ -322,3 +336,9 @@ root；夹爪独立图暂保留为兼容 smoke test，后续标记为 legacy。
   [JointTrajectoryController](https://control.ros.org/jazzy/doc/ros2_controllers/joint_trajectory_controller/doc/userdoc.html)
 - ROS 2 control Jazzy topic hardware：
   [topic_based_hardware_interfaces](https://control.ros.org/jazzy/doc/topic_based_hardware_interfaces/doc/index.html)
+- Mink Getting Started：
+  [quickstart](https://kevinzakka.github.io/mink/tutorial/quickstart.html)
+- Mink inverse kinematics API：
+  [solve_ik](https://kevinzakka.github.io/mink/api/inverse_kinematics.html)
+- Mink tasks/limits example：
+  [tasks_and_limits.py](https://github.com/kevinzakka/mink/blob/main/examples/docs/tasks_and_limits.py)

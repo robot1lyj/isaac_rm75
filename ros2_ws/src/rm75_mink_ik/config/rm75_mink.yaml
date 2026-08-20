@@ -1,0 +1,23 @@
+# Mink is an upstream ROS node, not an Isaac Sim controller.
+rm75_mink_ik:
+  ros__parameters:
+    robot_urdf: models/rm75_scout_planning/rm75_scout_planning.urdf
+    base_frame: base_footprint
+    ee_frame: link7
+    ee_frame_type: body
+    tool_offset_xyz: [0.0, 0.0, 0.0735]
+    arm_joint_names: [joint1, joint2, joint3, joint4, joint5, joint6, joint7]
+    gripper_joint_name: gripper_joint
+    joint_states_topic: /joint_states
+    ee_target_topic: /rm75/ee_target
+    joint_target_topic: /rm75/joint_target
+    solve_rate_hz: 90.0
+    solver: daqp
+    damping: 0.00001
+    position_cost: 1.0
+    orientation_cost: 0.1
+    posture_cost: 0.005
+    target_stale_timeout_s: 0.20
+    seed_reset_timeout_s: 0.25
+    collision_scene: models/rm75_scout_planning/planning_scene.json
+    collision_margin_m: 0.02
