@@ -10,8 +10,6 @@ Isaac Sim deliberately share this one FASIM container.
 from __future__ import annotations
 
 import argparse
-import os
-import sys
 from typing import Any
 
 import numpy as np
@@ -141,11 +139,15 @@ try:
         raise RuntimeError(f"gripper_joint missing from {gripper_names}")
 
     if not rclpy.ok():
+        print("ROS2_RCLPY_INIT_START", flush=True)
         rclpy.init(args=None)
+        print("ROS2_RCLPY_INIT_DONE", flush=True)
     raw_node = rclpy.create_node("rm75_curling_ros2_smoke_test")
+    print("ROS2_NODE_CREATED", flush=True)
     node = _RosNodeAdapter(rclpy, raw_node)
     arm_pub = node.create_publisher(JointState, "/joint_command", 10)
     gripper_pub = node.create_publisher(JointState, "/gripper/joint_command", 10)
+    print("ROS2_PUBLISHERS_CREATED", flush=True)
     received: dict[str, Any] = {"arm": None, "gripper": None}
 
     def arm_callback(message: JointState) -> None:
@@ -159,7 +161,9 @@ try:
         JointState, "/gripper/joint_states", gripper_callback, 10
     )
 
+    print("ROS2_WARMUP_START", flush=True)
     _step(APP, node, count=ARGS.warmup_frames)
+    print("ROS2_WARMUP_DONE", flush=True)
     if received["arm"] is None or received["gripper"] is None:
         raise RuntimeError(
             "ROS2 state topics not received: "
