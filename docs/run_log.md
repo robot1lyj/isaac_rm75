@@ -2,6 +2,43 @@
 
 本文件只记录有意义的完成结果。精确提交历史、作者和时间以 Git 为准。
 
+## 2026-08-20（总体规划模型阶段 A）
+
+- 用户确认采用 ROS 2 control 长期路线，并批准“规划 URDF/碰撞场景”和 Isaac USD 分层；
+  本阶段不改现有 v002 USD。
+- 从当前 Scout/RM75 USD 计算并固化固定底座事实：Scout base frame 高度
+  `0.181030472 m`、RM75 安装面 `0.250238710 m`、Scout→RM75 相对偏移
+  `0.069208238 m`、link7→OmniPicker 固定偏移 `0.0735 m`。
+- 新增 `models/rm75_scout_planning/rm75_scout_planning.urdf` 和
+  `planning_scene.json`：包含七轴关节链、夹爪主关节、D405 支架和底盘/支架/手柄
+  primitive 碰撞体；Scout 第一阶段没有轮子自由度，冰壶手柄的预期接触对显式保留。
+- 新增 `scripts/validate_rm75_scout_planning.py`，使用 Python 标准库检查 XML 连接图、
+  关节轴/原点/限位、primitive 碰撞和场景标定字段。当前模型状态为
+  `usd_derived_pending_physical_calibration`，因为 USD joint7=`0.115 m` 与官方 Xacro
+  默认 Link7=`0.144 m` 尚未完成实体/资产标定。
+- 官方参考：[Isaac Sim URDF importer 5.1.0](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/importer_exporter/import_urdf.html)、
+  [RealMan RM75 Xacro](https://raw.githubusercontent.com/RealManRobot/ros2_rm_robot/humble/rm_description/urdf/rm_75.urdf.xacro)、
+  [Mink collision limits](https://kevinzakka.github.io/mink/api/limits.html)。
+
+## 2026-08-20（RM75 解耦控制方案与参考仓库审计）
+
+- 完整下载 `fiveages-sim/arms_ros2_control` 主分支工作树到隔离目录
+  `/home/lyj/reference/arms_ros2_control_full`，对应远端提交
+  `fe44c9daccbb64370abb599e1b539b6c266f0e94`；未把可选硬件子模块混入当前项目，
+  也未创建当前仓库的嵌套 Git。
+- 读取并审计 `topic_based_ros2_control::TopicBasedSystem`、测试 URDF、
+  `JointTrajectoryController` 配置和 OCS2/Basic controller。确认该仓库的正确复用点
+  是“标准 ros2_control 控制器 + topic hardware backend”，不是直接复制某个厂商驱动。
+- 对照 `/home/lyj/openarm_ros2_docker` 的 `MitModeController`，确定 RM75 的连续
+  控制器必须在 ROS 2 侧实现目标保持、轨迹平滑、限位、watchdog 和急停；Isaac v002
+  的 PhysX drive 只作为执行器内环。
+- 当前 FASIM 容器实测无 `ros2` CLI、`ros2_control_node` 和 Mink，未重建镜像；解耦
+  设计、接口提案和分阶段验收写入
+  `docs/decisions/2026-08-20-rm75-decoupled-control.md`。
+- 官方依据：[Isaac Sim ROS 2 joint control 5.1.0](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/ros2_tutorials/tutorial_ros2_manipulation.html)、
+  [ROS 2 reference architecture 5.1.0](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/ros2_tutorials/ros2_reference_architecture.html)、
+  [arms_ros2_control topic hardware](https://github.com/fiveages-sim/arms_ros2_control/tree/main/hardwares/topic_based_ros2_control)。
+
 ## 2026-08-20（v002 手柄碰撞、夹爪材料与 ROS 2 live 闭环）
 
 - 在 `fasim-isaac:5.1.0` 内生成

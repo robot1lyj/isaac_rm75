@@ -20,8 +20,14 @@
 ## 目标数据流
 
 ```text
+VR teleop / controller / Mink IK (ROS 2)
+        │ stable RM75 topics
+        ▼
 ROS 2 description (URDF expanded from Xacro)
         │ robot_description parameter
+        ▼
+planning URDF + planning_scene.json
+        │ FK / Mink local collision avoidance
         ▼
 isaacsim.ros2.urdf  ──► USD asset layers
                           visual / physics / robot config / sensors
@@ -41,18 +47,26 @@ isaacsim.ros2.urdf  ──► USD asset layers
 
 ## 分层职责
 
-1. **ROS 2 description**：RM75 七轴、OmniPicker 夹爪、D405 固定关节、limits、
+1. **ROS 2 description**：长期维护 RM75 七轴、OmniPicker 夹爪、D405 固定关节、limits、
    mimic、visual、collision、质量和惯量。Xacro 只在开发机展开；镜像当前没有
    `xacro`/`robot_state_publisher`，所以导入阶段使用已验证的 URDF 和项目 rclpy
-   parameter node。
-2. **USD asset**：只承载导入结果和 Isaac Sim 必需的 PhysX/Articulation 配置，
+   parameter node。阶段 A 的可运行规划基线在
+   `models/rm75_scout_planning/`，其中 `base_footprint → Scout → RM75` 是固定链，
+   只用 primitive collision，不替代最终真机 description。
+2. **Planning model/scene**：规划 URDF 保留小车高度、RM75 安装偏移、夹爪/相机固定
+   link 和关节链；`planning_scene.json` 记录底盘/支架/地面/冰壶手柄的简化碰撞盒、
+   safety margin、忽略碰撞对和允许的手柄接触对。Scout 第一阶段没有轮子自由度；
+   后续移动底盘由 Nav2/底盘控制器单独提供位姿，不让 Mink 一开始同时求轮子和机械臂。
+3. **USD asset**：只承载导入结果和 Isaac Sim 必需的 PhysX/Articulation 配置，
    physics layer 与 visual layer 分开；不把水果任务逻辑写进机器人资产。
-3. **Task scene**：reference 机器人资产，建立货架、桌面、水果、碰撞、灯光、
+4. **Task scene**：reference 机器人资产，建立货架、桌面、水果、碰撞、灯光、
    场景相机和末端相机；相机外参固定，不能运行时追踪水果。
-4. **ROS 2 control**：Action Graph 发布 `/joint_states`、`/tf`、相机话题并接收
-   `/joint_command`；ROS 2 节点负责动作、reset、阶段状态和成功判定。Isaac Sim
-   的 Python controller 只能作为测试工具，不是产品控制入口。
-5. **MimicGen adapter**：实现环境的 `reset/step`、观测、动作、对象位姿、目标位姿、
+5. **ROS 2 control**：Action Graph 发布 `/joint_states`、`/tf`、相机话题并接收
+   `/joint_command`；ROS 2 侧的 `rm75_controller` 负责目标保持、轨迹平滑、限位、
+   watchdog 和急停，Isaac Sim 的 PhysX drive 只作为仿真执行器内环。Isaac Sim 的
+   Python controller 只能作为测试工具，不是产品控制入口。完整决策见
+   `docs/decisions/2026-08-20-rm75-decoupled-control.md`。
+6. **MimicGen adapter**：实现环境的 `reset/step`、观测、动作、对象位姿、目标位姿、
    gripper action、subtask signals 和 success；动作到目标位姿的换算必须可逆并逐帧
    验证，不能把远端航点冒充单步控制。
 
@@ -60,17 +74,25 @@ isaacsim.ros2.urdf  ──► USD asset layers
 
 镜像内嵌 Humble/Jazzy ROS 2 runtime，设置同一发行版 bridge 的 `LD_LIBRARY_PATH` 和
 `PYTHONPATH` 后，`/isaac-sim/python.sh` 可使用 `rclpy`、常用消息和 DDS；v002 当前
-实测统一使用 Jazzy，不能混用 Humble/Jazzy 的库路径。因此
-第一阶段模型导入与最小 ROS 2 控制使用单个 FASIM 容器。镜像没有 `ros2` CLI、
-`robot_state_publisher`、`xacro`、RViz2、MoveIt 2；MoveIt 2 是后续独立依赖决策，
-不能假定它已经存在。
+实测统一使用 Jazzy，不能混用 Humble/Jazzy 的库路径。镜像没有 `ros2` CLI、完整的
+`ros2_control/controller_manager`、`mink`、`robot_state_publisher`、`xacro`、RViz2
+或 MoveIt 2。因此第一阶段仍用单个 FASIM 容器做 ROS 2 bridge 和最小 smoke test，
+先实现与正式 `ros2_control` 相同的 RM75 控制契约；具备完整 ROS 2 workspace 后再
+接入 `topic_based_ros2_control`/Controller Manager，不擅自重建当前镜像。
 
 ## 实施阶段和门禁
 
-### A. 描述包
+### A. 描述包与规划场景（当前阶段）
 
-取得 RM75 权威 URDF/Xacro；为 OmniPicker、D405 和真实 mesh URI 添加项目描述；
-展开后检查 link/joint 名称、单位、limits、mimic 和 `robot_description`。
+取得 RM75 权威 URDF/Xacro；保留 `models/rm75_scout_planning/` 的固定 Scout 总体规划
+模型；为 OmniPicker、D405 和真实 mesh URI 添加项目描述；展开后检查 link/joint 名称、
+单位、limits、mimic、安装高度和 `robot_description`。第一版静态门禁：
+
+```bash
+python3 scripts/validate_rm75_scout_planning.py
+```
+
+joint7 的 USD/官方 Xacro 原点差异在校准前必须保持显式记录，不能静默覆盖。
 
 ### B. ROS 2 导入
 

@@ -1,0 +1,287 @@
+# RM75 解耦控制适配方案
+
+日期：2026-08-20
+
+状态：已获批准；阶段 A（总体规划模型和接口）已开始，控制器/VR/Mink 生产迁移尚未开始。
+
+## 1. 决策摘要
+
+RM75 的 VR 遥操作、运动学 IK 和底层控制器必须放在 ROS 2 侧；Isaac Sim 只作为
+ROS 2 的仿真执行端。这样同一套 VR 映射、Mink 和控制语义可以在仿真端与真机端
+复用，差异只落在最后一层硬件适配器。
+
+“三部分”应准确理解为三个核心模块，再加两类适配层：
+
+```text
+核心模块：VR 遥操作  →  Mink 微分 IK  →  连续底层控制器
+适配层：  RM75 独立 URDF/消息契约     →  仿真或真机硬件接口
+```
+
+最终链路：
+
+```text
+Quest/WebXR
+    │ VRP1/WebSocket，最新帧消费
+    ▼
+rm75_vr_teleop
+    │ 末端目标 PoseStamped + 夹爪目标
+    ▼
+rm75_mink_ik
+    │ q、可选 qdot、关节目标消息
+    ▼
+rm75_controller（ROS 2，固定周期）
+    │ 限位、速度/加速度斜率、目标保持、看门狗、急停
+    ├──────── 仿真适配器：ros2_control topic-based SystemInterface
+    │                         → /joint_command → Isaac Articulation Controller
+    │                         ← /joint_states  ← PhysX drive
+    └──────── 真机适配器：RealMan RM75 驱动/硬件接口
+```
+
+底盘 Scout Mini 在第一阶段仍是固定底座，不进入这条受控关节链；但它的高度、安装座、
+支架和保守碰撞盒必须进入 Mink 的总体规划模型，否则“够地面冰壶”的 FK/避障坐标会错。
+
+## 1.1 总体规划模型与仿真模型分离
+
+不要把完整 USD 机械地转换成 URDF。当前实现采用三层资产：
+
+```text
+Isaac USD                 视觉、PhysX、材质、传感器、ROS Graph
+规划 URDF                 base_footprint → Scout → RM75 → 夹爪/相机固定链
+planning_scene.json       底盘/支架/地面/冰壶手柄的简化碰撞几何和允许接触对
+```
+
+阶段 A 的第一版文件位于 `models/rm75_scout_planning/`：
+
+- `rm75_scout_planning.urdf`：只用 primitive collision 的固定底盘总体模型；
+- `planning_scene.json`：碰撞盒、手柄 Capsule/Cylinder、关节顺序和标定记录；
+- `scripts/validate_rm75_scout_planning.py`：不依赖 ROS 2 的静态门禁。
+
+这份模型使用当前 v002 USD 计算出的 `0.181030472 m` Scout base frame 高度、
+`0.250238710 m` RM75 安装面高度以及 `0.0735 m` link7→夹爪固定偏移。当前 USD 的
+joint7 原点为 `0.115 m`，而 RealMan 官方公开 Xacro 默认 Link7 为 `0.144 m`，所以
+模型状态仍是 `usd_derived_pending_physical_calibration`；在完成真实 USD/真机标定前，
+不能把它当作最终真机 URDF。
+
+Mink 的碰撞限制可以在这些 primitive geom 之间做局部距离规避；冰壶手柄是任务的
+预期接触目标，必须显式允许夹爪/工具与手柄接触，不能用全局禁碰撞代替规划。Mink
+本身仍是局部微分 IK，不替代复杂环境的全局路径规划器。
+
+## 2. 当前 Isaac Sim 控制能力的边界
+
+当前 v002 场景：
+
+- PhysX 唯一 articulation root 是
+  `/World/RM75Mount/RM75/root_joint`，共 15 个 DOF；
+- `/Graph/ROS_JointStates` 每个播放帧执行 ROS 2 joint-state 发布、joint-state
+  订阅和 Articulation Controller；
+- `/joint_command` 的位置目标写入 PhysX 关节 drive，drive 在每个物理步连续作用，
+  并保持上一次目标；
+- live smoke test 已证明 ROS 2 命令能被回读并让 `joint1`、`gripper_joint` 产生
+  位移。
+
+因此当前仿真**有一个可用的连续位置驱动执行器**，但**没有完整的 ROS 2 底层控制器**。
+它还没有 ROS 侧的目标插值、速度/加速度限制、命令新鲜度、急停服务、控制器状态、
+重力补偿或可配置的 Kp/Kd/effort 语义。VR 或 IK 直接把跳变目标发布到当前图上，不能
+称为真机等价的控制链。
+
+NVIDIA 5.1.0 的官方 joint-control 教程也是“On Playback Tick → ROS 2 Subscribe
+Joint State → Articulation Controller”，而且明确指出位置控制需要合适的 stiffness/
+damping；它把 Articulation Controller 当作仿真执行端，不是完整的 ros2_control 控制器：
+
+- [ROS2 Joint Control 5.1.0](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/ros2_tutorials/tutorial_ros2_manipulation.html)
+- [ROS 2 Reference Architecture 5.1.0](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/ros2_tutorials/ros2_reference_architecture.html)
+
+## 3. 真机控制链路的对照
+
+`/home/lyj/openarm_ros2_docker` 的 `MitModeController` 是一个标准
+`controller_interface::ControllerInterface`。它在 `update()` 中每个 ros2_control 周期：
+
+1. 读取关节位置、速度和 effort；
+2. 保持最新 `JointTarget` 的位置和可选速度；
+3. 在 position-PD 模式写入 position、velocity、effort、Kp、Kd 五类命令接口；
+4. 进入 soft-estop 时把参考位置切到当前测量值、速度和增益清零；
+5. 收到目标时按名称重排、校验长度、执行 URDF 关节限位钳制。
+
+这正是我们需要复用的“连续控制器语义”。但它直接面向 OpenArm 的 DM-MC02 硬件和
+OpenArm 动力学模型，不能原样拿来控制 RM75，也不能把 DM-MC02 SDK 代码放进 Isaac
+容器。
+
+## 4. `arms_ros2_control` 参考结论
+
+参考源：
+
+- 仓库：[fiveages-sim/arms_ros2_control](https://github.com/fiveages-sim/arms_ros2_control)
+- 本地完整主分支工作树：`/home/lyj/reference/arms_ros2_control_full`
+- 参考提交：`fe44c9daccbb64370abb599e1b539b6c266f0e94`
+- 主要实现：
+  `hardwares/topic_based_ros2_control/src/topic_based_system.cpp`
+
+该仓库的关键分层是：
+
+```text
+JointTrajectoryController / OCS2 controller
+        │ ros2_control command interfaces
+        ▼
+topic_based_ros2_control::TopicBasedSystem
+        │ sensor_msgs/msg/JointState
+        ├── publish joint_commands_topic
+        └── subscribe joint_states_topic
+```
+
+它值得采用的机制：
+
+- `initialize_commands_from_state=true`：首次收到实测位置后初始化命令，防止启动跳动；
+- `trigger_joint_command_threshold`：避免没有变化时刷屏，也可设为 `-1` 强制每周期发送；
+- `sum_wrapped_joint_states=true`：处理 Isaac 关节角在 `-2π..2π` 间回绕的问题；
+- `joint_name_prefix`：解决 ROS 模型与 USD 关节命名空间不同的问题；
+- `mimic` 和 `multiplier`：在硬件接口层处理平行夹爪的从动关节；
+- 统一的 `read()`/`write()` 周期：上层控制器只操作标准 position/velocity/effort
+  interface，不知道底层是 Isaac、Gazebo 还是实体机械臂。
+
+需要明确：这个仓库的 `TopicBasedSystem` 是**硬件接口**，不是 IK；它本身也不等于
+RM75 的真机驱动。仓库中的 `JointTrajectoryController`、`BasicJointController` 和
+可选 OCS2 控制器才负责目标插值或上层控制。OCS2、各种厂商子模块和 OpenArm/Agibot
+描述不作为本项目的直接依赖。
+
+## 5. 我们的控制器应如何实现
+
+### 5.1 推荐的正式形态
+
+正式控制器采用 `ros2_control` 语义，控制器与硬件接口分离：
+
+- `rm75_controller`：固定频率运行，接收 Mink 的关节目标并持续写标准 position/
+  velocity（后续可扩展 effort/Kp/Kd）命令；
+- `rm75_sim_system`：仿真阶段使用 `topic_based_ros2_control` 思路，把标准接口映射
+  到当前 Isaac 的 `/joint_command` 和 `/joint_states`；
+- `rm75_real_system`：真机阶段替换为 RealMan RM75 的硬件/驱动适配器；
+- VR 和 Mink 不依赖上述两个 system 的具体实现。
+
+不要在 ROS 控制器外再叠一层未经辨识的 PID 去和 PhysX drive 竞争。第一版让 ROS
+控制器负责“目标生成、连续轨迹、安全”，让 PhysX drive 负责仿真的内环执行；先用阶跃
+响应调好 drive，再决定是否需要仿真 effort/阻抗接口。
+
+### 5.2 控制器的最小行为契约
+
+每个控制周期都要：
+
+1. 读取最新 `/rm75/joint_states`；
+2. 对目标做有限值检查、按名称映射和关节限位钳制；
+3. 按每关节最大速度/加速度限制生成下一目标；
+4. 在没有新消息时保持最后安全目标；超过 watchdog 时间则锁定到当前测量位置；
+5. 急停时目标切换为当前测量位置，停止速度/effort 命令并锁存故障，只有显式清除
+   才能恢复；
+6. 输出完整的 RM75 七轴加夹爪主关节目标，mimic 关节由描述/后端展开；
+7. 发布控制器状态、目标时间戳、限位/看门狗/急停原因。
+
+控制器不做 IK，也不依赖 Isaac 的 `/tf`。Mink 用同一份 RM75 URDF 做 FK/差分 IK，
+因此 VR 锚定和离线 IK 测试不需要启动 Isaac。
+
+## 6. 模型和 ROS 接口契约（提案）
+
+### 6.1 独立运动学模型
+
+不把完整 USD 场景转换成 IK URDF。USD 包含渲染、组合、物理和 Action Graph；规划
+URDF 需要 RM75 的 7 个旋转关节、关节轴/原点、限位、末端 frame，以及固定 Scout
+安装高度和简化碰撞体。冰壶属于可变的环境场景，不写死为机器人 link。
+
+长期以 RealMan 官方 ROS 2 description 的 `rm_75.urdf.xacro`/展开 URDF 为真机参考；
+阶段 A 先用当前 USD 的关节原点和安装高度构成可复现的规划模型，再通过标定决定官方
+模型和当前资产的差异是 joint7 变体还是固定 tool transform。Mink 不应读取完整 USD，
+也不应因为视觉 mesh 的路径变化而改变运动学链。
+
+- [RealMan ROS2 `rm_description` 说明](https://develop.realman-robotics.com/robot4th/ros2/description/)
+- [RealMan 官方 `rm_75.urdf.xacro`](https://raw.githubusercontent.com/RealManRobot/ros2_rm_robot/humble/rm_description/urdf/rm_75.urdf.xacro)
+
+### 6.2 稳定的上层接口
+
+最终使用 RM75 中性命名空间；当前 v002 的 `/joint_command`、`/joint_states` 只作为
+仿真后端兼容接口：
+
+| 方向 | 话题 | 类型 | 责任 |
+| --- | --- | --- | --- |
+| VR → IK | `/rm75/ee_target` | `geometry_msgs/msg/PoseStamped` | 末端目标和 frame |
+| 状态 → IK/控制器 | `/rm75/joint_states` | `sensor_msgs/msg/JointState` | 七轴+夹爪测量状态 |
+| IK → 控制器 | `/rm75/joint_target` | `rm75_control_msgs/msg/JointTarget` | 位置、可选速度/加速度、最短持续时间 |
+| 控制器 → 仿真适配器 | `/joint_command` | `sensor_msgs/msg/JointState` | v002 Isaac 后端，唯一写入者 |
+| 仿真适配器 → 控制器 | `/joint_states` | `sensor_msgs/msg/JointState` | v002 Isaac 后端状态 |
+| 控制器 → gripper | 同一 `JointTarget` 的 `gripper_joint` | — | 避免独立节点抢写同一 articulation |
+
+`rm75_control_msgs/msg/JointTarget` 的字段先保持与 OpenArm 的
+`JointTarget` 一致（`joint_names`、`position`、可选 `velocity`/`acceleration`、
+`minimum_duration`），但消息包名不再绑定 OpenArm。迁移初期可以写一个兼容转换器，
+从 `openarm_interfaces/msg/JointTarget` 转为 RM75 中性消息；VR、Mink 和仿真都不直接
+依赖 OpenArm 包名。
+
+当前 v002 的 `GraphGripper` 与主图指向同一 articulation。正式控制时只保留一个 ROS
+控制器作为写入者，避免 `/joint_command` 和 `/gripper/joint_command` 同时驱动同一
+root；夹爪独立图暂保留为兼容 smoke test，后续标记为 legacy。
+
+## 7. 分阶段适配计划与验收门
+
+### 阶段 A：接口、总体描述和标定（当前阶段）
+
+- 固定 RealMan RM75 官方 URDF/Xacro 作为真机参考；
+- 保留 `models/rm75_scout_planning/` 的 USD-derived planning URDF 和碰撞场景；
+- 校验 7 个关节顺序、限位、速度、底盘高度、夹爪固定偏移和末端 frame；
+- 在当前 USD home 姿态和后续真机基准姿态分别标定 joint7/tool 外参；
+- 建 `rm75_description` 和 `rm75_control_msgs` 的 ROS 2 包边界，但暂不接 VR 或控制器。
+
+验收：静态 URDF/JSON 门禁通过；离线 FK 可重复；`joint1..joint7` 与 USD/真机映射表
+唯一；底盘碰撞盒和手柄允许接触对明确记录；joint7 差异未标定时保持阻塞状态。
+
+### 阶段 B：连续控制器（第二步）
+
+- 先实现纯 ROS 2 的 `rm75_controller` 核心（可用 fake state 做单元测试）；
+- 复用 `arms_ros2_control` 的限位、初始化、回绕、mimic 和 topic hardware 设计；
+- 在 FASIM 当前缺少 `ros2_control`/`controller_manager`/Mink 的事实下，不重建镜像，
+  先以同一语义的轻量 rclpy 适配器完成单容器 smoke；
+- 具备完整 ROS2 workspace 后，再把同一契约接到 `ros2_control` Controller Manager，
+  使仿真和真机只替换 SystemInterface。
+
+验收：90/200 Hz 固定周期、目标插值、限位、watchdog、急停、恢复、夹爪主关节和
+`/joint_states` 闭环全部有自动测试；目标突变不能直接穿透到后端。
+
+### 阶段 C：Mink IK（第三步）
+
+- 把 OpenArm Mink 节点改成单臂、可配置 joint names/base/ee frame；
+- 去除 OpenArm 双臂 authority、硬件和 TF 锚定依赖；
+- 使用 `/rm75/joint_states` 做种子和 FK，输出 `/rm75/joint_target`；
+- 加入奇异性、限位、不可收敛和 stale target 状态。
+
+验收：目标 Pose → q → FK 的误差、限位和速度连续性有离线测试；不启动 Isaac 也能跑。
+
+### 阶段 D：VR 遥操作（第四步）
+
+- 只迁移 WebXR/VRP1/WebSocket、最新帧消费、握把锚定、trigger 夹爪映射；
+- 单臂 RM75 配置，默认不迁移 OpenArm authority、DM-MC02、Piper/CAN 代码；
+- VR 输出 Pose，不直接发布 Isaac `/joint_command`。
+
+验收：无 Isaac 时能看到稳定 Pose/输入状态；接入 Mink 后能连续输出 q target；
+松手、断线、急停都进入安全状态。
+
+### 阶段 E：仿真/真机双后端（第五步）
+
+- 仿真后端接当前 v002，先做单关节、七轴、夹爪和手柄接触阶跃测试；
+- 再接 RealMan 官方 ROS2 驱动/硬件适配器，保持上层话题和 Mink 不变；
+- 最后增加 TF、D405 图像、reset/step 和 MimicGen recorder。
+
+验收：同一条 VR→Mink→Controller 录制链路可以切换 sim/real backend；仿真能复现
+目标、状态、停止和成功信号，才进入 MimicGen 数据集生成。
+
+## 8. 明确不采用的方案
+
+- 不把 USD 全场景转换成 URDF 作为 IK 模型；
+- 不把 Isaac 的 Articulation Controller 当作真机等价的底层控制器；
+- 不让 VR 或 IK 节点直接写 `/joint_command`；
+- 不把 OpenArm 的 `MitModeController`、DM-MC02 SDK 或 OCS2 依赖原样复制到 FASIM；
+- 不在当前 FASIM 镜像里擅自重建镜像或安装一套未经验证的 ros2_control；
+- 不让两个 ROS 图同时写同一个 RM75 articulation。
+
+## 9. 参考与现状入口
+
+- 当前场景和 v002 ROS 2 话题：[rm75_scout_curling_v002_ros2.md](../reference/rm75_scout_curling_v002_ros2.md)
+- 项目重启总架构：[ros2_mimicgen.md](../architecture/ros2_mimicgen.md)
+- `arms_ros2_control` 的 topic hardware 原实现：
+  [topic_based_system.cpp](https://github.com/fiveages-sim/arms_ros2_control/blob/main/hardwares/topic_based_ros2_control/src/topic_based_system.cpp)
+- topic hardware 参数和 mimic 说明：
+  [user.md](https://github.com/fiveages-sim/arms_ros2_control/blob/main/hardwares/topic_based_ros2_control/doc/user.md)

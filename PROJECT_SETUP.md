@@ -36,6 +36,34 @@ ROS 2 description，用镜像内嵌 `rclpy` parameter node 提供 `robot_descrip
  或 ROS 2 底盘运动。先完成底盘接地/碰撞、RM75、夹爪和腕部相机的稳定装配；底盘运动
  控制留到后续阶段单独设计和验收。
 
+### 第一版总体规划模型（2026-08-20）
+
+为让 Mink 知道小车高度并避开小车/支架，项目新增轻量规划资产：
+
+```text
+models/rm75_scout_planning/rm75_scout_planning.urdf
+models/rm75_scout_planning/planning_scene.json
+```
+
+它不是完整 USD 的替代品，而是 `base_footprint → Scout → RM75 → 夹爪/相机` 的固定
+运动学链和 primitive collision 场景。当前从 v002 USD 计算的稳定标定事实为：
+
+- Scout base frame 高度：`0.181030472 m`；
+- RM75 安装面高度：`0.250238710 m`；
+- RM75 相对 Scout base frame：`0.069208238 m`；
+- RM75 `link7 → OmniPicker gripper_base`：`0.0735 m`；
+- 当前 USD `joint7` 原点：`0.115 m`；RealMan 官方 Xacro 默认 Link7：`0.144 m`。
+
+最后一项差异尚未完成真实 USD/真机标定，当前模型状态为
+`usd_derived_pending_physical_calibration`，不能直接宣称为真机最终 URDF。静态门禁：
+
+```bash
+python3 scripts/validate_rm75_scout_planning.py
+```
+
+总体规划模型、ROS 2 control 和仿真 USD 的分工及后续阶段见
+`docs/decisions/2026-08-20-rm75-decoupled-control.md`。
+
 下面的 FASIM 抓放和旧组合场景内容全部是历史迁移参考，不是当前入口。
 
 ## 历史实现（legacy，仅迁移参考）

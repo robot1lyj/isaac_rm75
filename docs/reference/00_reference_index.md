@@ -7,6 +7,10 @@
   `docs/reference/rm75_scout_curling_v002_ros2.md`。
 - Isaac Sim 5.1.0 ROS 2 导入、控制与官方教程阅读入口：
   `docs/reference/isaac_sim_5_1_ros2_first.md`。
+- RM75 VR、Mink 与连续控制器的 sim/real 解耦决策：
+  `docs/decisions/2026-08-20-rm75-decoupled-control.md`。
+- RM75 + 固定 Scout 总体规划 URDF 与 primitive 碰撞场景：
+  `models/rm75_scout_planning/`。
 - 从空 Stage 以 GUI 装配 RM75、D405 末端和 OmniPicker：
   `docs/tutorials/rm75_omnipicker_gui_assembly.md`。
 - RM75 原始资产：`robots/manipulators/Realman_RM75/`。

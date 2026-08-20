@@ -1,0 +1,135 @@
+{
+  "schema": "rm75_scout_planning_scene/v1",
+  "robot_description": "rm75_scout_planning.urdf",
+  "world_frame": "base_footprint",
+  "base_mode": "fixed",
+  "command_joints": [
+    "joint1",
+    "joint2",
+    "joint3",
+    "joint4",
+    "joint5",
+    "joint6",
+    "joint7",
+    "gripper_joint"
+  ],
+  "frames": {
+    "arm_base": "base_link",
+    "end_effector": "tool0",
+    "gripper": "gripper_base_link",
+    "camera": "d405_link"
+  },
+  "calibration": {
+    "source_scene": "outputs/gui_assembly/RM75_scout_curling_scene_v002.usd",
+    "source_scout": "outputs/gui_assembly/scout_mini_chassis_only.usd",
+    "scout_ground_offset_m": -0.410781698,
+    "scout_base_frame_height_m": 0.181030472,
+    "scout_base_top_height_m": 0.250238710,
+    "rm75_mount_offset_from_scout_base_m": 0.069208238,
+    "link7_to_gripper_base_m": 0.0735,
+    "usd_joint7_origin_m": 0.115,
+    "official_rm75_xacro_joint7_origin_m": 0.144,
+    "status": "usd_derived_pending_physical_calibration"
+  },
+  "robot_collision_primitives": [
+    {
+      "name": "scout_chassis",
+      "frame": "scout_chassis_link",
+      "type": "box",
+      "size_m": [0.62, 0.50, 0.24],
+      "origin_xyz_m": [0.0, 0.0, 0.0],
+      "safety_margin_m": 0.02
+    },
+    {
+      "name": "scout_top_platform",
+      "frame": "scout_top_platform_link",
+      "type": "box",
+      "size_m": [0.46, 0.40, 0.10],
+      "origin_xyz_m": [0.0, 0.0, 0.0],
+      "safety_margin_m": 0.02
+    },
+    {
+      "name": "scout_sensor_mast",
+      "frame": "scout_sensor_mast_link",
+      "type": "box",
+      "size_m": [0.12, 0.12, 0.16],
+      "origin_xyz_m": [0.0, 0.0, 0.0],
+      "safety_margin_m": 0.02
+    },
+    {
+      "name": "rm75_mount",
+      "frame": "rm75_mount_link",
+      "type": "box",
+      "size_m": [0.14, 0.14, 0.04],
+      "origin_xyz_m": [0.0, 0.0, 0.0],
+      "safety_margin_m": 0.01
+    },
+    {
+      "name": "camera_mount",
+      "frame": "camera_mount_link",
+      "type": "box",
+      "size_m": [0.12, 0.06, 0.12],
+      "origin_xyz_m": [0.04, 0.0, 0.03],
+      "safety_margin_m": 0.01
+    },
+    {
+      "name": "d405_body",
+      "frame": "d405_link",
+      "type": "box",
+      "size_m": [0.10, 0.03, 0.03],
+      "origin_xyz_m": [0.0, 0.0, 0.0],
+      "safety_margin_m": 0.005
+    }
+  ],
+  "environment_primitives": [
+    {
+      "name": "ground",
+      "frame": "base_footprint",
+      "type": "plane",
+      "normal": [0.0, 0.0, 1.0],
+      "offset_m": 0.0
+    },
+    {
+      "name": "curling_handle_bar",
+      "frame": "curling_stone",
+      "type": "capsule",
+      "axis": "x",
+      "radius_m": 0.014,
+      "height_m": 0.112,
+      "origin_xyz_m": [0.028, 0.0, 0.123],
+      "allowed_contact_links": ["tool0", "gripper_actuator_link"]
+    },
+    {
+      "name": "curling_handle_hub",
+      "frame": "curling_stone",
+      "type": "cylinder",
+      "axis": "z",
+      "radius_m": 0.016,
+      "height_m": 0.05,
+      "origin_xyz_m": [-0.028, 0.0, 0.096],
+      "allowed_contact_links": ["tool0", "gripper_actuator_link"]
+    }
+  ],
+  "ignored_collision_pairs": [
+    ["base_link", "link1"],
+    ["link1", "link2"],
+    ["link2", "link3"],
+    ["link3", "link4"],
+    ["link4", "link5"],
+    ["link5", "link6"],
+    ["link6", "link7"],
+    ["link7", "tool0"],
+    ["tool0", "gripper_base_link"],
+    ["tool0", "camera_mount_link"],
+    ["camera_mount_link", "d405_link"],
+    ["scout_chassis_link", "scout_top_platform_link"],
+    ["scout_chassis_link", "scout_sensor_mast_link"],
+    ["scout_chassis_link", "rm75_mount_link"]
+  ],
+  "notes": [
+    "This scene is for local collision-aware IK, not Isaac PhysX material tuning.",
+    "The Scout is fixed in phase one; wheels and cmd_vel are intentionally absent.",
+    "The curling handle is an intended contact target, so its contact pairs must not be globally disabled.",
+    "The camera bracket dimensions are conservative placeholders until a measured mount transform is recorded."
+  ]
+}

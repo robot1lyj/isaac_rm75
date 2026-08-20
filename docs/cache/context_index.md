@@ -22,6 +22,8 @@
 - 问题、根因、修复和防复发：`docs/problem_log.md`。
 - 日期化验证和重要功能提交：`docs/run_log.md`。
 - 稳定设计决策：`docs/decisions/`。
+- RM75 VR/Mink/连续控制器解耦决策：`docs/decisions/2026-08-20-rm75-decoupled-control.md`。
+- RM75 + 固定 Scout 总体规划 URDF/碰撞场景：`models/rm75_scout_planning/`。
 - 当前重启架构：`docs/architecture/ros2_mimicgen.md`。
 - GUI 从空 Stage 装配 RM75、D405 和 OmniPicker：
   `docs/tutorials/rm75_omnipicker_gui_assembly.md`。

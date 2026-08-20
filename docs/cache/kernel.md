@@ -11,6 +11,8 @@
   5.1.0-rc.19 构建。
 - 核心开发服务器：`isaac4090-manba`（`manba@172.31.7.235`）；Isaac Sim、ROS 2、USD、传感器和 MimicGen 默认在此运行，镜像为 `fasim-isaac:5.1.0`，本机只作同步/备用检查。
 - ROS 2：镜像内嵌 Humble/Jazzy `rclpy` 与 bridge；第一阶段单容器（v002 live 测试使用 Jazzy），没有完整 `ros2` CLI、`robot_state_publisher`、`xacro`、RViz2 或 MoveIt 2。
+- 控制路线：VR 遥操作、Mink 微分 IK、连续控制器全部放 ROS 2；Isaac 的 PhysX drive 只是仿真执行端。正式适配决策见 `docs/decisions/2026-08-20-rm75-decoupled-control.md`。
+- 总体规划模型：阶段一使用 `models/rm75_scout_planning/` 的固定 `base_footprint → Scout → RM75 → 夹爪/相机` URDF 与 `planning_scene.json` primitive 碰撞；底盘高度和支架进入 Mink，轮驱动暂不进入控制链。当前 USD joint7=0.115 m、官方 Xacro=0.144 m，未标定前不得宣称 sim/real 一致。
 - 旧入口、旧脚本和旧 USD 只作 legacy 对照，不是当前默认产品入口。
 - 第一阶段边界：Scout Mini 只作为固定底座，不启用轮驱动、`cmd_vel` 或底盘 articulation 控制，先保证 RM75/夹爪/相机的稳定装配与静态物理。
 - 当前产物：v002 原尺寸冰壶手柄有 Capsule/Cylinder 碰撞和 HandleContact；四个指 link 有 FingerContact；最终 root `/World/RM75Mount/RM75/root_joint` 为单一 15-DOF articulation。图话题为 `/joint_states`、`/joint_command` 与 `/gripper/joint_states`、`/gripper/joint_command`，live smoke 已通过。
