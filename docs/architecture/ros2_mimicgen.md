@@ -62,9 +62,12 @@ isaacsim.ros2.urdf  ──► USD asset layers
 4. **Task scene**：reference 机器人资产，建立货架、桌面、水果、碰撞、灯光、
    场景相机和末端相机；相机外参固定，不能运行时追踪水果。
 5. **ROS 2 control**：Action Graph 发布 `/joint_states`、`/tf`、相机话题并接收
-   `/joint_command`；ROS 2 侧的 `rm75_controller` 负责目标保持、轨迹平滑、限位、
-   watchdog 和急停，Isaac Sim 的 PhysX drive 只作为仿真执行器内环。Isaac Sim 的
-   Python controller 只能作为测试工具，不是产品控制入口。完整决策见
+   `/joint_command`；正式 ROS 2 侧采用标准 `joint_trajectory_controller`，上游
+   `rm75_target_adapter` 负责目标保持、轨迹平滑、限位、watchdog 和急停；官方
+   `joint_state_topic_hardware_interface/JointStateTopicSystem` 只负责标准接口到
+   Isaac 话题的传输，PhysX drive 只作为仿真执行端内环。Isaac Sim 的 Python
+   controller 只能作为测试工具，不是产品控制入口。当前源包契约位于
+   `ros2_ws/src/rm75_ros2_control/`，完整决策见
    `docs/decisions/2026-08-20-rm75-decoupled-control.md`。
 6. **MimicGen adapter**：实现环境的 `reset/step`、观测、动作、对象位姿、目标位姿、
    gripper action、subtask signals 和 success；动作到目标位姿的换算必须可逆并逐帧
@@ -78,7 +81,7 @@ isaacsim.ros2.urdf  ──► USD asset layers
 `ros2_control/controller_manager`、`mink`、`robot_state_publisher`、`xacro`、RViz2
 或 MoveIt 2。因此第一阶段仍用单个 FASIM 容器做 ROS 2 bridge 和最小 smoke test，
 先实现与正式 `ros2_control` 相同的 RM75 控制契约；具备完整 ROS 2 workspace 后再
-接入 `topic_based_ros2_control`/Controller Manager，不擅自重建当前镜像。
+启用 `joint_state_topic_hardware_interface`/Controller Manager，不擅自重建当前镜像。
 
 ## 实施阶段和门禁
 

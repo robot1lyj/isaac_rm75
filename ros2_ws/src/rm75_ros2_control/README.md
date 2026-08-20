@@ -1,0 +1,61 @@
+# RM75 `ros2_control` bringup contract
+
+这是 RM75 + 固定 Scout 规划链的正式 `ros2_control` 配置边界。它不复制 Isaac
+USD，也不把 Mink/VR 写进仿真；它只定义标准硬件接口、控制器参数和 ROS 话题。
+
+## 分层
+
+```text
+rm75_vr_teleop / rm75_mink_ik
+        │ rm75_control_msgs/msg/JointTarget
+        ▼
+rm75_target_adapter（限位、斜率、watchdog、soft-estop）
+        │ trajectory_msgs/msg/JointTrajectory
+        ▼
+joint_trajectory_controller（标准 ros2_control 控制器）
+        │ position command interface
+        ▼
+joint_state_topic_hardware_interface/JointStateTopicSystem
+        ├── /joint_command  → Isaac Sim Action Graph
+        └── /joint_states   ← Isaac Sim ROS 2 joint state publisher
+```
+
+`JointStateTopicSystem` 只是硬件传输适配器；它不做 IK，也不替代上游 RM75
+目标整形器。`JointTrajectoryController` 是第一版正式底层控制器，负责按时间插值并
+通过标准 position interface 写入硬件。仿真和真机只替换最底部的 SystemInterface。
+
+## 当前接口
+
+- 控制关节：`joint1..joint7`、`gripper_joint`；Scout 轮子不在控制链中。
+- 硬件状态：`/joint_states`，`sensor_msgs/msg/JointState`。
+- 硬件命令：`/joint_command`，`sensor_msgs/msg/JointState`。
+- 上层目标：`/rm75/joint_target`，`rm75_control_msgs/msg/JointTarget`。
+- JTC 轨迹输入：`/rm75_joint_trajectory_controller/joint_trajectory`，
+  `trajectory_msgs/msg/JointTrajectory`。
+
+## 使用前提
+
+当前 `fasim-isaac:5.1.0` 只带 Isaac Sim 内嵌 ROS 2 bridge，实测没有
+`ros2_control`、`controller_manager`、`colcon` 和 `xacro`，因此本包在当前容器中
+只能做源代码/配置门禁，不能宣称已经构建运行。具备完整 ROS 2 Jazzy workspace 后：
+
+1. 安装 `joint_state_topic_hardware_interface`、`controller_manager`、
+   `joint_state_broadcaster`、`joint_trajectory_controller` 和 `xacro`。
+2. 在总体规划 URDF 的 `<robot>` 内 include `description/rm75_ros2_control.xacro`，
+   调用 `rm75_ros2_control` 宏；不要把这段标签直接写进 Isaac USD。
+3. 使用 `config/rm75_controllers.yaml` 启动 controller manager，并只启动一个
+   `rm75_joint_trajectory_controller` 写入 RM75 articulation。
+4. 在启动控制器之前，确认 Isaac 已经在发布 `/joint_states`；硬件接口必须从首次
+   状态初始化，防止上电/仿真启动跳动。
+
+当前 FASIM smoke 仍使用 `control/rm75_controller_node.py` 直接输出兼容
+`/joint_command`；它和这里的消息/限位语义一致，但不是正式 plugin。下一步是在
+完整 ROS 2 workspace 中实现 `rm75_target_adapter`，把同一纯 Python 核心的输出转成
+JTC 的短轨迹输入，并用 fake hardware 做控制器门禁。
+
+## 来源
+
+- [ROS 2 control Jazzy controller API](https://control.ros.org/jazzy/doc/api/classcontroller__interface_1_1ControllerInterfaceBase.html)
+- [Jazzy Joint Trajectory Controller](https://control.ros.org/jazzy/doc/ros2_controllers/joint_trajectory_controller/doc/userdoc.html)
+- [Jazzy topic-based hardware](https://control.ros.org/jazzy/doc/topic_based_hardware_interfaces/doc/index.html)
+- [Jazzy hardware component API](https://control.ros.org/jazzy/doc/api/classhardware__interface_1_1SystemInterface.html)

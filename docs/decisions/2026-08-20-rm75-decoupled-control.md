@@ -2,8 +2,9 @@
 
 日期：2026-08-20
 
-状态：已获批准；阶段 A 已完成，阶段 B 的无 ROS 依赖控制核心已开始，正式
-`ros2_control` controller/backend、VR 和 Mink 生产迁移尚未完成。
+状态：已获批准；阶段 A 已完成，阶段 B 的无 ROS 依赖控制核心和正式
+`ros2_control` bringup 契约已落地，VR、Mink、目标适配器和实际 Controller Manager
+运行门禁尚未完成。
 
 ## 1. 决策摘要
 
@@ -150,15 +151,18 @@ RM75 的真机驱动。仓库中的 `JointTrajectoryController`、`BasicJointCon
 
 正式控制器采用 `ros2_control` 语义，控制器与硬件接口分离：
 
-- `rm75_controller`：固定频率运行，接收 Mink 的关节目标并持续写标准 position/
-  velocity（后续可扩展 effort/Kp/Kd）命令；
-- `rm75_sim_system`：仿真阶段使用 `topic_based_ros2_control` 思路，把标准接口映射
-  到当前 Isaac 的 `/joint_command` 和 `/joint_states`；
+- `rm75_target_adapter`：固定频率运行，接收 Mink 的关节目标，复用已测试的纯 Python
+  核心，输出带时间点的 `JointTrajectory`，负责限位、速度/加速度斜率、watchdog 和
+  soft-estop；
+- `joint_trajectory_controller`：正式第一版 ROS 2 控制器，负责标准轨迹插值并写
+  position command interface；
+- `joint_state_topic_hardware_interface/JointStateTopicSystem`：仿真阶段把标准接口
+  映射到当前 Isaac 的 `/joint_command` 和 `/joint_states`；
 - `rm75_real_system`：真机阶段替换为 RealMan RM75 的硬件/驱动适配器；
 - VR 和 Mink 不依赖上述两个 system 的具体实现。
 
-不要在 ROS 控制器外再叠一层未经辨识的 PID 去和 PhysX drive 竞争。第一版让 ROS
-控制器负责“目标生成、连续轨迹、安全”，让 PhysX drive 负责仿真的内环执行；先用阶跃
+不要在 ROS 控制器外再叠一层未经辨识的 PID 去和 PhysX drive 竞争。第一版让 ROS 的
+目标适配器和标准 JTC 负责“目标生成、连续轨迹、安全”，让 PhysX drive 负责仿真的内环执行；先用阶跃
 响应调好 drive，再决定是否需要仿真 effort/阻抗接口。
 
 ### 5.2 控制器的最小行为契约
@@ -213,8 +217,9 @@ URDF 需要 RM75 的 7 个旋转关节、关节轴/原点、限位、末端 fram
 从 `openarm_interfaces/msg/JointTarget` 转为 RM75 中性消息；VR、Mink 和仿真都不直接
 依赖 OpenArm 包名。
 
-消息源代码已经落在 `ros2_ws/src/rm75_control_msgs/`；当前 FASIM 没有 `colcon`/完整
-ROS 2 workspace，因此只完成源包门禁，尚未宣称它已在镜像内构建。
+消息源代码已经落在 `ros2_ws/src/rm75_control_msgs/`；标准控制器和 topic hardware
+契约已经落在 `ros2_ws/src/rm75_ros2_control/`。当前 FASIM 没有 `colcon`/完整 ROS 2
+workspace，因此只完成源包门禁，尚未宣称它已在镜像内构建。
 
 当前 v002 的 `GraphGripper` 与主图指向同一 articulation。正式控制时只保留一个 ROS
 控制器作为写入者，避免 `/joint_command` 和 `/gripper/joint_command` 同时驱动同一
@@ -228,7 +233,8 @@ root；夹爪独立图暂保留为兼容 smoke test，后续标记为 legacy。
 - 保留 `models/rm75_scout_planning/` 的 USD-derived planning URDF 和碰撞场景；
 - 校验 7 个关节顺序、限位、速度、底盘高度、夹爪固定偏移和末端 frame；
 - 在当前 USD home 姿态和后续真机基准姿态分别标定 joint7/tool 外参；
-- 建 `rm75_description` 和 `rm75_control_msgs` 的 ROS 2 包边界，但暂不接 VR 或控制器。
+- 建 `rm75_description`、`rm75_control_msgs` 和 `rm75_ros2_control` 的 ROS 2 包边界，
+  但暂不接 VR 或 Mink 生产节点。
 
 验收：静态 URDF/JSON 门禁通过；离线 FK 可重复；`joint1..joint7` 与 USD/真机映射表
 唯一；底盘碰撞盒和手柄允许接触对明确记录；joint7 差异未标定时保持阻塞状态。
@@ -245,12 +251,19 @@ root；夹爪独立图暂保留为兼容 smoke test，后续标记为 legacy。
 - 新增 `scripts/test_rm75_controller_v002.py` 作为单进程 Isaac+rclpy 闭环门禁；它会
   让控制桥接收 v002 `/joint_states`，由 `/rm75/joint_target` 生成 `/joint_command`，
   再检查 RM75 `joint1` 和 `gripper_joint` 的实测回读位移。
-- 下一步把该核心包进纯 ROS 2 的 `rm75_controller`（可用 fake state 做单元测试）；
+- 已新增 `ros2_ws/src/rm75_ros2_control/`：用标准
+  `joint_trajectory_controller` 加官方 Jazzy
+  `joint_state_topic_hardware_interface/JointStateTopicSystem` 形成正式 bringup
+  配置，固定 200 Hz、position command、position/velocity state、命令超时和单一
+  八关节控制资源；`scripts/validate_rm75_ros2_control.py` 可在没有 ROS 2 的宿主机上
+  做 YAML/XML/package 静态门禁；
+- 下一步把该核心包进 `rm75_target_adapter`（可用 fake state 做单元测试），再由
+  Controller Manager 加载标准 JTC；
 - 复用 `arms_ros2_control` 的限位、初始化、回绕、mimic 和 topic hardware 设计；
 - 在 FASIM 当前缺少 `ros2_control`/`controller_manager`/Mink 的事实下，不重建镜像，
   先以同一语义的轻量 rclpy 适配器完成单容器 smoke；
-- 具备完整 ROS2 workspace 后，再把同一契约接到 `ros2_control` Controller Manager，
-  使仿真和真机只替换 SystemInterface。
+- 具备完整 ROS2 workspace 后，先用 `rm75_ros2_control` 的标准 JTC + topic hardware
+  运行 fake-state 门禁，再让仿真和真机只替换 SystemInterface。
 
 验收：90/200 Hz 固定周期、目标插值、限位、watchdog、急停、恢复、夹爪主关节和
 `/joint_states` 闭环全部有自动测试；目标突变不能直接穿透到后端。
@@ -299,3 +312,9 @@ root；夹爪独立图暂保留为兼容 smoke test，后续标记为 legacy。
   [topic_based_system.cpp](https://github.com/fiveages-sim/arms_ros2_control/blob/main/hardwares/topic_based_ros2_control/src/topic_based_system.cpp)
 - topic hardware 参数和 mimic 说明：
   [user.md](https://github.com/fiveages-sim/arms_ros2_control/blob/main/hardwares/topic_based_ros2_control/doc/user.md)
+- ROS 2 control Jazzy controller API：
+  [ControllerInterfaceBase](https://control.ros.org/jazzy/doc/api/classcontroller__interface_1_1ControllerInterfaceBase.html)
+- ROS 2 control Jazzy 标准轨迹控制器：
+  [JointTrajectoryController](https://control.ros.org/jazzy/doc/ros2_controllers/joint_trajectory_controller/doc/userdoc.html)
+- ROS 2 control Jazzy topic hardware：
+  [topic_based_hardware_interfaces](https://control.ros.org/jazzy/doc/topic_based_hardware_interfaces/doc/index.html)

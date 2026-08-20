@@ -2,6 +2,22 @@
 
 本文件只记录有意义的完成结果。精确提交历史、作者和时间以 Git 为准。
 
+## 2026-08-20（正式 ros2_control bringup 契约）
+
+- 新增 `ros2_ws/src/rm75_ros2_control/`：固定 RM75 七轴加 `gripper_joint` 的 200 Hz
+  `joint_trajectory_controller` 配置，position command、position/velocity state、
+  超时和启动状态策略；Scout 轮子明确不进入控制链。
+- 新增 `description/rm75_ros2_control.xacro`，使用官方 Jazzy
+  `joint_state_topic_hardware_interface/JointStateTopicSystem`，把标准接口映射到
+  Isaac 的 `/joint_command` 与 `/joint_states`；不把 ROS 2 control 标签写进 USD。
+- 新增 `scripts/validate_rm75_ros2_control.py`，宿主机静态门禁通过：YAML、Xacro XML、
+  package 依赖、关节顺序、插件名、话题和接口组合均符合契约。
+- 当前 FASIM 镜像仍无 `colcon`、`controller_manager`、`ros2_control_node` 和 `xacro`，
+  所以本次没有伪造构建成功；正式运行门禁留到完整 ROS 2 Jazzy workspace。
+- 官方依据：[ROS 2 control Jazzy ControllerInterfaceBase](https://control.ros.org/jazzy/doc/api/classcontroller__interface_1_1ControllerInterfaceBase.html)、
+  [Jazzy JointTrajectoryController](https://control.ros.org/jazzy/doc/ros2_controllers/joint_trajectory_controller/doc/userdoc.html)、
+  [Jazzy topic-based hardware](https://control.ros.org/jazzy/doc/topic_based_hardware_interfaces/doc/index.html)。
+
 ## 2026-08-20（总体规划模型阶段 A）
 
 - 用户确认采用 ROS 2 control 长期路线，并批准“规划 URDF/碰撞场景”和 Isaac USD 分层；
