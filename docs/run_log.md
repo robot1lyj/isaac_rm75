@@ -16,6 +16,11 @@
   `python3 scripts/validate_rm75_image.py` 通过并确认 `rm75_vr_teleop` 已纳入派生
   镜像构建门禁；`git diff --check` 通过。完整 ROS 2 workspace/Isaac/Mink 端到端
   VR 闭环仍待后续部署门禁。
+- 4090 已按 `5e42a94` 快进同步并离线重建派生镜像，镜像为
+  `sha256:686fb52283afa4219b945f6808995b6597a961e5faf5d5b9416d14814ec6a495`；容器内
+  `RM75_VR_IMAGE_OK`、VR WebSocket 握手/84 字节帧回调和 `RM75_MINK_RUNTIME_OK`
+  均通过。随后停止旧 GUI 并以新镜像重启，容器 `goofy_benz` 到 `app ready`，49100/TCP
+  正常监听；ROS 2 Bridge 日志显示内部 Jazzy `rclpy` 已加载。
 
 ## 2026-08-20（RM75 Mink 独立 IK 契约）
 
