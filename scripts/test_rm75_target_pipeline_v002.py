@@ -178,7 +178,8 @@ def main() -> int:
             f"trajectory_pub={endpoint_summary(test_node.get_publishers_info_by_topic('/rm75_joint_trajectory_controller/joint_trajectory'))} "
             f"trajectory_backend_sub={endpoint_summary(backend._node.get_subscriptions_info_by_topic('/rm75_joint_trajectory_controller/joint_trajectory'))} "
             f"command_backend_pub={endpoint_summary(backend._node.get_publishers_info_by_topic('/joint_command'))} "
-            f"command_test_sub={endpoint_summary(test_node.get_subscriptions_info_by_topic('/joint_command'))}",
+            f"command_test_sub={endpoint_summary(test_node.get_subscriptions_info_by_topic('/joint_command'))} "
+            f"command_match_count={backend._command_pub.get_subscription_count()}",
             flush=True,
         )
 
@@ -210,6 +211,16 @@ def main() -> int:
         for _ in range(args.command_frames):
             trajectory.header.stamp = test_node.get_clock().now().to_msg()
             target_pub.publish(trajectory)
+            spin_frame()
+
+        # Send one known-good JointState from the test node to distinguish a
+        # subscriber/executor problem from a backend publisher problem.
+        probe_pub = test_node.create_publisher(JointState, "/joint_command", 10)
+        probe = JointState()
+        probe.name = list(JOINT_NAMES)
+        probe.position = target.tolist()
+        for _ in range(20):
+            probe_pub.publish(probe)
             spin_frame()
 
         command_message = received["command"]
