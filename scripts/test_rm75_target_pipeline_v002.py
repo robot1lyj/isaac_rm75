@@ -118,6 +118,12 @@ def main() -> int:
 
         timeline = omni.timeline.get_timeline_interface()
         timeline.play()
+        # PhysX attaches the loaded stage asynchronously on the first play
+        # ticks.  Initialize the articulation only after those ticks; doing
+        # it immediately can race the physics-scene attachment in headless
+        # Kit and report ``No USD stage attached``.
+        for _ in range(30):
+            app.update()
         arm = Articulation(prim_paths_expr="/World/RM75Mount/RM75", name="target_pipeline_arm")
         arm.initialize()
         dof_names = list(arm.dof_names)
