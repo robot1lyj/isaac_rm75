@@ -24,11 +24,15 @@ import numpy as np
 # direct ``--entrypoint /isaac-sim/python.sh`` smoke has the same environment
 # as the GUI launcher.
 _ROS2_LIB = "/isaac-sim/exts/isaacsim.ros2.bridge/jazzy/lib"
+_ROS2_PYTHON = "/isaac-sim/exts/isaacsim.ros2.bridge/jazzy/rclpy"
 os.environ.setdefault("ROS_DISTRO", "jazzy")
 os.environ.setdefault("RMW_IMPLEMENTATION", "rmw_fastrtps_cpp")
 _ld_library_path = os.environ.get("LD_LIBRARY_PATH", "")
 if _ROS2_LIB not in _ld_library_path.split(":"):
     os.environ["LD_LIBRARY_PATH"] = f"{_ROS2_LIB}:{_ld_library_path}" if _ld_library_path else _ROS2_LIB
+_python_path = os.environ.get("PYTHONPATH", "")
+if _ROS2_PYTHON not in _python_path.split(":"):
+    os.environ["PYTHONPATH"] = f"{_ROS2_PYTHON}:{_python_path}" if _python_path else _ROS2_PYTHON
 
 from isaacsim import SimulationApp
 
