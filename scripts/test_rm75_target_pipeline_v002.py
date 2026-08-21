@@ -140,7 +140,7 @@ def main() -> int:
             "/rm75_joint_trajectory_controller/joint_trajectory",
             10,
         )
-        received: dict[str, Any] = {"state": None, "command": None}
+        received: dict[str, Any] = {"state": None, "command": None, "trajectory": None}
 
         def state_callback(message: JointState) -> None:
             received["state"] = message
@@ -151,6 +151,22 @@ def main() -> int:
             received["command"] = message
 
         test_node.create_subscription(JointState, "/joint_command", command_callback, 10)
+
+        def trajectory_callback(message: JointTrajectory) -> None:
+            received["trajectory"] = message
+
+        test_node.create_subscription(
+            JointTrajectory,
+            "/rm75_joint_trajectory_controller/joint_trajectory",
+            trajectory_callback,
+            10,
+        )
+        print(
+            "RM75_TARGET_PIPELINE_ENDPOINTS "
+            f"pub={test_node.get_publishers_info_by_topic('/rm75_joint_trajectory_controller/joint_trajectory')} "
+            f"backend_sub={backend._node.get_subscriptions_info_by_topic('/rm75_joint_trajectory_controller/joint_trajectory')}",
+            flush=True,
+        )
 
         def spin_frame() -> None:
             app.update()
@@ -187,6 +203,7 @@ def main() -> int:
             "RM75_TARGET_PIPELINE_BACKEND "
             f"trajectory_received={backend._core.trajectory_received} "
             f"command_received={command_message is not None} "
+            f"trajectory_echo={received['trajectory'] is not None} "
             f"command_names={list(command_message.name) if command_message else []}",
             flush=True,
         )
