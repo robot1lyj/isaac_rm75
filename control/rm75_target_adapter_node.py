@@ -35,7 +35,7 @@ class Rm75TargetAdapterNode:
         self._node = Node("rm75_target_adapter")
 
         self._node.declare_parameter("state_topic", "/joint_states")
-        self._node.declare_parameter("target_topic", "/rm75/joint_target")
+        self._node.declare_parameter("target_topic", "/rm75/joint_target_merged")
         self._node.declare_parameter(
             "trajectory_topic",
             "/rm75_joint_trajectory_controller/joint_trajectory",

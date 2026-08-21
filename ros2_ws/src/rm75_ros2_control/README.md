@@ -9,6 +9,9 @@ USD，也不把 Mink/VR 写进仿真；它只定义标准硬件接口、控制�
 rm75_vr_teleop / rm75_mink_ik
         │ rm75_control_msgs/msg/JointTarget
         ▼
+rm75_target_mux（臂部新鲜心跳；夹爪只缓存不单独续命）
+        │ /rm75/joint_target_merged
+        ▼
 rm75_target_adapter（限位、斜率、watchdog、soft-estop）
         │ trajectory_msgs/msg/JointTrajectory
         ▼
@@ -29,7 +32,9 @@ joint_state_topic_hardware_interface/JointStateTopicSystem
 - 控制关节：`joint1..joint7`、`gripper_joint`；Scout 轮子不在控制链中。
 - 硬件状态：`/joint_states`，`sensor_msgs/msg/JointState`。
 - 硬件命令：`/joint_command`，`sensor_msgs/msg/JointState`。
-- 上层目标：`/rm75/joint_target`，`rm75_control_msgs/msg/JointTarget`。
+- Mink 臂部目标：`/rm75/joint_target`，`rm75_control_msgs/msg/JointTarget`。
+- VR 夹爪目标：`/rm75/gripper_target`，仅由 `rm75_target_mux` 缓存。
+- 合并目标：`/rm75/joint_target_merged`，下游目标适配器的唯一输入。
 - JTC 轨迹输入：`/rm75_joint_trajectory_controller/joint_trajectory`，
   `trajectory_msgs/msg/JointTrajectory`。
 
@@ -54,6 +59,11 @@ joint_state_topic_hardware_interface/JointStateTopicSystem
 `control/rm75_target_adapter_node.py`，会把同一纯 Python 核心的输出转成 JTC 的完整
 短轨迹点；它尚未在当前镜像构建安装，下一步用 fake hardware 做 Controller Manager
 门禁，再将节点收编到独立 ROS 2 包。
+
+`control/rm75_target_mux_core.py` 与 `control/rm75_target_mux_node.py` 位于目标适配器
+上游。它只在收到新鲜 Mink 臂部目标时发布合并消息；VR 的夹爪消息不会单独刷新臂部
+watchdog。完整 ROS 2 bringup 时，`control/rm75_target_adapter_node.py` 默认订阅
+`/rm75/joint_target_merged`（可用参数显式改回其它测试话题）。
 
 ## 来源
 

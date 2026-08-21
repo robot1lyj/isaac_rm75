@@ -83,8 +83,9 @@ hardware interface 调用。
 `control/rm75_vr_teleop_core.py` 和 `ros2_ws/src/rm75_vr_teleop/` 是当前 RM75 单臂
 Quest/WebXR 入口。它在 `0.0.0.0:8443` 接收 84 字节 VRP1 二进制 WebSocket，右手 grip
 首次按下时把手柄锚定到后端提供的 `/rm75/ee_pose`，然后只发布增量
-`/rm75/ee_target`；trigger 另发 `/rm75/gripper_target`。节点不写 `/joint_command`，断流
-或松手会清除锚点。派生镜像 Dockerfile 通过整个 `ros2_ws/src` 和 `control` 目录把该
+`/rm75/ee_target`；trigger 另发 `/rm75/gripper_target`。`rm75_target_mux` 只在新鲜
+Mink 臂部目标到达时把两者合并为 `/rm75/joint_target_merged`，避免夹爪消息续命臂部
+watchdog。节点不写 `/joint_command`，断流或松手会清除锚点。派生镜像 Dockerfile 通过整个 `ros2_ws/src` 和 `control` 目录把该
 包带入镜像，但完整 ROS 2 workspace 构建和 Isaac/Mink 端到端接线仍是后续门禁。
 
 单进程 Isaac+rclpy 闭环门禁为 `scripts/test_rm75_controller_v002.py`。它必须在

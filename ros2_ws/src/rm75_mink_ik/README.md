@@ -25,7 +25,8 @@ MuJoCo/Mink 求解器可以在仿真、离线轨迹和真机 ROS 链路中复用
 ```text
 /rm75/ee_target    geometry_msgs/msg/PoseStamped  → Mink
 /joint_states      sensor_msgs/msg/JointState     → Mink seed/FK
-/rm75/joint_target rm75_control_msgs/msg/JointTarget → target adapter
+/rm75/joint_target rm75_control_msgs/msg/JointTarget → target mux (arm heartbeat)
+/rm75/joint_target_merged rm75_control_msgs/msg/JointTarget → target adapter
 ```
 
 Mink 只发布关节目标，不直接写 Isaac `/joint_command`；速度/加速度斜率、watchdog、

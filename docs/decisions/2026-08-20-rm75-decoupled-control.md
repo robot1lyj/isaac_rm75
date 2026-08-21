@@ -32,7 +32,7 @@ rm75_vr_teleop
 rm75_mink_ik
     │ q、可选 qdot、关节目标消息
     ▼
-rm75_controller（ROS 2，固定周期）
+rm75_target_mux → rm75_controller（ROS 2，固定周期）
     │ 限位、速度/加速度斜率、目标保持、看门狗、急停
     ├──────── 仿真适配器：ros2_control topic-based SystemInterface
     │                         → /joint_command → Isaac Articulation Controller
@@ -152,7 +152,9 @@ RM75 的真机驱动。仓库中的 `JointTrajectoryController`、`BasicJointCon
 
 正式控制器采用 `ros2_control` 语义，控制器与硬件接口分离：
 
-- `rm75_target_adapter`：固定频率运行，接收 Mink 的关节目标，复用已测试的纯 Python
+- `rm75_target_mux`：缓存 VR 的夹爪目标，但只由新鲜 Mink 臂部目标触发合并发布，
+  防止夹爪支路刷新臂部 watchdog；
+- `rm75_target_adapter`：固定频率运行，接收合并后的关节目标，复用已测试的纯 Python
   核心，输出带时间点的 `JointTrajectory`，负责限位、速度/加速度斜率、watchdog 和
   soft-estop；
 - `joint_trajectory_controller`：正式第一版 ROS 2 控制器，负责标准轨迹插值并写
@@ -306,6 +308,11 @@ root；夹爪独立图暂保留为兼容 smoke test，后续标记为 legacy。
   单写入者 mux 合并到控制器。
 - VR 输出 `/rm75/ee_target` PoseStamped，不直接发布 Isaac `/joint_command`；
   `ee_pose_topic=/rm75/ee_pose` 由 sim/real 后端提供锚点时刻的末端测量位姿。
+
+为防止夹爪消息刷新过期的七轴目标，新增 `control/rm75_target_mux_core.py` 和
+`control/rm75_target_mux_node.py`（随 `rm75_ros2_control` 源包安装）：它缓存
+`/rm75/gripper_target`，但只有收到新鲜 `/rm75/joint_target` 臂部心跳时才发布
+`/rm75/joint_target_merged`。目标适配器下游只订阅合并话题，保持单一安全写入流。
 
 宿主机已通过 VRP1 解码、乱序帧过滤、锚定增量、释放 debounce 和 WebSocket RFC
 accept 单元门禁；仍需在完整 ROS 2 工作区启动节点并接入 Isaac/Mink 做端到端验收。

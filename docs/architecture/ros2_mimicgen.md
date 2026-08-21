@@ -117,7 +117,8 @@ VR 输入固定由 `rm75_vr_teleop` 结束在中性 ROS 2 目标：Quest/WebXR �
 先经过握把锚定和断流保护，发布 `/rm75/ee_target`（以及夹爪支路
 `/rm75/gripper_target`），不直接写 `/joint_command`。Mink 接入顺序固定为：
 `/joint_states` → `/rm75/ee_target` →
-`control/rm75_mink_ik_node.py` → `/rm75/joint_target` →
+`control/rm75_mink_ik_node.py` → `/rm75/joint_target`；VR 夹爪的
+`/rm75/gripper_target` 只作为缓存输入 → `rm75_target_mux` → `/rm75/joint_target_merged` →
 `control/rm75_target_adapter_node.py` → 标准 JTC → Isaac `/joint_command`。Mink 不得
 绕过目标适配器直接写仿真话题。
 

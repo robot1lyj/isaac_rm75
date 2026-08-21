@@ -1,0 +1,7 @@
+rm75_target_mux:
+  ros__parameters:
+    arm_target_topic: /rm75/joint_target
+    gripper_target_topic: /rm75/gripper_target
+    merged_target_topic: /rm75/joint_target_merged
+    arm_timeout_sec: 0.25
+    status_topic: /rm75/target_mux_status

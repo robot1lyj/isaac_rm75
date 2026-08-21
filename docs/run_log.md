@@ -16,6 +16,9 @@
   `python3 scripts/validate_rm75_image.py` 通过并确认 `rm75_vr_teleop` 已纳入派生
   镜像构建门禁；`git diff --check` 通过。完整 ROS 2 workspace/Isaac/Mink 端到端
   VR 闭环仍待后续部署门禁。
+- 新增 `control/rm75_target_mux_core.py`/`rm75_target_mux_node.py`：VR 夹爪目标只缓存，
+  只有新鲜 Mink 七轴目标到达时才发布 `/rm75/joint_target_merged`，避免夹爪消息续命
+  过期臂部目标；目标适配器默认改订阅合并话题。全套宿主机测试增至 25 项并通过。
 - 4090 已按 `5e42a94` 快进同步并离线重建派生镜像，镜像为
   `sha256:686fb52283afa4219b945f6808995b6597a961e5faf5d5b9416d14814ec6a495`；容器内
   `RM75_VR_IMAGE_OK`、VR WebSocket 握手/84 字节帧回调和 `RM75_MINK_RUNTIME_OK`
