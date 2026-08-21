@@ -17,6 +17,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = ROOT / "ros2_ws/src/rm75_ros2_control"
+CMAKE_PATH = PACKAGE / "CMakeLists.txt"
 JOINTS = ["joint1", "joint2", "joint3", "joint4", "joint5", "joint6", "joint7", "gripper_joint"]
 
 
@@ -28,7 +29,7 @@ def main() -> int:
     config_path = PACKAGE / "config/rm75_controllers.yaml"
     xacro_path = PACKAGE / "description/rm75_ros2_control.xacro"
     package_path = PACKAGE / "package.xml"
-    for path in (config_path, xacro_path, package_path):
+    for path in (config_path, xacro_path, package_path, CMAKE_PATH):
         if not path.is_file():
             _fail(f"missing {path}")
 
@@ -87,6 +88,16 @@ def main() -> int:
     ):
         if dependency not in dependencies:
             _fail(f"package.xml is missing exec_depend {dependency}")
+
+    cmake_text = CMAKE_PATH.read_text(encoding="utf-8")
+    for token in (
+        "rm75_trajectory_backend_node.py",
+        "rm75_target_adapter_node.py",
+        "rm75_target_mux_node.py",
+        "DESTINATION lib/${PROJECT_NAME}/control",
+    ):
+        if token not in cmake_text:
+            _fail(f"CMakeLists.txt is missing install token {token!r}")
 
     print(
         "RM75_ROS2_CONTROL_OK",

@@ -1,0 +1,173 @@
+#!/usr/bin/env python3
+"""Smoke-test the JointTrajectory-to-Isaac backend on the v002 scene.
+
+This is the first stage-E compatibility gate.  It runs Isaac Sim, the internal
+ROS 2 bridge, and ``rm75_trajectory_backend_node`` in one process.  A standard
+``JointTrajectory`` is sent to the backend; the backend must publish the
+named ``/joint_command`` that drives the existing v002 Action Graph and the
+15-DOF RM75 articulation must report movement for both an arm joint and the
+gripper joint.
+"""
+
+from __future__ import annotations
+
+import argparse
+from pathlib import Path
+import sys
+from typing import Any
+
+import numpy as np
+
+from isaacsim import SimulationApp
+
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "scene",
+        nargs="?",
+        default="/workspace/FaSim-Isaac/outputs/gui_assembly/"
+        "RM75_scout_curling_scene_v002.usd",
+    )
+    parser.add_argument("--warmup-frames", type=int, default=120)
+    parser.add_argument("--command-frames", type=int, default=240)
+    return parser.parse_args()
+
+
+def main() -> int:
+    args = parse_args()
+    app = SimulationApp({"headless": True, "disable_viewport_updates": True})
+    backend = None
+    test_node = None
+    rclpy = None
+    try:
+        import omni.graph.core as og
+        import omni.timeline
+        import omni.usd
+        from isaacsim.core.prims import Articulation
+        from isaacsim.core.utils.extensions import enable_extension
+        import rclpy
+        from builtin_interfaces.msg import Duration
+        from rclpy.node import Node
+        from sensor_msgs.msg import JointState
+        from std_msgs.msg import String
+        from trajectory_msgs.msg import JointTrajectory, JointTrajectoryPoint
+
+        from control.rm75_control_defaults import JOINT_NAMES
+        from control.rm75_trajectory_backend_node import Rm75TrajectoryBackendNode
+
+        if not enable_extension("isaacsim.ros2.bridge"):
+            raise RuntimeError("isaacsim.ros2.bridge could not be enabled")
+        for _ in range(10):
+            app.update()
+        print("RM75_TARGET_PIPELINE_BRIDGE_ENABLED", flush=True)
+
+        context = omni.usd.get_context()
+        context.open_stage(args.scene)
+        for update_count in range(2000):
+            app.update()
+            if update_count >= 5 and context.get_stage_loading_status()[2] == 0:
+                break
+        else:
+            raise TimeoutError("v002 stage did not finish loading")
+        stage = context.get_stage()
+        required = (
+            "/World/RM75Mount/RM75/root_joint",
+            "/Graph/ROS_JointStates/PublisherJointState",
+            "/Graph/ROS_JointStates/SubscriberJointState",
+        )
+        missing = [path for path in required if not stage.GetPrimAtPath(path).IsValid()]
+        if missing:
+            raise RuntimeError(f"v002 missing runtime prims: {missing}")
+        graph = og.Controller.graph("/Graph/ROS_JointStates")
+        graph.reload_from_stage()
+        for _ in range(20):
+            app.update()
+
+        timeline = omni.timeline.get_timeline_interface()
+        timeline.play()
+        arm = Articulation(prim_paths_expr="/World/RM75Mount/RM75", name="target_pipeline_arm")
+        arm.initialize()
+        dof_names = list(arm.dof_names)
+        if len(dof_names) != 15 or "gripper_joint" not in dof_names:
+            raise RuntimeError(f"unexpected v002 DOFs: {dof_names}")
+
+        if not rclpy.ok():
+            rclpy.init(args=None)
+        backend = Rm75TrajectoryBackendNode(rclpy, Node, JointState, JointTrajectory, String)
+        test_node = rclpy.create_node("rm75_target_pipeline_v002_smoke_test")
+        target_pub = test_node.create_publisher(
+            JointTrajectory,
+            "/rm75_joint_trajectory_controller/joint_trajectory",
+            10,
+        )
+        received: dict[str, Any] = {"state": None}
+
+        def state_callback(message: JointState) -> None:
+            received["state"] = message
+
+        test_node.create_subscription(JointState, "/joint_states", state_callback, 10)
+
+        def spin_frame() -> None:
+            app.update()
+            rclpy.spin_once(backend._node, timeout_sec=0.0)
+            rclpy.spin_once(test_node, timeout_sec=0.0)
+
+        for _ in range(args.warmup_frames):
+            spin_frame()
+        if received["state"] is None or not backend._core.initialized:
+            raise RuntimeError("backend did not receive a valid /joint_states stream")
+
+        before = np.asarray(arm.get_joint_positions()[0], dtype=np.float64)
+        target = np.asarray([before[dof_names.index(name)] for name in JOINT_NAMES], dtype=np.float64)
+        target[0] = np.clip(target[0] + 0.08, -2.8, 2.8)
+        target[-1] = 0.30
+        trajectory = JointTrajectory()
+        trajectory.joint_names = list(JOINT_NAMES)
+        point = JointTrajectoryPoint()
+        point.positions = target.tolist()
+        point.velocities = [0.0] * len(JOINT_NAMES)
+        duration = Duration()
+        duration.sec = 0
+        duration.nanosec = 100_000_000
+        point.time_from_start = duration
+        trajectory.points = [point]
+
+        for _ in range(args.command_frames):
+            trajectory.header.stamp = test_node.get_clock().now().to_msg()
+            target_pub.publish(trajectory)
+            spin_frame()
+
+        after = np.asarray(arm.get_joint_positions()[0], dtype=np.float64)
+        arm_delta = float(abs(after[dof_names.index("joint1")] - before[dof_names.index("joint1")]))
+        gripper_delta = float(
+            abs(after[dof_names.index("gripper_joint")] - before[dof_names.index("gripper_joint")])
+        )
+        print(
+            f"RM75_TARGET_PIPELINE_RESULT before={before.tolist()} after={after.tolist()} "
+            f"joint1_delta={arm_delta:.6f} gripper_delta={gripper_delta:.6f}",
+            flush=True,
+        )
+        if arm_delta < 1e-3 or gripper_delta < 1e-3:
+            raise RuntimeError(
+                f"trajectory backend did not move v002 articulation: arm={arm_delta}, gripper={gripper_delta}"
+            )
+        print("RM75_TARGET_PIPELINE_V002_SMOKE_OK", flush=True)
+        return 0
+    finally:
+        if test_node is not None:
+            test_node.destroy_node()
+        if backend is not None:
+            backend._node.destroy_node()
+        if rclpy is not None and rclpy.ok():
+            rclpy.shutdown()
+        app.close()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

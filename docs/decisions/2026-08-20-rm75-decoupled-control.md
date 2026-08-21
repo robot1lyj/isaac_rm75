@@ -328,6 +328,10 @@ accept 单元门禁；仍需在完整 ROS 2 工作区启动节点并接入 Isaac
 
 ### 阶段 E：仿真/真机双后端（第五步，下一执行阶段）
 
+- 当前第一子步新增 `control/rm75_trajectory_backend_core.py` 与
+  `control/rm75_trajectory_backend_node.py`：在 FASIM 缺少 Controller Manager 时，
+  接收目标适配器生成的标准 `JointTrajectory`，做短时插值/超时保持，并唯一发布
+  Isaac `/joint_command`；它是兼容后端，不冒充正式 `joint_trajectory_controller`。
 - 仿真后端接当前 v002，先做单关节、七轴、夹爪和手柄接触阶跃测试；
 - 再接 RealMan 官方 ROS2 驱动/硬件适配器，保持上层话题和 Mink 不变；
 - 最后增加 TF、D405 图像、reset/step 和 MimicGen recorder。

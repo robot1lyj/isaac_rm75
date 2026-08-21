@@ -21,6 +21,8 @@ def main() -> int:
         "COPY --chown=ubuntu:ubuntu control ${RM75_ROOT}/control",
         "control/rm75_vr_teleop_core.py",
         "control/rm75_target_mux_core.py",
+        "control/rm75_trajectory_backend_core.py",
+        "control/rm75_trajectory_backend_node.py",
         "COPY --chown=ubuntu:ubuntu models/rm75_scout_planning ${RM75_ROOT}/models/rm75_scout_planning",
         "COPY --chown=ubuntu:ubuntu ros2_ws/src ${RM75_ROOT}/ros2_ws/src",
         "rm75_mink_ik/package.xml",
@@ -31,6 +33,7 @@ def main() -> int:
         "COPY docker/wheelhouse /tmp/rm75_wheelhouse",
         "RM75_OFFLINE",
         "COPY --chown=ubuntu:ubuntu scripts/test_rm75_mink_runtime.py",
+        "COPY --chown=ubuntu:ubuntu scripts/test_rm75_target_pipeline_v002.py",
     )
     for token in required_docker_tokens:
         if token not in dockerfile:
@@ -49,12 +52,14 @@ def main() -> int:
         "control/rm75_vr_teleop_core.py",
         "control/rm75_vr_teleop_node.py",
         "control/rm75_target_mux_node.py",
+        "control/rm75_trajectory_backend_node.py",
         "models/rm75_scout_planning/rm75_scout_planning.urdf",
         "ros2_ws/src/rm75_control_msgs/msg/JointTarget.msg",
         "ros2_ws/src/rm75_mink_ik/package.xml",
         "ros2_ws/src/rm75_vr_teleop/package.xml",
         "ros2_ws/src/rm75_vr_teleop/web/vrp1.js",
         "scripts/test_rm75_mink_runtime.py",
+        "scripts/test_rm75_target_pipeline_v002.py",
     ):
         if not (ROOT / relative).is_file():
             raise SystemExit(f"RM75_IMAGE_INVALID: missing build-context file {relative}")

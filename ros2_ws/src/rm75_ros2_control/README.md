@@ -23,6 +23,12 @@ joint_state_topic_hardware_interface/JointStateTopicSystem
         └── /joint_states   ← Isaac Sim ROS 2 joint state publisher
 ```
 
+当前 FASIM 兼容路径在缺少 `controller_manager` 时由
+`rm75_trajectory_backend_node` 临时接在 JTC 话题之后：它只做标准
+`JointTrajectory` 的短时插值和超时保持，再发布 `/joint_command`。这层不是正式
+`joint_trajectory_controller`，完整 Jazzy workspace 准备好后应替换为上图的标准
+Controller Manager；上游目标、限位和单写入者语义不变。
+
 `JointStateTopicSystem` 只是硬件传输适配器；它不做 IK，也不替代上游 RM75
 目标整形器。`JointTrajectoryController` 是第一版正式底层控制器，负责按时间插值并
 通过标准 position interface 写入硬件。仿真和真机只替换最底部的 SystemInterface。
@@ -64,6 +70,11 @@ joint_state_topic_hardware_interface/JointStateTopicSystem
 上游。它只在收到新鲜 Mink 臂部目标时发布合并消息；VR 的夹爪消息不会单独刷新臂部
 watchdog。完整 ROS 2 bringup 时，`control/rm75_target_adapter_node.py` 默认订阅
 `/rm75/joint_target_merged`（可用参数显式改回其它测试话题）。
+
+当前单容器兼容闭环的后端入口是
+`control/rm75_trajectory_backend_node.py`，订阅
+`/rm75_joint_trajectory_controller/joint_trajectory`，发布 `/joint_command`；可用
+`scripts/test_rm75_target_pipeline_v002.py` 对 v002 场景做 Isaac+ROS 2 单进程 smoke。
 
 ## 来源
 
