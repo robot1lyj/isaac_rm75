@@ -202,6 +202,7 @@ def main() -> int:
         print(
             "RM75_TARGET_PIPELINE_BACKEND "
             f"trajectory_received={backend._core.trajectory_received} "
+            f"published_commands={backend._published_command_count} "
             f"command_received={command_message is not None} "
             f"trajectory_echo={received['trajectory'] is not None} "
             f"command_names={list(command_message.name) if command_message else []}",

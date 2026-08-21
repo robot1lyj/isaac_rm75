@@ -59,6 +59,7 @@ class Rm75TrajectoryBackendNode:
         self._fault: str | None = None
         self._last_status: str | None = None
         self._last_status_time = -float("inf")
+        self._published_command_count = 0
 
         self._state_sub = self._node.create_subscription(
             JointState, self._state_topic, self._on_state, 10
@@ -120,6 +121,7 @@ class Rm75TrajectoryBackendNode:
             command.position = list(output.positions)
             command.velocity = list(output.velocities)
             self._command_pub.publish(command)
+            self._published_command_count += 1
         self._publish_status(output)
 
     def _publish_status(self, output=None) -> None:
