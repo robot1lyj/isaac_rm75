@@ -161,10 +161,24 @@ def main() -> int:
             trajectory_callback,
             10,
         )
+
+        def endpoint_summary(endpoints: list[Any]) -> list[tuple[str, str, str, str]]:
+            return [
+                (
+                    endpoint.node_name,
+                    endpoint.node_namespace,
+                    endpoint.topic_type,
+                    str(endpoint.qos_profile),
+                )
+                for endpoint in endpoints
+            ]
+
         print(
             "RM75_TARGET_PIPELINE_ENDPOINTS "
-            f"pub={test_node.get_publishers_info_by_topic('/rm75_joint_trajectory_controller/joint_trajectory')} "
-            f"backend_sub={backend._node.get_subscriptions_info_by_topic('/rm75_joint_trajectory_controller/joint_trajectory')}",
+            f"trajectory_pub={endpoint_summary(test_node.get_publishers_info_by_topic('/rm75_joint_trajectory_controller/joint_trajectory'))} "
+            f"trajectory_backend_sub={endpoint_summary(backend._node.get_subscriptions_info_by_topic('/rm75_joint_trajectory_controller/joint_trajectory'))} "
+            f"command_backend_pub={endpoint_summary(backend._node.get_publishers_info_by_topic('/joint_command'))} "
+            f"command_test_sub={endpoint_summary(test_node.get_subscriptions_info_by_topic('/joint_command'))}",
             flush=True,
         )
 
