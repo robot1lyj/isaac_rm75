@@ -51,12 +51,6 @@ def main() -> int:
         import omni.usd
         from isaacsim.core.prims import Articulation
         from isaacsim.core.utils.extensions import enable_extension
-        import rclpy
-        from builtin_interfaces.msg import Duration
-        from rclpy.node import Node
-        from sensor_msgs.msg import JointState
-        from std_msgs.msg import String
-        from trajectory_msgs.msg import JointTrajectory, JointTrajectoryPoint
 
         from control.rm75_control_defaults import JOINT_NAMES
         from control.rm75_trajectory_backend_node import Rm75TrajectoryBackendNode
@@ -66,6 +60,15 @@ def main() -> int:
         for _ in range(10):
             app.update()
         print("RM75_TARGET_PIPELINE_BRIDGE_ENABLED", flush=True)
+
+        # The Isaac Sim Python environment only exposes rclpy and generated
+        # ROS messages after the ROS 2 bridge extension is enabled.
+        import rclpy
+        from builtin_interfaces.msg import Duration
+        from rclpy.node import Node
+        from sensor_msgs.msg import JointState
+        from std_msgs.msg import String
+        from trajectory_msgs.msg import JointTrajectory, JointTrajectoryPoint
 
         context = omni.usd.get_context()
         context.open_stage(args.scene)
