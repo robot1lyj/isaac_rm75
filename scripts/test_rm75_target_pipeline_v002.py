@@ -140,12 +140,17 @@ def main() -> int:
             "/rm75_joint_trajectory_controller/joint_trajectory",
             10,
         )
-        received: dict[str, Any] = {"state": None}
+        received: dict[str, Any] = {"state": None, "command": None}
 
         def state_callback(message: JointState) -> None:
             received["state"] = message
 
         test_node.create_subscription(JointState, "/joint_states", state_callback, 10)
+
+        def command_callback(message: JointState) -> None:
+            received["command"] = message
+
+        test_node.create_subscription(JointState, "/joint_command", command_callback, 10)
 
         def spin_frame() -> None:
             app.update()
@@ -176,6 +181,17 @@ def main() -> int:
             trajectory.header.stamp = test_node.get_clock().now().to_msg()
             target_pub.publish(trajectory)
             spin_frame()
+
+        command_message = received["command"]
+        print(
+            "RM75_TARGET_PIPELINE_BACKEND "
+            f"trajectory_received={backend._core.trajectory_received} "
+            f"command_received={command_message is not None} "
+            f"command_names={list(command_message.name) if command_message else []}",
+            flush=True,
+        )
+        if not backend._core.trajectory_received or command_message is None:
+            raise RuntimeError("trajectory backend did not publish a command on /joint_command")
 
         after = np.asarray(arm.get_joint_positions()[0], dtype=np.float64)
         arm_delta = float(abs(after[dof_names.index("joint1")] - before[dof_names.index("joint1")]))
