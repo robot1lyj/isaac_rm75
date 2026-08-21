@@ -89,7 +89,12 @@ Mink 节点的模型和坐标契约已经落在 `ros2_ws/src/rm75_mink_ik/`，�
 
 ## 实施阶段和门禁
 
-### A. 描述包与规划场景（当前阶段）
+当前执行位置（2026-08-21）：A 的静态描述/规划基线已完成但标定未闭合，B/C/D 的
+控制核心、Mink、VR 输入和目标合并源码门禁已完成；下一步进入 E 的完整 ROS 2
+Controller Manager/fake hardware 与 Isaac 后端接线。VR+Mink+Isaac 真实 ROS 闭环和
+MimicGen 录制仍未验收。
+
+### A. 描述包与规划场景（静态完成，标定未闭合）
 
 取得 RM75 权威 URDF/Xacro；保留 `models/rm75_scout_planning/` 的固定 Scout 总体规划
 模型；为 OmniPicker、D405 和真实 mesh URI 添加项目描述；展开后检查 link/joint 名称、

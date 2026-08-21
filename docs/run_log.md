@@ -24,6 +24,11 @@
   `RM75_VR_IMAGE_OK`、VR WebSocket 握手/84 字节帧回调和 `RM75_MINK_RUNTIME_OK`
   均通过。随后停止旧 GUI 并以新镜像重启，容器 `goofy_benz` 到 `app ready`，49100/TCP
   正常监听；ROS 2 Bridge 日志显示内部 Jazzy `rclpy` 已加载。
+- 目标合并层提交 `42ddcae` 已推送 `origin/main`，4090 以 `git pull --ff-only` 快进到同一
+  提交；离线重建派生镜像为
+  `sha256:4b55b87ea131304747e795b0d1dba87d08ae9516f2925aa67e1d9459240ab805`。容器内
+  `RM75_MUX_IMAGE_OK`、`RM75_MINK_RUNTIME_OK` 和 wheelhouse 清理检查通过；新 GUI 容器
+  `bold_chaplygin` 已到 `app ready`，49100/TCP 监听，RTX 4090 D 显存约 501 MiB。
 
 ## 2026-08-20（RM75 Mink 独立 IK 契约）
 

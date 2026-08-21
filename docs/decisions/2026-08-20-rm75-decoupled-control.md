@@ -2,10 +2,12 @@
 
 日期：2026-08-20
 
-状态：已获批准；阶段 A 已完成，阶段 B 的无 ROS 依赖控制核心、目标适配器和正式
-`ros2_control` bringup 契约已落地，阶段 C 的 Mink 模型/配置/ROS shell 已落地，阶段 D
-已落地 VRP1/WebSocket/握把锚定输入层；Controller Manager 运行门禁、VR+Mink 实际
-ROS 闭环和仿真后端接线尚未完成。
+状态：已获批准；阶段 A 的静态描述/规划基线已完成，但 USD/真机的 joint7 与末端外参
+标定尚未闭合。阶段 B 的无 ROS 依赖控制核心、目标适配器和正式 `ros2_control`
+bringup 契约已落地，阶段 C 的 Mink 模型/配置/ROS shell 已落地，阶段 D 的
+VRP1/WebSocket/握把锚定输入层及臂部/夹爪目标合并已落地。当前位于阶段 D 源码门禁
+完成、准备进入阶段 E 仿真后端接线的位置；Controller Manager 运行门禁、VR+Mink
+实际 ROS 闭环、仿真/真机后端接线和 MimicGen 数据链尚未完成。
 
 ## 1. 决策摘要
 
@@ -230,7 +232,11 @@ root；夹爪独立图暂保留为兼容 smoke test，后续标记为 legacy。
 
 ## 7. 分阶段适配计划与验收门
 
-### 阶段 A：接口、总体描述和标定（当前阶段）
+截至 2026-08-21，A 的静态基线以及 B/C/D 的纯 Python 核心、源包契约和宿主机门禁
+已经落地；这不等于完整 ROS 2 runtime 已构建。下一执行阶段是 E，先补齐完整 Jazzy
+workspace 的 Controller Manager/fake hardware 门禁，再接入当前 Isaac v002 后端。
+
+### 阶段 A：接口、总体描述和标定（静态完成，标定未闭合）
 
 - 固定 RealMan RM75 官方 URDF/Xacro 作为真机参考；
 - 保留 `models/rm75_scout_planning/` 的 USD-derived planning URDF 和碰撞场景；
@@ -320,7 +326,7 @@ accept 单元门禁；仍需在完整 ROS 2 工作区启动节点并接入 Isaac
 验收：无 Isaac 时能看到稳定 Pose/输入状态；接入 Mink 后能连续输出 q target；
 松手、断线、急停都进入安全状态。
 
-### 阶段 E：仿真/真机双后端（第五步）
+### 阶段 E：仿真/真机双后端（第五步，下一执行阶段）
 
 - 仿真后端接当前 v002，先做单关节、七轴、夹爪和手柄接触阶跃测试；
 - 再接 RealMan 官方 ROS2 驱动/硬件适配器，保持上层话题和 Mink 不变；
