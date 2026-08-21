@@ -15,7 +15,8 @@
 - 总体规划模型：阶段一使用 `models/rm75_scout_planning/` 的固定 `base_footprint → Scout → RM75 → 夹爪/相机` URDF 与 `planning_scene.json` primitive 碰撞；底盘高度和支架进入 Mink，轮驱动暂不进入控制链。当前 USD joint7=0.115 m、官方 Xacro=0.144 m，未标定前不得宣称 sim/real 一致。
 - 旧入口、旧脚本和旧 USD 只作 legacy 对照，不是当前默认产品入口。
 - 第一阶段边界：Scout Mini 只作为固定底座，不启用轮驱动、`cmd_vel` 或底盘 articulation 控制，先保证 RM75/夹爪/相机的稳定装配与静态物理。
-- 当前产物：v002 原尺寸冰壶手柄有 Capsule/Cylinder 碰撞和 HandleContact；四个指 link 有 FingerContact；最终 root `/World/RM75Mount/RM75/root_joint` 为单一 15-DOF articulation。图话题为 `/joint_states`、`/joint_command` 与 `/gripper/joint_states`、`/gripper/joint_command`，live smoke 已通过。
+- 当前产物：v002 原尺寸冰壶手柄有 Capsule/Cylinder 碰撞和 HandleContact；四个指 link 有 FingerContact；最终 root `/World/RM75Mount/RM75/root_joint` 为单一 15-DOF articulation。图话题为 `/joint_states`、`/joint_command` 与 `/gripper/joint_states`、`/gripper/joint_command`，live smoke 已通过；阶段 E 兼容轨迹后端已实测接通 `/rm75_joint_trajectory_controller/joint_trajectory` → `/joint_command`。
+- 当前 4090 派生镜像 `fasim-isaac:5.1.0-rm75` 已重建并通过 Mink/轨迹门禁；正式 `controller_manager`、VR+Mink+Isaac 和 MimicGen 仍未完成。
 - 旧内容的边界清单见 `docs/legacy/README.md`；迁移完成前不直接删除历史资产。
 - 稳定技术细节与完整命令由 `PROJECT_SETUP.md` 唯一负责。
 

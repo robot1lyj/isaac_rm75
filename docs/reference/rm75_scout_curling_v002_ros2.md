@@ -204,6 +204,11 @@ gripper.position = [0.30]  # 单位为弧度；mimic 关节由 PhysX 跟随
 当前接口只承诺关节状态/位置命令；`/tf`、D405 RGB/depth 和 MimicGen reset/step 接口属于
 后续里程碑，不能从本文推断为已完成。
 
+阶段 E 兼容后端的上游入口是标准
+`/rm75_joint_trajectory_controller/joint_trajectory`（`trajectory_msgs/msg/JointTrajectory`）。
+它在 ROS 2 侧插值并超时保持，再唯一转发到本节的 `/joint_command`；正式
+`controller_manager`/`joint_trajectory_controller` 运行门禁尚未完成。
+
 ## 6. ROS 2 运行环境和验证
 
 ROS 2、Isaac Sim 和测试节点在同一个 FASIM 容器内运行，不启动额外 DDS 容器。当前

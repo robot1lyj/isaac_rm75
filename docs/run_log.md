@@ -4,6 +4,22 @@
 
 ## 2026-08-21
 
+- 阶段 E 的兼容轨迹后端已完成真实 v002 联调：`control/rm75_trajectory_backend_core.py`
+  接收标准 `/rm75_joint_trajectory_controller/joint_trajectory`，以短时插值/超时保持
+  唯一发布 `/joint_command`；这只是 FASIM 缺少 `controller_manager` 时的过渡后端，
+  不宣称已经完成正式 `joint_trajectory_controller`。宿主机 30 项测试、镜像门禁和
+  ROS 2 包静态门禁均通过。
+- 4090 独占 Isaac Sim 容器使用内部 Jazzy Bridge（`ROS_DISTRO=jazzy`、
+  `rmw_fastrtps_cpp`、Jazzy `PYTHONPATH/LD_LIBRARY_PATH`），`scripts/test_rm75_target_pipeline_v002.py`
+  输出 `RM75_TARGET_PIPELINE_V002_SMOKE_OK`；15-DOF articulation 的
+  `joint1_delta=0.079996 rad`、`gripper_delta=0.299790 rad`，后端实际收到轨迹并发布
+  `/joint_command`。最终使用的派生镜像为
+  `sha256:7906d0ddbc4ff95299ed333e7dcb38acb1945c982d8545c8543c4154b2ee9c4b`，离线
+  wheelhouse 构建后已清理，远端 Git 工作树干净。
+- 联调后恢复 4090 WebRTC GUI：容器 `reverent_chaum` 使用
+  `fasim-isaac:5.1.0-rm75`，日志到 `Isaac Sim Full Streaming Version: 5.1.0-rc.19`、
+  `rclpy loaded`、`app ready`，49100/TCP 已监听。正式 `controller_manager`/fake
+  hardware、VR→Mink→Isaac 全链路和 MimicGen recorder 仍是后续门禁。
 - 4090 重启后恢复审计通过：`fasim-isaac:5.1.0` 与 `fasim-isaac:5.1.0-rm75` 均在，GPU
   为 RTX 4090 D（49,140 MiB），旧 GUI 容器已退出；用派生镜像重新启动空白 WebRTC
   GUI，容器到 `app ready`，49100/TCP 监听正常，ROS 2 Bridge 内部 Jazzy `rclpy`

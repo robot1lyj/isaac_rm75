@@ -2,6 +2,25 @@
 
 本文件是问题、根因、最终修复和防复发检查项的唯一归属。按问题追加，避免记录长终端输出。
 
+## ROS2-20260821-05 阶段 E headless 轨迹后端联调竞态
+
+- 状态：已修复；4090 派生镜像内真实 v002 smoke 已通过。
+- 现象：直接用 Docker 默认 entrypoint 启动 Python smoke 时，脚本没有执行；改用
+  `--entrypoint /isaac-sim/python.sh` 后，Bridge 还曾因缺少内部 Jazzy 的环境路径而失败；
+  场景加载后立即初始化 articulation 会出现 `No USD stage attached`；分别对后端和测试
+  节点调用 `spin_once` 时，后端虽发布命令但测试端收不到 `/joint_command`。
+- 根因：`runheadless.sh` 不是 Python entrypoint；Bridge 的 Jazzy fallback 需要显式
+  `ROS_DISTRO=jazzy`、`RMW_IMPLEMENTATION=rmw_fastrtps_cpp`、内部 `rclpy` 的
+  `PYTHONPATH` 和库目录；headless Kit 在 `Play` 前几帧才把 `PhysicsScene` 附着给 PhysX；
+  单独 spin 两个节点让同一进程中的 DDS 回调交付出现竞态。
+- 修复：smoke 固定使用 Python entrypoint 和 Jazzy 环境；`Play` 后等待 30 个 Kit 更新帧
+  再初始化 `Articulation`；后端与测试节点加入同一个 `SingleThreadedExecutor`。最终
+  `RM75_TARGET_PIPELINE_V002_SMOKE_OK`，`joint1_delta=0.079996`、夹爪
+  `0.299790 rad`。
+- 防复发：所有独占 Isaac headless ROS 2 门禁先确认唯一 Kit 进程、正确 entrypoint、
+  Jazzy 环境、stage load 完成和 Play 后 PhysX 附着；多节点 smoke 使用共享 executor，
+  不把“后端核心单测通过”当作 Isaac topic 闭环通过。
+
 ## DEP-20260820-02 4090 派生镜像构建时无法解析 PyPI
 
 - 状态：已绕过并验证；4090 已生成 `fasim-isaac:5.1.0-rm75`，远端容器运行门禁通过。

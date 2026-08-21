@@ -5,7 +5,7 @@ RM75 Mink 的派生镜像定义在 `docker/Dockerfile.fasim-isaac-rm75`，标签
 `fasim-isaac:5.1.0-rm75`，只有显式构建并完成门禁后才切换运行入口。基础镜像内
 `/isaac-sim/VERSION` 为 `5.1.0-rc.19+release.26219.9c81211b.gl`，Python 为
 3.11.13，并包含 Humble/Jazzy bridge、`isaacsim.ros2.bridge` 和
-`isaacsim.ros2.urdf`。内置 Humble `rclpy` 和常用消息实测可创建节点并发布消息，
+`isaacsim.ros2.urdf`。内置 Humble/Jazzy `rclpy` 和常用消息实测可创建节点并发布消息，
 第一阶段用单个 FASIM 容器完成 ROS 2 模型导入和控制；镜像不含 `ros2` CLI、
 `robot_state_publisher`、`xacro`、RViz2 或 MoveIt 2。宿主机 Ubuntu 20.04 只有
 ROS 1 Noetic，不作为 ROS 2 运行环境。ROS 2-first 重建路线见
@@ -77,6 +77,26 @@ hardware interface 调用。
 并提供 `/rm75/controller/estop`。这只是验证控制语义和 Isaac topic 边界的桥接节点；
 正式版本仍要替换为 `ros2_control` `ControllerInterface` + `SystemInterface`，不把该
 节点当作最终 controller_manager 插件。
+
+阶段 E 兼容轨迹后端为 `control/rm75_trajectory_backend_node.py`：它接收正式目标适配器
+输出的 `/rm75_joint_trajectory_controller/joint_trajectory`（标准
+`trajectory_msgs/msg/JointTrajectory`），在 ROS 2 侧做短时插值、超时保持，再唯一发布
+Isaac `/joint_command`。它已经在 4090 的 v002 场景完成 joint1/夹爪 live 门禁，但仍是
+过渡层；正式 `ros2_control/controller_manager` 和 `joint_trajectory_controller` 尚未
+安装到 FASIM 镜像。
+
+独占 headless 联调命令（必须先停止 WebRTC GUI，使用唯一 Isaac 进程）如下：
+
+```bash
+ROS_DISTRO=jazzy RMW_IMPLEMENTATION=rmw_fastrtps_cpp \
+PYTHONPATH=/isaac-sim/exts/isaacsim.ros2.bridge/jazzy/rclpy:$PYTHONPATH \
+LD_LIBRARY_PATH=/isaac-sim/exts/isaacsim.ros2.bridge/jazzy/lib:$LD_LIBRARY_PATH \
+/isaac-sim/python.sh scripts/test_rm75_target_pipeline_v002.py
+```
+
+容器命令还必须指定 `--entrypoint /isaac-sim/python.sh`；`Play` 后测试等待 PhysX
+附着，再用共享 ROS 2 executor 驱动 backend 和测试节点。当前最终镜像为
+`fasim-isaac:5.1.0-rm75`（4090 SHA-256 见 `docs/run_log.md`）。
 
 ### VR 输入层（阶段 D）
 
@@ -420,9 +440,9 @@ LD_LIBRARY_PATH=/isaac-sim/exts/isaacsim.ros2.bridge/jazzy/lib:$LD_LIBRARY_PATH
 [Physics Fundamentals 5.1.0](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/physics/simulation_fundamentals.html)、
 [Robot Assembler 5.1.0](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/robot_setup/assemble_robots.html)。
 
-## 4090 WebRTC 当前状态（2026-08-20）
+## 4090 WebRTC 当前状态（2026-08-21）
 
-核心服务器上的 `fasim-isaac:5.1.0` GUI 容器由 `scripts/run_isaac_gui.sh` 启动，保持
+核心服务器上的 `fasim-isaac:5.1.0-rm75` GUI 容器由 `scripts/run_isaac_gui.sh` 启动，保持
 空白 Stage，不自动加载场景。启动成功的判据是日志出现 `Streaming server started`、
 `app ready` 和 `Isaac Sim Full Streaming App is loaded.`，并且 TCP `49100` 正在监听。
 Mac 客户端填写 `172.31.7.235` 即可连接，媒体端口按 NVIDIA 5.1.0 文档使用 UDP

@@ -5,9 +5,9 @@
 状态：已获批准；阶段 A 的静态描述/规划基线已完成，但 USD/真机的 joint7 与末端外参
 标定尚未闭合。阶段 B 的无 ROS 依赖控制核心、目标适配器和正式 `ros2_control`
 bringup 契约已落地，阶段 C 的 Mink 模型/配置/ROS shell 已落地，阶段 D 的
-VRP1/WebSocket/握把锚定输入层及臂部/夹爪目标合并已落地。当前位于阶段 D 源码门禁
-完成、准备进入阶段 E 仿真后端接线的位置；Controller Manager 运行门禁、VR+Mink
-实际 ROS 闭环、仿真/真机后端接线和 MimicGen 数据链尚未完成。
+VRP1/WebSocket/握把锚定输入层及臂部/夹爪目标合并已落地。阶段 E 的 FASIM 兼容轨迹
+后端和 v002 Isaac+ROS 2 live 门禁已完成；正式 Controller Manager/fake hardware、
+VR+Mink 实际 ROS 闭环、真机后端接线和 MimicGen 数据链尚未完成。
 
 ## 1. 决策摘要
 
@@ -326,13 +326,16 @@ accept 单元门禁；仍需在完整 ROS 2 工作区启动节点并接入 Isaac
 验收：无 Isaac 时能看到稳定 Pose/输入状态；接入 Mink 后能连续输出 q target；
 松手、断线、急停都进入安全状态。
 
-### 阶段 E：仿真/真机双后端（第五步，下一执行阶段）
+### 阶段 E：仿真/真机双后端（第五步，兼容后端子步已完成）
 
-- 当前第一子步新增 `control/rm75_trajectory_backend_core.py` 与
+- 已新增 `control/rm75_trajectory_backend_core.py` 与
   `control/rm75_trajectory_backend_node.py`：在 FASIM 缺少 Controller Manager 时，
   接收目标适配器生成的标准 `JointTrajectory`，做短时插值/超时保持，并唯一发布
   Isaac `/joint_command`；它是兼容后端，不冒充正式 `joint_trajectory_controller`。
-- 仿真后端接当前 v002，先做单关节、七轴、夹爪和手柄接触阶跃测试；
+- 兼容仿真后端已在当前 v002 完成 15-DOF articulation 的 joint1/夹爪运动 live 门禁；
+  手柄接触力、滑移和视觉穿模仍需单独物理验收。
+- 下一步是把同一上游契约切换到正式 `controller_manager`/fake hardware，并补充
+  VR+Mink→trajectory→Isaac 的完整 ROS 进程门禁；
 - 再接 RealMan 官方 ROS2 驱动/硬件适配器，保持上层话题和 Mink 不变；
 - 最后增加 TF、D405 图像、reset/step 和 MimicGen recorder。
 

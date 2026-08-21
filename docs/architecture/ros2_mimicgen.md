@@ -77,22 +77,19 @@ isaacsim.ros2.urdf  ──► USD asset layers
 
 镜像内嵌 Humble/Jazzy ROS 2 runtime，设置同一发行版 bridge 的 `LD_LIBRARY_PATH` 和
 `PYTHONPATH` 后，`/isaac-sim/python.sh` 可使用 `rclpy`、常用消息和 DDS；v002 当前
-实测统一使用 Jazzy，不能混用 Humble/Jazzy 的库路径。镜像没有 `ros2` CLI、完整的
-`ros2_control/controller_manager`、`mink`、`robot_state_publisher`、`xacro`、RViz2
-或 MoveIt 2。因此固定基础镜像第一阶段仍用单个 FASIM 容器做 ROS 2 bridge 和最小 smoke test，
-先实现与正式 `ros2_control` 相同的 RM75 控制契约；具备完整 ROS 2 workspace 后再
-启用 `joint_state_topic_hardware_interface`/Controller Manager，不擅自重建当前镜像。
-Mink 节点的模型和坐标契约已经落在 `ros2_ws/src/rm75_mink_ik/`，但实际求解仍需要
-在派生 FASIM 镜像中使用兼容的 `mujoco` 与 `mink` Python 依赖；定义见
-`docker/Dockerfile.fasim-isaac-rm75`，本机与 4090 的模型/零误差 QP 门禁已经通过。
-基础镜像仍没有 `ros2_control/controller_manager`，因此这不等于正式 ROS 2 控制器闭环。
+实测统一使用 Jazzy，不能混用 Humble/Jazzy 的库路径。基础镜像没有 `ros2` CLI、完整的
+`ros2_control/controller_manager`、`robot_state_publisher`、`xacro`、RViz2 或 MoveIt 2；
+派生 `fasim-isaac:5.1.0-rm75` 额外包含 `mujoco==3.3.6`、`mink==1.1.0` 和阶段 E
+兼容轨迹后端。因此当前仍在单个 FASIM 容器内运行 bridge、Mink 和兼容 backend；具备
+完整 ROS 2 workspace 后再启用 `joint_state_topic_hardware_interface`/Controller Manager，
+不把兼容 backend 写成正式控制器已安装。
 
 ## 实施阶段和门禁
 
 当前执行位置（2026-08-21）：A 的静态描述/规划基线已完成但标定未闭合，B/C/D 的
-控制核心、Mink、VR 输入和目标合并源码门禁已完成；下一步进入 E 的完整 ROS 2
-Controller Manager/fake hardware 与 Isaac 后端接线。VR+Mink+Isaac 真实 ROS 闭环和
-MimicGen 录制仍未验收。
+控制核心、Mink、VR 输入和目标合并源码门禁已完成，E 的兼容轨迹后端已通过真实 v002
+Isaac+ROS 2 live 门禁；下一步进入正式 ROS 2 Controller Manager/fake hardware、
+VR+Mink+Isaac 全链路和 MimicGen 录制验收。
 
 ### A. 描述包与规划场景（静态完成，标定未闭合）
 
