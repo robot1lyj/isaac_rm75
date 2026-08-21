@@ -12,11 +12,23 @@ gripper joint.
 from __future__ import annotations
 
 import argparse
+import os
 from pathlib import Path
 import sys
 from typing import Any
 
 import numpy as np
+
+# Isaac Sim 5.1's internal ROS 2 bridge documents these values for the
+# fallback Jazzy libraries.  Set them before importing SimulationApp so a
+# direct ``--entrypoint /isaac-sim/python.sh`` smoke has the same environment
+# as the GUI launcher.
+_ROS2_LIB = "/isaac-sim/exts/isaacsim.ros2.bridge/jazzy/lib"
+os.environ.setdefault("ROS_DISTRO", "jazzy")
+os.environ.setdefault("RMW_IMPLEMENTATION", "rmw_fastrtps_cpp")
+_ld_library_path = os.environ.get("LD_LIBRARY_PATH", "")
+if _ROS2_LIB not in _ld_library_path.split(":"):
+    os.environ["LD_LIBRARY_PATH"] = f"{_ROS2_LIB}:{_ld_library_path}" if _ld_library_path else _ROS2_LIB
 
 from isaacsim import SimulationApp
 
@@ -79,6 +91,8 @@ def main() -> int:
         else:
             raise TimeoutError("v002 stage did not finish loading")
         stage = context.get_stage()
+        stage.Load()
+        print("RM75_TARGET_PIPELINE_STAGE_LOADED", flush=True)
         required = (
             "/World/RM75Mount/RM75/root_joint",
             "/Graph/ROS_JointStates/PublisherJointState",
@@ -97,6 +111,7 @@ def main() -> int:
         arm = Articulation(prim_paths_expr="/World/RM75Mount/RM75", name="target_pipeline_arm")
         arm.initialize()
         dof_names = list(arm.dof_names)
+        print(f"RM75_TARGET_PIPELINE_ARM_DOFS {dof_names}", flush=True)
         if len(dof_names) != 15 or "gripper_joint" not in dof_names:
             raise RuntimeError(f"unexpected v002 DOFs: {dof_names}")
 
