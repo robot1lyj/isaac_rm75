@@ -1,0 +1,30 @@
+rm75_vr_teleop:
+  ros__parameters:
+    controller_side: right
+    base_frame: base_footprint
+    ee_pose_topic: /rm75/ee_pose
+    ee_pose_timeout_sec: 0.25
+    ee_target_topic: /rm75/ee_target
+    gripper_target_topic: /rm75/gripper_target
+    status_topic: /rm75/vr_status
+    gripper_joint_name: gripper_joint
+    process_hz: 90.0
+    input_timeout_sec: 0.25
+    # Quest/WebXR controller frame -> RM75 base frame.
+    vr_to_world_rpy_deg: [90.0, 0.0, -90.0]
+    translation_scale: 0.8
+    gripper_closed_position: 0.0
+    gripper_open_position: 0.85
+    gripper_open_snap_trigger: 0.05
+    gripper_close_snap_trigger: 0.50
+    gripper_command_min_interval_s: 0.10
+    gripper_command_immediate_delta: 0.25
+    position_smoothing_tau_s: 0.012
+    rotation_smoothing_tau_s: 0.018
+    position_step_limit_m: 0.025
+    rotation_step_limit_deg: 5.0
+    step_limit_min_gap_s: 0.06
+    step_limit_recovery_s: 0.06
+    grip_release_debounce_s: 0.20
+    direct_websocket_host: 0.0.0.0
+    direct_websocket_port: 8443

@@ -19,9 +19,12 @@ def main() -> int:
         "FROM ${BASE_IMAGE}",
         "ARG BASE_IMAGE=fasim-isaac:5.1.0",
         "COPY --chown=ubuntu:ubuntu control ${RM75_ROOT}/control",
+        "control/rm75_vr_teleop_core.py",
         "COPY --chown=ubuntu:ubuntu models/rm75_scout_planning ${RM75_ROOT}/models/rm75_scout_planning",
         "COPY --chown=ubuntu:ubuntu ros2_ws/src ${RM75_ROOT}/ros2_ws/src",
         "rm75_mink_ik/package.xml",
+        "rm75_vr_teleop/package.xml",
+        "rm75_vr_teleop/web/vrp1.js",
         "rm75_control_msgs/msg/JointTarget.msg",
         "COPY docker/requirements.rm75-mink.txt /tmp/requirements.rm75-mink.txt",
         "COPY docker/wheelhouse /tmp/rm75_wheelhouse",
@@ -42,9 +45,13 @@ def main() -> int:
             raise SystemExit(f"RM75_IMAGE_INVALID: missing dependency pin {token!r}")
     for relative in (
         "control/rm75_mink_ik.py",
+        "control/rm75_vr_teleop_core.py",
+        "control/rm75_vr_teleop_node.py",
         "models/rm75_scout_planning/rm75_scout_planning.urdf",
         "ros2_ws/src/rm75_control_msgs/msg/JointTarget.msg",
         "ros2_ws/src/rm75_mink_ik/package.xml",
+        "ros2_ws/src/rm75_vr_teleop/package.xml",
+        "ros2_ws/src/rm75_vr_teleop/web/vrp1.js",
         "scripts/test_rm75_mink_runtime.py",
     ):
         if not (ROOT / relative).is_file():
@@ -56,7 +63,7 @@ def main() -> int:
             "derived_tag": "fasim-isaac:5.1.0-rm75",
             "mink": "1.1.0",
             "mujoco": "3.3.6",
-            "ros_sources": ["rm75_control_msgs", "rm75_ros2_control", "rm75_mink_ik"],
+            "ros_sources": ["rm75_control_msgs", "rm75_ros2_control", "rm75_mink_ik", "rm75_vr_teleop"],
         },
     )
     return 0

@@ -2,7 +2,7 @@
 
 `fasim-isaac:5.1.0` 是 NVIDIA/FaSim 的固定基础镜像，不在仓库里重建。这里的
 `Dockerfile.fasim-isaac-rm75` 只生成一个派生标签，把 RM75 控制核心、规划 URDF、ROS 2
-源包和 Mink 运行依赖放进镜像：
+源包（含 `rm75_vr_teleop`）和 Mink 运行依赖放进镜像：
 
 ```bash
 export ACCEPT_EULA=Y

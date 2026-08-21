@@ -78,6 +78,15 @@ hardware interface 调用。
 正式版本仍要替换为 `ros2_control` `ControllerInterface` + `SystemInterface`，不把该
 节点当作最终 controller_manager 插件。
 
+### VR 输入层（阶段 D）
+
+`control/rm75_vr_teleop_core.py` 和 `ros2_ws/src/rm75_vr_teleop/` 是当前 RM75 单臂
+Quest/WebXR 入口。它在 `0.0.0.0:8443` 接收 84 字节 VRP1 二进制 WebSocket，右手 grip
+首次按下时把手柄锚定到后端提供的 `/rm75/ee_pose`，然后只发布增量
+`/rm75/ee_target`；trigger 另发 `/rm75/gripper_target`。节点不写 `/joint_command`，断流
+或松手会清除锚点。派生镜像 Dockerfile 通过整个 `ros2_ws/src` 和 `control` 目录把该
+包带入镜像，但完整 ROS 2 workspace 构建和 Isaac/Mink 端到端接线仍是后续门禁。
+
 单进程 Isaac+rclpy 闭环门禁为 `scripts/test_rm75_controller_v002.py`。它必须在
 `ROS_DISTRO=jazzy` 和 FASIM Jazzy bridge 环境中运行；该测试将 `/rm75/joint_target`
 送进控制桥，确认 v002 `/joint_command` → PhysX → `/joint_states` 能驱动 `joint1` 和

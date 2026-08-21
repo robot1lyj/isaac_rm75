@@ -1,0 +1,19 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>rm75_vr_teleop</name>
+  <version>0.1.0</version>
+  <description>ROS 2-first Quest/WebXR VRP1 input layer for RM75 teleoperation.</description>
+  <maintainer email="991348580@qq.com">linyongjia</maintainer>
+  <license>Apache-2.0</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <exec_depend>geometry_msgs</exec_depend>
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>rm75_control_msgs</exec_depend>
+  <exec_depend>std_msgs</exec_depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>

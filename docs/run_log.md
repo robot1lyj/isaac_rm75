@@ -2,6 +2,21 @@
 
 本文件只记录有意义的完成结果。精确提交历史、作者和时间以 Git 为准。
 
+## 2026-08-21
+
+- 4090 重启后恢复审计通过：`fasim-isaac:5.1.0` 与 `fasim-isaac:5.1.0-rm75` 均在，GPU
+  为 RTX 4090 D（49,140 MiB），旧 GUI 容器已退出；用派生镜像重新启动空白 WebRTC
+  GUI，容器到 `app ready`，49100/TCP 监听正常，ROS 2 Bridge 内部 Jazzy `rclpy`
+  加载正常。
+- 阶段 D 首版落地：新增 `rm75_vr_teleop` ROS 2 源包、VRP1/WebSocket 无依赖传输、
+  最新帧过滤、握把锚定、平滑/异常帧限步、断流/松手复位、trigger 夹爪映射和最小
+  WebXR 页面；VR 只发布 `/rm75/ee_target` 与 `/rm75/gripper_target`，不写
+  `/joint_command`。
+- 宿主机验证：`python3 -m unittest discover -s tests -v` 共 21 项通过；
+  `python3 scripts/validate_rm75_image.py` 通过并确认 `rm75_vr_teleop` 已纳入派生
+  镜像构建门禁；`git diff --check` 通过。完整 ROS 2 workspace/Isaac/Mink 端到端
+  VR 闭环仍待后续部署门禁。
+
 ## 2026-08-20（RM75 Mink 独立 IK 契约）
 
 - 新增 `control/rm75_mink_ik.py`：MuJoCo/Mink 独立单臂 differential-IK 核心；规划

@@ -48,7 +48,11 @@ COPY --chown=ubuntu:ubuntu scripts/validate_rm75_mink_config.py ${RM75_ROOT}/scr
 COPY --chown=ubuntu:ubuntu scripts/test_rm75_mink_runtime.py ${RM75_ROOT}/scripts/test_rm75_mink_runtime.py
 
 RUN test -f ${RM75_ROOT}/control/rm75_mink_ik.py \
+    && test -f ${RM75_ROOT}/control/rm75_vr_teleop_core.py \
+    && test -f ${RM75_ROOT}/control/rm75_vr_teleop_node.py \
     && test -f ${RM75_ROOT}/ros2_ws/src/rm75_mink_ik/package.xml \
+    && test -f ${RM75_ROOT}/ros2_ws/src/rm75_vr_teleop/package.xml \
+    && test -f ${RM75_ROOT}/ros2_ws/src/rm75_vr_teleop/web/vrp1.js \
     && test -f ${RM75_ROOT}/ros2_ws/src/rm75_control_msgs/msg/JointTarget.msg \
     && test -f ${RM75_ROOT}/scripts/test_rm75_mink_runtime.py \
     && ${RM75_PYTHON} ${RM75_ROOT}/scripts/test_rm75_mink_runtime.py

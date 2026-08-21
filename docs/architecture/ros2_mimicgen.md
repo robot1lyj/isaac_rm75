@@ -113,7 +113,10 @@ joint7 的 USD/官方 Xacro 原点差异在校准前必须保持显式记录，�
 先单关节低速命令，再七轴同步，再夹爪开合；确认 `/joint_states`、`/tf`、相机 RGB
 和 clock。每次控制修改都要有停止/复位路径和真实渲染验收。
 
-Mink 接入顺序固定为：`/joint_states` → `/rm75/ee_target` →
+VR 输入固定由 `rm75_vr_teleop` 结束在中性 ROS 2 目标：Quest/WebXR 的 VRP1/WebSocket
+先经过握把锚定和断流保护，发布 `/rm75/ee_target`（以及夹爪支路
+`/rm75/gripper_target`），不直接写 `/joint_command`。Mink 接入顺序固定为：
+`/joint_states` → `/rm75/ee_target` →
 `control/rm75_mink_ik_node.py` → `/rm75/joint_target` →
 `control/rm75_target_adapter_node.py` → 标准 JTC → Isaac `/joint_command`。Mink 不得
 绕过目标适配器直接写仿真话题。

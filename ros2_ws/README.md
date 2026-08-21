@@ -11,6 +11,8 @@
 - `rm75_mink_ik`：独立于 Isaac Sim/硬件的 Mink differential-IK 参数和 ROS 2 接口；
   求解器代码在 `control/rm75_mink_ik.py`，节点 shell 在
   `control/rm75_mink_ik_node.py`，输出中性的 `/rm75/joint_target`。
+- `rm75_vr_teleop`：Quest/WebXR 的 84 字节 VRP1/WebSocket 输入层；输出
+  `/rm75/ee_target` 和 `/rm75/gripper_target`，不直接写 Isaac `/joint_command`。
 
 构建需要完整的 ROS 2/`colcon` 环境。当前 `fasim-isaac:5.1.0` 只有 Isaac Sim 内嵌
 bridge runtime，没有 `ros2_control`/`controller_manager`，所以不能在当前镜像中把这份

@@ -3,8 +3,9 @@
 日期：2026-08-20
 
 状态：已获批准；阶段 A 已完成，阶段 B 的无 ROS 依赖控制核心、目标适配器和正式
-`ros2_control` bringup 契约已落地，阶段 C 的 Mink 模型/配置/ROS shell 已落地；
-VR、Mink 实际求解依赖和 Controller Manager 运行门禁尚未完成。
+`ros2_control` bringup 契约已落地，阶段 C 的 Mink 模型/配置/ROS shell 已落地，阶段 D
+已落地 VRP1/WebSocket/握把锚定输入层；Controller Manager 运行门禁、VR+Mink 实际
+ROS 闭环和仿真后端接线尚未完成。
 
 ## 1. 决策摘要
 
@@ -297,9 +298,17 @@ root；夹爪独立图暂保留为兼容 smoke test，后续标记为 legacy。
 
 ### 阶段 D：VR 遥操作（第四步）
 
-- 只迁移 WebXR/VRP1/WebSocket、最新帧消费、握把锚定、trigger 夹爪映射；
-- 单臂 RM75 配置，默认不迁移 OpenArm authority、DM-MC02、Piper/CAN 代码；
-- VR 输出 Pose，不直接发布 Isaac `/joint_command`。
+- 已迁移到 `control/rm75_vr_teleop_core.py` 与 `control/rm75_vr_teleop_node.py`：
+  WebXR/VRP1/WebSocket、最新帧消费、握把锚定、平滑/异常帧限步、输入断流保护和
+  trigger 夹爪映射；源包入口是 `ros2_ws/src/rm75_vr_teleop/`。
+- 单臂 RM75 默认消费右手控制器，不迁移 OpenArm authority、DM-MC02、Piper/CAN 或
+  真机硬件代码；当前夹爪目标使用单独的 `/rm75/gripper_target` 中性支路，等待后续
+  单写入者 mux 合并到控制器。
+- VR 输出 `/rm75/ee_target` PoseStamped，不直接发布 Isaac `/joint_command`；
+  `ee_pose_topic=/rm75/ee_pose` 由 sim/real 后端提供锚点时刻的末端测量位姿。
+
+宿主机已通过 VRP1 解码、乱序帧过滤、锚定增量、释放 debounce 和 WebSocket RFC
+accept 单元门禁；仍需在完整 ROS 2 工作区启动节点并接入 Isaac/Mink 做端到端验收。
 
 验收：无 Isaac 时能看到稳定 Pose/输入状态；接入 Mink 后能连续输出 q target；
 松手、断线、急停都进入安全状态。

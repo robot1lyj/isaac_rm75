@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>RM75 WebXR Teleop</title>
+  <style>
+    body { font: 16px system-ui, sans-serif; max-width: 42rem; margin: 2rem auto; padding: 0 1rem; background: #111827; color: #f9fafb; }
+    label { display: block; margin-top: 1rem; }
+    input, button { font: inherit; padding: .55rem .7rem; border-radius: .45rem; border: 1px solid #4b5563; }
+    input { width: 100%; box-sizing: border-box; background: #1f2937; color: #fff; }
+    button { margin: 1rem .4rem 0 0; cursor: pointer; background: #2563eb; color: #fff; border: 0; }
+    pre { white-space: pre-wrap; background: #030712; padding: .8rem; min-height: 5rem; }
+  </style>
+</head>
+<body>
+  <h1>RM75 WebXR Teleop</h1>
+  <p>先连接 8443 WebSocket，再进入 VR。按住手柄 grip 才会建立末端锚点。</p>
+  <label>VRP1 WebSocket 地址
+    <input id="wsUrl" autocomplete="off">
+  </label>
+  <button id="connect">连接 VR 输入</button>
+  <button id="enterVr">进入 VR / 开始追踪</button>
+  <pre id="status">未连接</pre>
+  <script src="vrp1.js"></script>
+</body>
+</html>
