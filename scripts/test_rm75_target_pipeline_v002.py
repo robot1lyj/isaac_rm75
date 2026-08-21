@@ -80,6 +80,7 @@ def main() -> int:
         # The Isaac Sim Python environment only exposes rclpy and generated
         # ROS messages after the ROS 2 bridge extension is enabled.
         import rclpy
+        from rclpy.executors import SingleThreadedExecutor
         from builtin_interfaces.msg import Duration
         from rclpy.node import Node
         from sensor_msgs.msg import JointState
@@ -135,6 +136,9 @@ def main() -> int:
             rclpy.init(args=None)
         backend = Rm75TrajectoryBackendNode(rclpy, Node, JointState, JointTrajectory, String)
         test_node = rclpy.create_node("rm75_target_pipeline_v002_smoke_test")
+        executor = SingleThreadedExecutor()
+        executor.add_node(backend._node)
+        executor.add_node(test_node)
         target_pub = test_node.create_publisher(
             JointTrajectory,
             "/rm75_joint_trajectory_controller/joint_trajectory",
@@ -185,8 +189,7 @@ def main() -> int:
 
         def spin_frame() -> None:
             app.update()
-            rclpy.spin_once(backend._node, timeout_sec=0.0)
-            rclpy.spin_once(test_node, timeout_sec=0.0)
+            executor.spin_once(timeout_sec=0.0)
 
         for _ in range(args.warmup_frames):
             spin_frame()
