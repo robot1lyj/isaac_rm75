@@ -90,12 +90,18 @@ def main() -> int:
         context.open_stage(args.scene)
         for update_count in range(2000):
             app.update()
-            if update_count >= 5 and context.get_stage_loading_status()[2] == 0:
+            stage = context.get_stage()
+            if (
+                update_count >= 5
+                and stage is not None
+                and context.get_stage_loading_status()[2] == 0
+            ):
                 break
         else:
             raise TimeoutError("v002 stage did not finish loading")
         stage = context.get_stage()
-        stage.Load()
+        if stage is None:
+            raise RuntimeError("v002 stage was not attached after asynchronous load")
         print("RM75_TARGET_PIPELINE_STAGE_LOADED", flush=True)
         required = (
             "/World/RM75Mount/RM75/root_joint",
