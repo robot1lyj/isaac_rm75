@@ -1,143 +1,77 @@
-# 重启架构：ROS 2-first → Isaac Sim → MimicGen
+# 纯仿真架构：ROS 2 遥操作 → Isaac Sim 冰壶任务 → Isaac Lab Mimic
 
-## 当前结论
+## 已确定边界
 
-这是 2026-08-11 起的唯一新路线。Isaac Sim 固定为 `fasim-isaac:5.1.0`，模型描述和
-控制入口统一放在 ROS 2；最终交付不是一次手工抓放，而是能被 MimicGen/robomimic
-重复 reset、回放、生成和验收的数据环境。
+- 产品只运行在 Isaac Sim，不开发或验收真机驱动、硬件接口和 sim/real 切换。
+- 当前唯一任务是固定 Scout Mini 上的 RM75 + OmniPicker 操作冰壶手柄。
+- Isaac Sim 固定为 5.1.0；计划接入与其匹配的 Isaac Lab 2.3.2，不跟随 6.0 的
+  `develop/main` API。
+- VR、Mink 和 ROS 2 控制代码继续保留；旧水果任务入口已从当前工作树移除。
+- Mimic 接入仍处于讨论阶段；本轮不实现环境或生成器代码。
 
-旧的 FASIM Inspire 抓放脚本、临时约束、旧组合场景和旧 HDF5 导出器保留在仓库中
-作为迁移证据，但均标为 legacy，不得作为新功能的默认入口。历史提交不改写。
+详细方案比较、理由和待确认项见
+[`2026-08-24-curling-mimicgen-integration.md`](../plans/2026-08-24-curling-mimicgen-integration.md)，
+VR 当前链路见 [`vr_teleop.md`](vr_teleop.md)。
 
-## 默认部署位置
+## 当前代码架构核查
 
-核心开发服务器为 `isaac4090-manba`（`manba@172.31.7.235`），代码唯一位于
-`/home/manba/lyj/isaac_sim`，固定镜像为 `fasim-isaac:5.1.0`。Isaac Sim、ROS 2、
-传感器和 MimicGen 的开发与验证默认在该服务器完成；本机仅负责同步代码和备用
-检查。ROS 2 description、Isaac Sim 和控制节点优先放在同一个 FASIM 容器内，避免
-没有必要的跨容器 DDS 链路。
+| 层 | 当前实现 | 已知状态 |
+| --- | --- | --- |
+| 场景 | `build_rm75_scout_curling_scene_v002.py`、v002 validator | 单 articulation、接触材料和 ROS 2 图有静态门禁 |
+| 规划模型 | `models/rm75_scout_planning/` | 固定底盘、七轴、夹爪/相机和 primitive 碰撞模型已存在 |
+| VR 输入 | `rm75_vr_teleop` + `control/rm75_vr_teleop_*` | 协议/锚定单测通过，Quest 到 Isaac 全链未验收 |
+| IK | `rm75_mink_ik` + `control/rm75_mink_ik*` | 离线模型与派生镜像门禁通过 |
+| 目标合并 | `rm75_target_mux` | 防止夹爪消息续命过期臂目标，单元门禁通过 |
+| 连续目标 | target adapter + trajectory compatibility backend | v002 joint1/夹爪 live 门禁通过 |
+| Mimic 环境 | 无 | 没有 `ManagerBasedRLMimicEnv`、reset/step、任务注册 |
+| 数据录制 | 无当前入口 | 旧水果 HDF5 导出器已移除，不能作为新数据格式基础 |
 
-## 目标数据流
+## 当前可用控制链
 
 ```text
-VR teleop / controller / Mink IK (ROS 2)
-        │ stable RM75 topics
-        ▼
-ROS 2 description (URDF expanded from Xacro)
-        │ robot_description parameter
-        ▼
-planning URDF + planning_scene.json
-        │ FK / Mink local collision avoidance
-        ▼
-isaacsim.ros2.urdf  ──► USD asset layers
-                          visual / physics / robot config / sensors
-                                  │ reference
-                                  ▼
-                         task scene + fruit props
-                                  │
-                   ROS 2 bridge: joint, TF, camera, clock
-                                  │
-                ROS 2 controller / recorder / reset service
-                                  ▼
-             robomimic-compatible demonstrations + datagen_info
-                                  │
-                                  ▼
-                    MimicGen environment + generated episodes
+Quest/WebXR
+  → VRP1/WebSocket
+  → /rm75/ee_target + /rm75/gripper_target
+  → Mink
+  → /rm75/joint_target
+  → target mux
+  → target adapter
+  → JointTrajectory compatibility backend
+  → /joint_command
+  → Isaac Articulation Controller / PhysX drive
+  ← /joint_states
 ```
 
-## 分层职责
+这条链证明了 ROS 2 目标可以驱动仿真，但还不能录制 Mimic 源示教，因为缺少：
 
-1. **ROS 2 description**：长期维护 RM75 七轴、OmniPicker 夹爪、D405 固定关节、limits、
-   mimic、visual、collision、质量和惯量。Xacro 只在开发机展开；镜像当前没有
-   `xacro`/`robot_state_publisher`，所以导入阶段使用已验证的 URDF 和项目 rclpy
-   parameter node。阶段 A 的可运行规划基线在
-   `models/rm75_scout_planning/`，其中 `base_footprint → Scout → RM75` 是固定链，
-   只用 primitive collision，不替代最终真机 description。
-2. **Planning model/scene**：规划 URDF 保留小车高度、RM75 安装偏移、夹爪/相机固定
-   link 和关节链；`planning_scene.json` 记录底盘/支架/地面/冰壶手柄的简化碰撞盒、
-   safety margin、忽略碰撞对和允许的手柄接触对。Scout 第一阶段没有轮子自由度；
-   后续移动底盘由 Nav2/底盘控制器单独提供位姿，不让 Mink 一开始同时求轮子和机械臂。
-3. **USD asset**：只承载导入结果和 Isaac Sim 必需的 PhysX/Articulation 配置，
-   physics layer 与 visual layer 分开；不把水果任务逻辑写进机器人资产。
-4. **Task scene**：reference 机器人资产，建立货架、桌面、水果、碰撞、灯光、
-   场景相机和末端相机；相机外参固定，不能运行时追踪水果。
-5. **ROS 2 control**：Action Graph 发布 `/joint_states`、`/tf`、相机话题并接收
-   `/joint_command`；正式 ROS 2 侧采用标准 `joint_trajectory_controller`，上游
-   `rm75_target_adapter` 负责目标保持、轨迹平滑、限位、watchdog 和急停；官方
-   `joint_state_topic_hardware_interface/JointStateTopicSystem` 只负责标准接口到
-   Isaac 话题的传输，PhysX drive 只作为仿真执行端内环。Isaac Sim 的 Python
-   controller 只能作为测试工具，不是产品控制入口。当前源包契约位于
-   `ros2_ws/src/rm75_ros2_control/`，完整决策见
-   `docs/decisions/2026-08-20-rm75-decoupled-control.md`。
-6. **MimicGen adapter**：实现环境的 `reset/step`、观测、动作、对象位姿、目标位姿、
-   gripper action、subtask signals 和 success；动作到目标位姿的换算必须可逆并逐帧
-   验证，不能把远端航点冒充单步控制。
+1. `/rm75/ee_pose` 的正式仿真发布者和完整 VR 实机门禁；
+2. 与物理步严格对齐的 action/observation 采样；
+3. 冰壶、手柄、目标区的结构化位姿；
+4. 可重复 reset、随机化和 settle；
+5. 子任务边界、成功/失败/超时判定；
+6. Isaac Lab Recorder/Mimic 所需的数据环境和回放门禁。
 
-## 当前容器边界
+## 为什么暂不把正式 Controller Manager 当成 Mimic 前置条件
 
-镜像内嵌 Humble/Jazzy ROS 2 runtime，设置同一发行版 bridge 的 `LD_LIBRARY_PATH` 和
-`PYTHONPATH` 后，`/isaac-sim/python.sh` 可使用 `rclpy`、常用消息和 DDS；v002 当前
-实测统一使用 Jazzy，不能混用 Humble/Jazzy 的库路径。基础镜像没有 `ros2` CLI、完整的
-`ros2_control/controller_manager`、`robot_state_publisher`、`xacro`、RViz2 或 MoveIt 2；
-派生 `fasim-isaac:5.1.0-rm75` 额外包含 `mujoco==3.3.6`、`mink==1.1.0` 和阶段 E
-兼容轨迹后端。因此当前仍在单个 FASIM 容器内运行 bridge、Mink 和兼容 backend；具备
-完整 ROS 2 workspace 后再启用 `joint_state_topic_hardware_interface`/Controller Manager，
-不把兼容 backend 写成正式控制器已安装。
+项目已经只做仿真。正式 `ros2_control/controller_manager` 仍可改善标准化启动和状态
+管理，但它不能自动提供 Mimic 所需的同步 `env.step()`、对象位姿、reset 或成功判定。
+当前兼容轨迹后端已经保留标准 `JointTrajectory` 边界并通过 live 门禁，所以先用它完成
+VR 全链更划算；是否安装正式 Controller Manager 不应阻塞 Mimic 环境设计。
 
-## 实施阶段和门禁
+## 下一阶段顺序
 
-当前执行位置（2026-08-21）：A 的静态描述/规划基线已完成但标定未闭合，B/C/D 的
-控制核心、Mink、VR 输入和目标合并源码门禁已完成，E 的兼容轨迹后端已通过真实 v002
-Isaac+ROS 2 live 门禁；下一步进入正式 ROS 2 Controller Manager/fake hardware、
-VR+Mink+Isaac 全链路和 MimicGen 录制验收。
+1. 共同确认讨论稿里的命令路径、第一版任务定义、动作频率和随机化范围。
+2. 冻结 v002 的 Prim、关节、相机、物理步和成功判定契约。
+3. 跑通 VR → Mink → Isaac 的完整冰壶遥操作，不录正式数据。
+4. 实现单环境、状态观测版 `reset/step/success`。
+5. 用 VR 录制并回放少量成功源示教。
+6. 标注子任务，先生成 1 集，再做小批量。
+7. 状态数据稳定后再启用 D405/全局 RGB，建立独立 visuomotor 数据集。
 
-### A. 描述包与规划场景（静态完成，标定未闭合）
+## 官方版本依据
 
-取得 RM75 权威 URDF/Xacro；保留 `models/rm75_scout_planning/` 的固定 Scout 总体规划
-模型；为 OmniPicker、D405 和真实 mesh URI 添加项目描述；展开后检查 link/joint 名称、
-单位、limits、mimic、安装高度和 `robot_description`。第一版静态门禁：
-
-```bash
-python3 scripts/validate_rm75_scout_planning.py
-```
-
-joint7 的 USD/官方 Xacro 原点差异在校准前必须保持显式记录，不能静默覆盖。
-
-### B. ROS 2 导入
-
-用项目 rclpy parameter node 提供 `robot_description`，启用
-`isaacsim.ros2.urdf`，执行 `File > Import from ROS 2 URDF Node`，把生成 USD 保存
-到独立资产目录。导入后运行 Asset Validator，并检查 articulation root、碰撞、
-质量/惯量、drive 和关节方向。
-
-### C. ROS 2 控制
-
-先单关节低速命令，再七轴同步，再夹爪开合；确认 `/joint_states`、`/tf`、相机 RGB
-和 clock。每次控制修改都要有停止/复位路径和真实渲染验收。
-
-VR 输入固定由 `rm75_vr_teleop` 结束在中性 ROS 2 目标：Quest/WebXR 的 VRP1/WebSocket
-先经过握把锚定和断流保护，发布 `/rm75/ee_target`（以及夹爪支路
-`/rm75/gripper_target`），不直接写 `/joint_command`。Mink 接入顺序固定为：
-`/joint_states` → `/rm75/ee_target` →
-`control/rm75_mink_ik_node.py` → `/rm75/joint_target`；VR 夹爪的
-`/rm75/gripper_target` 只作为缓存输入 → `rm75_target_mux` → `/rm75/joint_target_merged` →
-`control/rm75_target_adapter_node.py` → 标准 JTC → Isaac `/joint_command`。Mink 不得
-绕过目标适配器直接写仿真话题。
-
-### D. 数据环境
-
-机器人、道具、目标和相机路径固定；reset 必须可重复。录制字段统一为
-`obs/actions/rewards/dones/datagen_info`，每集成功信号和 subtask 信号只能按定义跳变。
-
-### E. MimicGen
-
-为 Isaac Sim 写 robomimic `EnvBase`/MimicGen interface 包装；把 ROS 2 action 映射
-到仿真 step，把仿真状态映射到 `eef_pose`、`object_poses` 和目标位姿。先回放一集
-源示教，再生成一集，最后批量生成并检查碰撞、成功率和字段完整性。
-
-## 暂不做
-
-- 不继续扩展旧 Inspire 临时约束抓放流程。
-- 不把旧 `isaac_sim_raw` HDF5 宣称为官方 MimicGen 数据集。
-- 不在没有 URDF/Xacro 权威来源时凭 USD 层级反推控制模型。
-- 不在当前镜像中擅自安装或重建 MoveIt 2；依赖方案另立功能提交。
+- [Isaac Sim 5.1.0 Release Notes](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/overview/release_notes.html)
+- [Isaac Lab v2.3.2 Release](https://github.com/isaac-sim/IsaacLab/releases/tag/v2.3.2)
+- [Isaac Lab 2.3.2 Mimic/Teleoperation](https://isaac-sim.github.io/IsaacLab/v2.3.2/source/overview/imitation-learning/teleop_imitation.html)
+- [ManagerBasedRLMimicEnv API](https://isaac-sim.github.io/IsaacLab/v2.3.2/source/api/lab/isaaclab.envs.html#isaaclab.envs.ManagerBasedRLMimicEnv)
+- [Isaac Lab Mimic datagen API](https://isaac-sim.github.io/IsaacLab/v2.3.2/source/api/lab_mimic/isaaclab_mimic.datagen.html)

@@ -2,6 +2,19 @@
 
 本文件只记录有意义的完成结果。精确提交历史、作者和时间以 Git 为准。
 
+## 2026-08-24（纯仿真冰壶范围与 Mimic 接入讨论稿）
+
+- 项目范围收敛为固定 Scout Mini + RM75 + OmniPicker + D405 冰壶仿真，不再实施真机
+  后端；项目级旧水果场景、抓放、HDF5 导出和历史相机脚本已从当前工作树移除，共享
+  `robots/`/`environment/fiveages_env/` 子模块未改写。
+- 核查当前代码分层，确认 v002 场景、VR、Mink、mux、目标适配器和兼容轨迹后端均有
+  分段门禁，但还没有 Isaac Lab Mimic environment、同步 reset/step、任务 success、
+  recorder 或 Quest→冰壶完整验收。
+- 形成 Mimic 三种接法的讨论稿并建议“双入口、同一动作契约、模式互斥”：VR 继续走
+  ROS 2，生成/回放在环境内同步 step，并复用或等价验证同一 Mink/限位核心。
+- 本地 30 项控制单测、全部 Python 语法检查和 Markdown diff 检查通过；本轮未安装
+  Isaac Lab、未重建镜像、未运行远程 Isaac Sim。
+
 ## 2026-08-21
 
 - 阶段 E 的兼容轨迹后端已完成真实 v002 联调：`control/rm75_trajectory_backend_core.py`
