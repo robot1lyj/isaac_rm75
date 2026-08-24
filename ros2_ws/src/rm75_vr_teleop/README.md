@@ -1,7 +1,7 @@
 # `rm75_vr_teleop`
 
-这是 RM75 的 ROS 2-first VR 输入层，迁移自真机仓库的 VRP1/WebXR 传输和握把锚定
-语义，但不迁移 OpenArm authority、DM-MC02、Piper/CAN 或硬件控制代码。
+这是 RM75 的 ROS 2-first VR 输入层，复用 VRP1/WebXR 传输和握把锚定语义，但项目
+只面向 Isaac Sim，不包含 OpenArm authority、DM-MC02、Piper/CAN 或硬件控制代码。
 
 ```text
 Quest/WebXR --84-byte VRP1/binary WebSocket--> rm75_vr_teleop
@@ -15,7 +15,7 @@ Quest/WebXR --84-byte VRP1/binary WebSocket--> rm75_vr_teleop
 
 - WebSocket 默认监听 `0.0.0.0:8443`，只接受未分片、带 mask 的二进制 WebSocket 帧；
   payload 必须是 84 字节 `VRP1`。
-- `ee_pose_topic`（默认 `/rm75/ee_pose`）由仿真或真机后端提供当前末端位姿；它是
+- `ee_pose_topic`（默认 `/rm75/ee_pose`）由 Isaac 仿真后端提供当前末端位姿；它是
   握把锚点的测量输入，不是 VR 节点自己做 FK；超过 `ee_pose_timeout_sec` 的旧位姿
   不会被用来建立新锚点。
 - `controller_side` 默认 `right`，RM75 单臂阶段只消费一个控制器。
@@ -43,5 +43,5 @@ ros2 launch rm75_vr_teleop rm75_vr.launch.py
 ## 与当前 Mink/控制器的关系
 
 `/rm75/ee_target` 由 `rm75_mink_ik` 消费，Mink 输出 `/rm75/joint_target` 后再进入
-`rm75_target_adapter`/标准 JTC。VR 层与 Mink、PhysX drive 和 RealMan SDK 解耦，便于
-切换仿真/真机后端及后续 MimicGen 录制。
+`rm75_target_adapter`/轨迹后端。VR 层与 Mink 和 PhysX drive 解耦，便于单独测试并
+作为冰壶源示教入口。

@@ -11,7 +11,7 @@
   joint7 uses 0.115 m, which is the value authored by the current USD.  The
   RealMan public xacro currently lists 0.144 m for its default Link7 variant;
   this difference is recorded in planning_scene.json and must be calibrated
-  before a sim/real equivalence claim is made.
+  before the planning model is declared equivalent to the simulated USD.
 -->
 <robot name="rm75_scout_planning">
   <!-- The first phase fixes the Scout pose; no wheel or cmd_vel joints exist. -->

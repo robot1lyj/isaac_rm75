@@ -1,4 +1,4 @@
-# RM75 + OmniPicker 水果抓取项目
+# 固定 Scout Mini + RM75 + OmniPicker 冰壶仿真项目
 
 当前项目默认在核心开发服务器复用 `fasim-isaac:5.1.0` 镜像，不重建 Isaac Sim 基础镜像。
 RM75 Mink 的派生镜像定义在 `docker/Dockerfile.fasim-isaac-rm75`，标签固定为
@@ -28,7 +28,7 @@ NoMachine 9.8.2 已启用并监听 TCP 4000，SSH 监听 TCP 22；服务器图�
 
 ## 当前重启入口（唯一有效路线）
 
-当前不以既有水果场景或旧抓放脚本作为新功能入口。先建立权威 RM75 + OmniPicker
+当前只维护冰壶任务，不保留旧水果抓放入口。先建立稳定 RM75 + OmniPicker
 ROS 2 description，用镜像内嵌 `rclpy` parameter node 提供 `robot_description`，
 再用 `isaacsim.ros2.urdf` 导入分层 USD，最后用 ROS 2 topic/service 控制和录制。
 最终目标是 robomimic/MimicGen 环境接口和自动生成数据集，阶段门禁写在
@@ -56,8 +56,8 @@ models/rm75_scout_planning/planning_scene.json
 - RM75 `link7 → OmniPicker gripper_base`：`0.0735 m`；
 - 当前 USD `joint7` 原点：`0.115 m`；RealMan 官方 Xacro 默认 Link7：`0.144 m`。
 
-最后一项差异尚未完成真实 USD/真机标定，当前模型状态为
-`usd_derived_pending_physical_calibration`，不能直接宣称为真机最终 URDF。静态门禁：
+最后一项差异说明规划 URDF 仍需针对当前仿真 USD 完成坐标标定；项目不再以真机
+URDF 一致性作为门禁。静态门禁：
 
 ```bash
 python3 scripts/validate_rm75_scout_planning.py
@@ -69,8 +69,8 @@ python3 scripts/validate_rm75_scout_planning.py
 ROS 2 control 阶段的第一层已经有一个不依赖 ROS/Isaac 的控制核心：
 `control/rm75_controller_core.py`。它负责命名关节目标、限位钳制、速度/加速度斜率、
 首次状态初始化、watchdog 和 soft-estop；`tests/test_rm75_controller_core.py` 是其宿主机
-单元测试。它不是 PID，也不直接写 USD，后续由 ROS 2 controller wrapper 和 sim/real
-hardware interface 调用。
+单元测试。它不是 PID，也不直接写 USD，后续只由 ROS 2 controller wrapper 和 Isaac
+仿真适配器调用。
 
 当前 FASIM 兼容适配器为 `control/rm75_controller_node.py`：临时使用
 `sensor_msgs/msg/JointState` 接收 `/rm75/joint_target`，向 v002 发布 `/joint_command`，
@@ -113,82 +113,16 @@ watchdog。节点不写 `/joint_command`，断流或松手会清除锚点。派�
 送进控制桥，确认 v002 `/joint_command` → PhysX → `/joint_states` 能驱动 `joint1` 和
 `gripper_joint`，不再把直接发布 `/joint_command` 的旧 smoke 当作控制器验收。
 
-下面的 FASIM 抓放和旧组合场景内容全部是历史迁移参考，不是当前入口。
-
-## 历史实现（legacy，仅迁移参考）
-
-第一阶段可直接运行仓库原版、未改动的
-`robots/manipulators/Realman_RM75/env/grasp_fruits.usd`：
-
-```bash
-export ACCEPT_EULA=Y
-./scripts/run_original_pick_place.sh
-```
-
-脚本只读挂载仓库，不保存或修改 USD；它驱动原版 `/World/RM75_aidal`
-及 Inspire 夹爪，依次完成接近、闭合、抬升、搬运、释放和撤离，并把全局相机
-关键帧及 `result.json` 写入被 Git 忽略的
-`outputs/original_rm75_pick_place/`。脚本会拒绝加载项目改造后的
-`/World/RM75_OmniPicker`。
-
-原版 Inspire 夹爪包含 `collisions/pad/mesh` 网格，但没有应用
-`UsdPhysics.CollisionAPI`，因此原始夹指会直接穿过苹果。当前基线在 session layer
-把左右 pad 碰撞网格复制为凸包碰撞体，降低夹持力并从苹果中心闭合，阻止视觉穿模；
-搬运仍使用临时固定约束，释放时先张开夹爪、停用约束并清零瞬态刚体速度。所有
-适配都不会写回原始 USD。它用于先验证抓放技能和数据链路，不能当作最终接触物理；
-后续新 USD 应正式启用夹指碰撞和接触摩擦，再移除运行时约束。
-
-录制一集带 RGB 的数据并转换为 HDF5：
-
-```bash
-RECORD_DATASET=1 ACCEPT_EULA=Y \
-  ./scripts/run_original_pick_place.sh outputs/original_rm75_pick_place_dataset
-```
-
-输出 `demo_0.hdf5` 采用 `data/demo_0` 单集结构，包含 7 维 TCP 增量/夹爪
-动作、关节位置与速度、逆时针旋转后的 360×640 RGB、TCP/目标/苹果/放置目标
-4×4 位姿、阶段、
-奖励和完成标志。`datagen_info` 下提供 MimicGen 所需的 `eef_pose`、
-`target_pose`、`gripper_action`、`object_poses` 和 `subtask_term_signals`。
-导出器会检查全字段等长、有限数、RGB 像素变化、成功标志，以及抓取和放置信号
-各有且仅有一次 0→1 跳变。
-
-同一命令还会把 RGB 序列导出为 `pick_place_ccw.mp4`：H.264/yuv420p、10 FPS，
-可直接转发。原版全局相机的画面 up 与投影后的世界 Z 轴相差约 `83.9°`，所以横倒
-来自相机 authored roll，不是场景整体旋转；脚本统一对截图、数据和视频做逆时针
-90° 像素旋转，不改相机 USD 位姿。
-
-这是一集“面向 MimicGen 的源示教”，不是已经接通官方 MimicGen 生成器：当前
-HDF5 的环境类型明确标为 `isaac_sim_raw`。批量自动生成前还需实现 Isaac Sim 的
-robomimic 环境包装和 MimicGen 环境接口，使动作与目标位姿可双向转换，并提供
-reset、step、对象位姿和成功判定。
-
-动作/位姿换算的框架无关核心已位于
-`scripts/fasim_mimicgen_pose_adapter.py`，提供未来 `MG_EnvInterface` 所需的
-`target_pose_to_action`、`action_to_target_pose` 和
-`action_to_gripper_action` 语义。位置动作尺度为 `0.05 m`，旋转动作尺度为
-`0.25 rad`。可在不启动 Isaac Sim 的情况下验证：
-
-```bash
-python3 scripts/fasim_mimicgen_pose_adapter.py --self-test
-```
-
-HDF5 导出器会逐帧使用同一适配器从 action 重建 target pose，最大元素误差必须
-小于 `1e-5`；这能避免把远端航点误存成单步控制目标。当前镜像尚未安装
-MimicGen、robomimic 和 h5py，官方在线生成循环仍需后续环境依赖或云服务器。
-
 ## 已选资产
 
 - RM75：`robots/manipulators/Realman_RM75/Realman_RM75.usd`
 - OmniPicker：`robots/grippers/OmniPicker/OmniPicker.usd`
-- 水果场景：`environment/fiveages_env/tasks/table_optical/grasp fruits.usd`
 - 组合机器人：`assets/rm75_omnipicker.usda`
-- 项目入口场景：`scenes/rm75_omnipicker_fruit.usda`
+- 当前任务输出：`outputs/gui_assembly/RM75_scout_curling_scene_v002.usd`
+- 冰壶输入：`outputs/gui_assembly/curling_stone.usd`
 
-仓库中已有的 RM75 + OmniPicker 水果组合只作为历史迁移参考：它使用不带 AIDAL
-附件的 `Realman_RM75.usd`、完整 `ee_fb_405` 末端外观和
-`AssemblerFixedJoint`。当前建模不从该组合继续，而是从空 Stage 重新引用资产并逐步
-完成装配；相机、法兰和夹爪仍不得串成新的运动链。
+`assets/rm75_omnipicker.usda` 只作为不含任务道具的机器人装配参考。当前任务场景由
+v002 构建器生成；相机、法兰和夹爪仍不得串成新的运动链。
 
 ## GUI 空 Stage 启动（当前建模入口）
 
@@ -208,7 +142,7 @@ export ISAACSIM_LIVESTREAM_PORT=49100
 `inherited`。不要另外 Reference `components/fb_d405/ee_fb.usd`、
 `components/fb_d405/camera_stand_d405.usd` 或 `robots/sensors/d405.usd`，否则会
 重复加载法兰、支架或 D405 外观；`robots/sensors/d405.usd` 也不是可发布图像的
-USD `Camera`。不得从历史水果场景开始。
+USD `Camera`。不得从历史任务场景开始。
 Mac/Windows/Linux 客户端填写 `172.31.7.235` 连接；服务器需监听 WebRTC 信令 TCP
 `49100` 和媒体 UDP `47998`。等待日志出现 `Isaac Sim Full Streaming App is loaded.`
 后再连接客户端；NoMachine TCP `4000` 只用于维护服务器桌面和终端。
@@ -223,7 +157,7 @@ Mac/Windows/Linux 客户端填写 `172.31.7.235` 连接；服务器需监听 Web
 从空 Stage 导入、隐藏/显示末端分支、Robot Assembler 字段和保存路径的逐点击手册
 见 [`docs/tutorials/rm75_omnipicker_gui_assembly.md`](docs/tutorials/rm75_omnipicker_gui_assembly.md)。
 
-旧水果场景和旧组合文件仍只作迁移参考，不再作为 GUI 启动参数。
+GUI 启动不自动加载任何历史任务场景。
 
 ## 当前腕部相机与 Physics Scene 基线（2026-08-14）
 
@@ -449,32 +383,6 @@ Mac 客户端填写 `172.31.7.235` 即可连接，媒体端口按 NVIDIA 5.1.0 �
 `47998`。当前只允许一个 Isaac Sim GUI 实例，不要重复启动容器；若客户端空白，先在
 客户端 View > Reload，不要再开第二个 Sim。
 
-## 历史组合场景参考
-
-历史组合场景参考中使用两个相机：
-
-- 场景相机：`/World/project_scene_camera`
-- 腕部相机：`/World/RM75_OmniPicker/Realman_RM75/link7/ee/ee_fb_405/camera_stand_d405/d405/wrist_camera`
-
-腕部相机复用完整 `ee_fb_405` 中的 link7 末端外壳、D405 支架和法兰，父变换保持原生零平移。官方几何中 D405 法兰安装面位于 link7 局部 `69.61–74.61 mm`，因此 OmniPicker 固定锚点使用相同法兰内偏置的 `73.5 mm`；不能套用 AIDAL + Inspire 配置的 `47 mm`。OmniPicker 作者态初始位姿同步为 `0.895 m`，物理启动前后不会悬空或瞬移。相机与夹爪保持固定外参并同步运动，且不会运行时单独瞄准水果。场景的 RM75 初始状态和关节驱动目标均设为任务准备姿态 `[0, 0, 0, 88.99594, 0, 90.49582, 0]°`。截图脚本为 `scripts/capture_cameras.py`，默认将两张 1280×720 PNG 保存到被 Git 忽略的 `outputs/screenshots/`，并输出目标/实际关节角、关键 Prim 位姿以及相机光轴与夹爪工作轴的对齐数据。
-
-启动脚本使用镜像内与宿主机同为 UID 1000 的 `ubuntu` 用户读取项目，同时将 Kit 的 cache、data 和 logs 映射到项目内被 Git 忽略的 `.cache/isaac-sim/`。这样既能读取当前严格权限下的 USD 资产，又不会因 `/isaac-sim/kit/cache` 不可写而导致渲染初始化失败。
-
-可在容器内执行无界面加载与短步进验证：
-
-```bash
-mkdir -p .cache/isaac-sim/{kit-cache,kit-data,kit-logs}
-docker run --rm --gpus all --user ubuntu \
-  -e HOME=/home/ubuntu \
-  -v "$PWD:/workspace/FaSim-Isaac:ro" \
-  -v "$PWD/.cache/isaac-sim/kit-cache:/isaac-sim/kit/cache" \
-  -v "$PWD/.cache/isaac-sim/kit-data:/isaac-sim/kit/data" \
-  -v "$PWD/.cache/isaac-sim/kit-logs:/isaac-sim/kit/logs" \
-  --entrypoint /isaac-sim/python.sh \
-  fasim-isaac:5.1.0 \
-  /workspace/FaSim-Isaac/scripts/validate_scene.py
-```
-
 ## Git
 
 主仓库使用本地身份：
@@ -510,4 +418,5 @@ git rev-parse HEAD
 仓库代码；`outputs/`、`.cache/`、数据集和权重不通过 Git 同步。发现分叉时先停止
 同步，不使用 `push --force` 或改写历史。
 
-`robots/` 与 `environment/fiveages_env/` 都由主仓库以固定提交的 Git 子模块管理。私有的 `environment/fa-project-usd/` 尚未初始化，因为当前环境没有该私有仓库的 GitHub 凭据，且本次公开水果场景不依赖它。
+`robots/` 与 `environment/fiveages_env/` 都由主仓库以固定提交的 Git 子模块管理。私有的
+`environment/fa-project-usd/` 尚未初始化；当前冰壶 v002 场景不依赖它。

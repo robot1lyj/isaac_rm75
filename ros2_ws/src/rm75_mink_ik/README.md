@@ -1,8 +1,8 @@
 # RM75 Mink IK contract
 
 这个包只登记 ROS 2 参数和模型边界；实际求解器在
-`control/rm75_mink_ik.py`，不导入 Isaac Sim，也不连接 RealMan SDK。这样同一个
-MuJoCo/Mink 求解器可以在仿真、离线轨迹和真机 ROS 链路中复用。
+`control/rm75_mink_ik.py`，不导入 Isaac Sim，也不连接任何硬件 SDK。这样同一个
+MuJoCo/Mink 求解器可以在在线仿真和离线轨迹检查中复用。
 
 ## 当前模型
 
@@ -44,7 +44,7 @@ python3 -m unittest discover -s tests -p 'test_rm75_mink_ik.py'
 
 Mink 的 differential IK 采用 `FrameTask + PostureTask`，通过
 `ConfigurationLimit + VelocityLimit` 约束，每次 `solve_ik` 输出切向速度并用
-`integrate_inplace` 更新 configuration；求解周期 `dt` 与真机伺服周期解耦，目标适配器
+`integrate_inplace` 更新 configuration；求解周期 `dt` 与 Isaac 物理步周期解耦，目标适配器
 负责把结果继续变成 ROS 2 control 的连续轨迹。
 
 参考：[Mink Getting Started](https://kevinzakka.github.io/mink/tutorial/quickstart.html)、

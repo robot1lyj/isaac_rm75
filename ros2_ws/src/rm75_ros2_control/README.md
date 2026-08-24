@@ -31,7 +31,7 @@ Controller Manager；上游目标、限位和单写入者语义不变。
 
 `JointStateTopicSystem` 只是硬件传输适配器；它不做 IK，也不替代上游 RM75
 目标整形器。`JointTrajectoryController` 是第一版正式底层控制器，负责按时间插值并
-通过标准 position interface 写入硬件。仿真和真机只替换最底部的 SystemInterface。
+通过标准 position interface 写入 Isaac 仿真适配器。本项目不实现真机 SystemInterface。
 
 ## 当前接口
 

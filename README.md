@@ -2,7 +2,8 @@
 
 FaSim-Isaac 是第五纪仿真平台的 Isaac Sim 资产快速部署仓库。当前项目以
 `172.31.7.235` 的 RTX 4090 服务器为核心开发环境，默认通过 Docker 运行
-Isaac Sim 5.1.0，并以 ROS 2-first 路线接入 RM75、OmniPicker、传感器和 MimicGen。
+Isaac Sim 5.1.0，并以 ROS 2-first 路线接入固定 Scout Mini、RM75、OmniPicker、D405
+和冰壶任务。项目只做虚拟仿真，最终接入 Isaac Lab Mimic 数据生成链。
 
 > RM75 + OmniPicker 当前装配教程、远端启动方式及 Docker 路径见 [PROJECT_SETUP.md](PROJECT_SETUP.md) 和
 > [GUI 装配教程](docs/tutorials/rm75_omnipicker_gui_assembly.md)。
@@ -19,8 +20,8 @@ ssh isaac4090-manba
 cd /home/manba/lyj/isaac_sim
 ```
 
-不要在本机 4060 Ti 上启动 Isaac Sim GUI。若需要同步本机代码，排除
-`outputs/` 和 `.cache/` 后再使用 SSH/SCP/rsync；服务器代码仓库唯一位置是
+不要在本机 4060 Ti 上启动 Isaac Sim GUI。两端代码只通过 `origin/main` 同步；禁止
+用 SCP、rsync 或手工覆盖仓库。服务器代码仓库唯一位置是
 `/home/manba/lyj/isaac_sim`。
 
 ### 1. 获取主仓库（首次部署时）
@@ -66,7 +67,7 @@ export ACCEPT_EULA=Y
 ./scripts/run_isaac_gui.sh
 ```
 
-该入口在 `fasim-isaac:5.1.0` 容器中启动空 Stage WebRTC GUI，不加载旧水果场景。
+该入口在 `fasim-isaac:5.1.0` 容器中启动空 Stage WebRTC GUI，不自动加载任务场景。
 进入 GUI 后执行 `File > New Stage`，再按 [GUI 装配教程](docs/tutorials/rm75_omnipicker_gui_assembly.md)
 添加 RM75、D405 末端外观和 OmniPicker。旧的 `run.sh` 仅作历史启动脚本，不是当前
 项目入口。

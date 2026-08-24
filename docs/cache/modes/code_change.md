@@ -15,9 +15,9 @@
 
 - Python：`python3 -m py_compile <scripts>`。
 - Shell：`bash -n <scripts>`。
-- USD/场景：在核心开发服务器 `isaac4090-manba` 的 Isaac 镜像中运行
-  `scripts/validate_scene.py`。
-- 相机：运行 `scripts/capture_cameras.py` 并实际查看两张截图。
+- USD/场景：在核心开发服务器 `isaac4090-manba` 的 Isaac 镜像中运行对应的
+  `scripts/validate_rm75_scout_curling_scene_v*.py`。
+- 相机：运行当前任务相机采集入口，并实际查看腕部与全局视角的真实像素。
 
 ## 提交边界
 

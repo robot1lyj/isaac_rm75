@@ -1,6 +1,8 @@
 # 项目维护规则
 
-- 默认产品：RM75 + OmniPicker 水果抓取 Isaac Sim 场景。
+- 默认产品：固定 Scout Mini + RM75 + OmniPicker + D405 的冰壶手柄操作 Isaac Sim 场景。
+- 产品边界：只做虚拟仿真，不开发、接线或验收任何真机驱动/硬件后端；ROS 2 只服务于
+  仿真遥操作、控制、观测和数据生成。
 - 核心开发服务器：`isaac4090-manba`（`manba@172.31.7.235`）；默认代码仓库为
   `/home/manba/lyj/isaac_sim`，本机 `/storage1t/isaac_sim` 仅作同步和备用检查；
   默认运行镜像：`fasim-isaac:5.1.0`。
@@ -20,7 +22,7 @@
 - 子模块规则：`robots/` 与 `environment/fiveages_env/` 由主仓库固定提交管理；不把子模块里的临时修改混入主项目功能。
 - 运行边界：优先复用核心服务器已有镜像，不擅自重建镜像；容器内以 `ubuntu` 用户运行，
   项目只读挂载，输出目录单独可写。
-- 相机验收必须查看真实渲染像素，并用全局视角交叉确认画面里的夹爪、货架、水果，不能只依据位姿或层级推断。
+- 相机验收必须查看真实渲染像素，并用全局视角交叉确认画面里的夹爪、冰壶手柄和目标区，不能只依据位姿或层级推断。
 - 产物规则：截图写到 `outputs/screenshots/`，属于可再生产物，不进入 Git。
 - 上下文预算：`kernel.md` 不超过 80 行，`context_index.md` 不超过 100 行，每个 mode 不超过 80 行。
 - 中断/压缩恢复：先核对最新用户目标、`pwd`、Git 根目录，再读取本文件、`docs/cache/kernel.md`、索引和一个相关 mode；执行 `git status --short` 与 `git log --oneline -5`。

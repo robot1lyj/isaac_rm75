@@ -7,7 +7,7 @@
 空 Stage 中加载 RM75、启用 RM75 自带的 D405 支架/外观，并用 Robot Assembler
 建立 `link7 -> gripper_base` 的物理固定连接，最后保存到项目输出层。
 
-这两步**不**做 ROS 2 URDF 导入、不接 ROS 2 控制，也不加载水果场景。为了让
+这两步**不**做 ROS 2 URDF 导入、不接 ROS 2 控制，也不加载冰壶任务场景。为了让
 eye-in-hand 相机和物理步进先有稳定基线，当前已从总装 USD 生成一个独立输出副本，
 其中包含真正的 D405 `Camera` Prim 和一个显式 Physics Scene；ROS 2 Render Product、
 Camera Helper 和控制仍留到后续阶段。最终架构仍然是
@@ -61,7 +61,7 @@ scripts/test_rm75_curling_ros2.py \
 | 从动关节 | 7 个关节有 mimic gearing；当前 natural frequency 和 damping ratio 都是 `0` | 可能触发 Asset Validator 的 `MimicAPICheck`，需在独立 physics 层验证 |
 | 指关节碰撞 | 8 个碰撞网格均 `collisionEnabled=true`，近似为 `convexHull` | 有碰撞，但凸包可能比视觉几何更“鼓” |
 | 夹爪基座碰撞 | `/gripper_base/collisions` 为空，没有基座碰撞形状 | 不能靠物理 solver 阻止基座与支架视觉相交，建议增加简化 proxy |
-| 摩擦/恢复 | 未发现 Physics Material、`staticFriction`、`dynamicFriction`、`restitution` 或 physics-purpose material binding | **未设置好**；抓水果前必须显式绑定物理材质 |
+| 摩擦/恢复 | 未发现 Physics Material、`staticFriction`、`dynamicFriction`、`restitution` 或 physics-purpose material binding | **未设置好**；接触冰壶手柄前必须显式绑定物理材质 |
 | CCD/偏移 | 独立 `OmniPicker_physics.usd` 的 Physics Scene 写有 `enableCCD=true`；主 Reference 不携带顶层 Physics Scene，指关节刚体也未显式写 per-body CCD、contact/rest offset | 最终 Stage 必须重新建立 Physics Scene，并在刚体上确认 CCD；当前不能保证高速运动不穿模 |
 | 自碰撞 | articulation `enabledSelfCollisions=0`，关节 `collisionEnabled=false` | 可避免内部 solver 冲突，但不会检测指间/基座内部的视觉穿透 |
 
@@ -76,7 +76,7 @@ Fundamentals 5.1.0](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/physics/sim
 
 ## 0. 先记住三条边界
 
-1. **只从空 Stage 开始。** 不打开历史水果场景、旧组合 USD 或旧抓放脚本作为新
+1. **只从空 Stage 开始。** 不打开历史任务场景、旧组合 USD 或旧抓放脚本作为新
    模型起点。
 2. **D405 不要另行导入。** `Realman_RM75.usd` 内已有隐藏的 `ee_fb_405` 完整
    末端外观；本阶段只打开这个分支，并隐藏普通 `link7/visuals`。不要再把
@@ -223,9 +223,9 @@ Isaac Sim Full Streaming App is loaded.
 连接后先不要操作 Stage，确认：
 
 - [ ] 视口能显示 Isaac Sim GUI。
-- [ ] Stage 树没有水果、货架、旧 Inspire 或旧组合机器人。
-- [ ] 当前不是 `assets/rm75_omnipicker.usda` 或
-  `scenes/rm75_omnipicker_fruit.usda`。
+- [ ] Stage 树没有旧任务道具、旧 Inspire 或重复机器人。
+- [ ] 当前不是历史任务场景；需要装配参考时只读取
+  `assets/rm75_omnipicker.usda`，不直接在其上保存。
 - [ ] 项目仓库路径只读；输出目录由脚本单独映射为可写。
 
 ## 4. GUI 扩展、空 Stage 和单位
@@ -260,7 +260,7 @@ URDF Node` 代替 `Add Reference`。ROS 2 URDF 导入另有单独里程碑。
 2. 如果出现是否保存旧 Stage 的对话框，旧 Stage 不属于当前新装配，选择不保存或
      取消旧场景保存；不要覆盖任何 `assets/` 或 `scenes/` 文件。
 3. Stage 树允许有默认的 `/World`、`Environment` 或默认灯光，但不得有旧机器人、
-   水果或货架。
+   冰壶或其他任务道具。
 
 ### 4.3 检查 Stage 属性
 
@@ -301,7 +301,7 @@ Create > Physics > Physics Scene
 - [ ] 根节点为 `/World`。
 - [ ] `Up Axis = Z`、单位是米。
 - [ ] 只有一个 Physics Scene。
-- [ ] 没有加载旧机器人、旧水果或历史组合。
+- [ ] 没有加载旧机器人、旧任务道具或历史组合。
 
 ## 4A. 先单独准备 OmniPicker（必须先完成）
 
@@ -340,7 +340,7 @@ Create > Physics > Physics Scene
 3. 确认 Stage 根节点是 `/OmniPicker`，且 Variant 选择为 `Physics=PhysX`、
    `Robot=Robot`；当前不需要传感器，`Sensor` 可保持默认选择。
 4. 展开并确认 9 个刚体、`gripper_joint`、7 个 mimic 关节和 8 个指关节碰撞网格。
-   不要在这里导入 RM75、D405、相机支架或水果。
+   不要在这里导入 RM75、D405、相机支架或冰壶。
 
 ### 4A.2 给碰撞体绑定显式物理材质
 
@@ -357,7 +357,7 @@ Create > Physics > Physics Scene
    Restitution      = 0.0
    ```
 
-   这不是 OmniPicker 厂家实测参数；它只是水果抓取的保守起点，后续要用抓取成功率
+   这不是 OmniPicker 厂家实测参数；它只是手柄接触的保守起点，后续要用接触成功率
    和滑落测试调参。若界面提供 Combine Mode，先用 `min` 作为保守接触规则；官方
    默认 combine 是 `average`，两种材料会共同决定最终摩擦。[Omni Physics 刚体与材质](https://docs.omniverse.nvidia.com/kit/docs/omni_physics/latest/dev_guide/rigid_bodies_articulations/rigid_bodies.html)
    对材质属性、physics-purpose binding 和 combine mode 有完整说明。
@@ -436,7 +436,7 @@ Create > Physics > Physics Scene
 ### 4A.5 单独开合和接触验收
 
 1. 只用一个简单 Sphere/Cube 做测试物，给它加 `Rigid Body`、`Collider`、`Mass`
-   和独立物理材质；不要一开始就把水果场景带进来。
+   和独立物理材质；不要一开始就把任务场景带进来。
 2. 选中 `/OmniPicker/joints/gripper_joint`，记录现有
    `stiffness=10`、`damping=1`、`maxForce=50`、`targetPosition=0`，先不改源层。
 3. 在停止时间线时把测试物放在两指之间，先播放 5 秒观察：指关节是否按 mimic
@@ -629,7 +629,7 @@ Render Product、`camera_info` 和 ROS 2 Camera Helper 仍留到传感器阶段�
 ## 6A. 按 NVIDIA 官方 GUI 流程创建腕部相机和 Physics Scene
 
 这一步只在 RM75 的 D405 外观确认后执行。当前主输出的根路径是
-`/Realman_RM75`，不是历史水果场景中的 `/World/RM75_OmniPicker/...`。本次先不用
+`/Realman_RM75`，不是历史任务场景中的 `/World/RM75_OmniPicker/...`。本次先不用
 脚本自动写相机，严格按官方 Tutorial 4 在 GUI 中完成，然后再做真实像素验收。
 
 先停止时间线。如果当前标题栏指向 `robots/` 源文件，立即执行 `File > Save As...`，
@@ -833,7 +833,7 @@ Articulation Root 和世界固定关系。
 
 - [ ] `/World/RM75` 和 `/World/OmniPicker` 是两个兄弟根节点。
 - [ ] OmniPicker 没有被拖进 `/World/RM75/link7` 子树。
-- [ ] 当前仍未加载水果、货架或历史组合 USD。
+- [ ] 当前仍未加载冰壶或历史组合 USD。
 - [ ] 时间线仍处于停止状态。
 
 ## 7B. 将 Scout Mini 底盘加入当前 Stage

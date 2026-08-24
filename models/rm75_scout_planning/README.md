@@ -21,7 +21,7 @@
 RM75 关节轴、前六个关节原点和关节限制来自当前 `Realman_RM75.usd`。当前 USD 的
 `joint7` 原点是 `0.115 m`；RealMan 官方公开 Xacro 的默认 Link7 变体是 `0.144 m`。
 因此这份模型当前标记为 `usd_derived_pending_physical_calibration`，不能在校准前
-宣称和真机 URDF 完全一致。
+宣称和当前仿真 USD 完全一致。
 
 官方参考：
 

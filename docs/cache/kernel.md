@@ -4,15 +4,22 @@
 
 ## 默认事实（重启路线）
 
-- 最终目标：ROS 2-first 的 RM75 + OmniPicker 水果抓取环境，接入 MimicGen/robomimic 自动生成数据集；架构真相见 `docs/architecture/ros2_mimicgen.md`。
+- 最终目标：纯虚拟的固定 Scout Mini + RM75 + OmniPicker + D405 冰壶操作环境，接入
+  Isaac Lab Mimic 自动生成数据集；不开发真机后端。架构真相见
+  `docs/architecture/ros2_mimicgen.md`。
 - 核心服务器仓库：`/home/manba/lyj/isaac_sim`；本机同步副本：`/storage1t/isaac_sim`。
 - 双端 Git 唯一远程为 `ssh://git@172.31.10.10:2222/lyj/isaac-sim-rm75.git`，分支 `main`；提交端先 push，另一端 `git pull --ff-only`，代码禁止 SCP/rsync/手工覆盖，`outputs/`、`.cache/`、数据集和权重不入 Git。
 - 运行：核心开发服务器上的 Docker 镜像 `fasim-isaac:5.1.0`，版本文件为
   5.1.0-rc.19 构建。
 - 核心开发服务器：`isaac4090-manba`（`manba@172.31.7.235`）；Isaac Sim、ROS 2、USD、传感器和 MimicGen 默认在此运行，镜像为 `fasim-isaac:5.1.0`，本机只作同步/备用检查。
 - ROS 2：镜像内嵌 Humble/Jazzy `rclpy` 与 bridge；第一阶段单容器（v002 live 测试使用 Jazzy），没有完整 `ros2` CLI、`robot_state_publisher`、`xacro`、RViz2 或 MoveIt 2。
-- 控制路线：VR 遥操作、Mink 微分 IK、连续控制器全部放 ROS 2；Isaac 的 PhysX drive 只是仿真执行端。正式适配决策见 `docs/decisions/2026-08-20-rm75-decoupled-control.md`。
-- 总体规划模型：阶段一使用 `models/rm75_scout_planning/` 的固定 `base_footprint → Scout → RM75 → 夹爪/相机` URDF 与 `planning_scene.json` primitive 碰撞；底盘高度和支架进入 Mink，轮驱动暂不进入控制链。当前 USD joint7=0.115 m、官方 Xacro=0.144 m，未标定前不得宣称 sim/real 一致。
+- 控制路线：VR 遥操作、Mink 微分 IK 和连续目标整形放在 ROS 2；Isaac 的 PhysX drive
+  是唯一仿真执行端。真机适配不再属于项目范围；历史控制决策见
+  `docs/decisions/2026-08-20-rm75-decoupled-control.md`。
+- 总体规划模型：使用 `models/rm75_scout_planning/` 的固定 `base_footprint → Scout →
+  RM75 → 夹爪/相机` URDF 与 `planning_scene.json` primitive 碰撞；底盘高度和支架进入
+  Mink，轮驱动不进入当前控制链。当前 USD joint7=0.115 m，规划模型必须以仿真 USD
+  为校准真相，不再以真机一致性为门禁。
 - 旧入口、旧脚本和旧 USD 只作 legacy 对照，不是当前默认产品入口。
 - 第一阶段边界：Scout Mini 只作为固定底座，不启用轮驱动、`cmd_vel` 或底盘 articulation 控制，先保证 RM75/夹爪/相机的稳定装配与静态物理。
 - 当前产物：v002 原尺寸冰壶手柄有 Capsule/Cylinder 碰撞和 HandleContact；四个指 link 有 FingerContact；最终 root `/World/RM75Mount/RM75/root_joint` 为单一 15-DOF articulation。图话题为 `/joint_states`、`/joint_command` 与 `/gripper/joint_states`、`/gripper/joint_command`，live smoke 已通过；阶段 E 兼容轨迹后端已实测接通 `/rm75_joint_trajectory_controller/joint_trajectory` → `/joint_command`。
@@ -32,7 +39,7 @@
 - 项目在容器内只读挂载；只让 cache、logs 和输出目录可写。
 - `outputs/`、`.cache/`、数据集、权重不提交。
 - 不访问或初始化当前任务不需要的私有资产。
-- 相机不得按水果位置动态瞄准；腕部相机与夹爪必须保持固定外参并随末端同步运动。
+- 相机不得按冰壶位置动态瞄准；腕部相机与夹爪必须保持固定外参并随末端同步运动。
 - MimicGen 环境的 reset、step、目标/对象位姿和成功信号必须可自动测试。
 
 ## 功能完成与自动提交

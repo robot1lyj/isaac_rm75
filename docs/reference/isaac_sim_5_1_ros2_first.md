@@ -152,18 +152,18 @@ PYTHONPATH="$ISAAC_ROS2/rclpy${PYTHONPATH:+:$PYTHONPATH}"
 5. 固定基座机械臂使用 Static Base；不要合并需要独立运动或挂载传感器的 links；
    不默认打开全机器人 self-collision。
 6. 保存导入得到的机器人资产，场景只 reference 该资产，不把机器人定义直接写进
-   水果场景。
+   冰壶任务场景。
 
 ### 阶段 3：把“能导入”变成“可用模型”
 
 按以下门禁逐项验收：
 
-- 层级：只有一个正确的 Articulation Root，关节数、名称、方向、上下限匹配真机；
+- 层级：只有一个正确的 Articulation Root，关节数、名称、方向、上下限匹配规划模型；
 - 物理：每个 rigid body 有非零质量/惯量和 collider，非相邻 collider 不穿插；
 - 驱动：非固定关节有 drive 或 mimic，max force/max velocity 有限且为正；
-- 夹爪：指尖 collision 与摩擦材料真实存在，闭合时不穿透水果；
+- 夹爪：指尖 collision 与摩擦材料真实存在，接触冰壶手柄时不穿透；
 - 稳定：Play 后静置不爆炸、不下坠、不抖动，逐关节正负方向测试通过；
-- 视觉：D405、夹爪、货架、水果必须用真实渲染像素和全局相机交叉确认；
+- 视觉：D405、夹爪、冰壶手柄和目标区必须用真实渲染像素和全局相机交叉确认；
 - 工具：运行 `Window > Asset Validator` 的 PhysicsRules 和 RobotRules。
 
 机械臂/夹爪调参放在独立 physics layer；场景、传感器和 ROS Action Graph 不污染
@@ -192,7 +192,7 @@ PYTHONPATH="$ISAAC_ROS2/rclpy${PYTHONPATH:+:$PYTHONPATH}"
 3. 最小 joint control 稳定后再接 MoveIt 2。当前镜像没有 MoveIt 2，这属于后续
    独立里程碑；届时再决定扩展镜像还是使用外部 ROS 2 环境。为 RM75 建 SRDF、
    kinematics、joint limits 和 controller mapping；先 Plan，再 Execute，最后
-   才做水果抓取状态机。
+   才做冰壶任务状态机。
 
 ## FaSim 视频的可复用经验
 
@@ -204,7 +204,7 @@ URDF Importer UI 分别导入机械臂/夹爪，配置 drive、夹爪 RigidBody/
 
 ## 第一个可交付里程碑
 
-第一个里程碑不是“抓到水果”，而是同时满足：
+第一个里程碑不是“推到冰壶”，而是同时满足：
 
 1. ROS 2 description 节点提供完整 RM75 + OmniPicker + D405 模型；
 2. Isaac Sim 从该节点重复导入可得到同一 USD；
@@ -212,4 +212,4 @@ URDF Importer UI 分别导入机械臂/夹爪，配置 drive、夹爪 RigidBody/
 4. ROS 2 能读 `/joint_states` 并通过 `/joint_command` 逐关节控制；
 5. `/tf` 连续，ROS 2 能收到一帧真实 D405 RGB 图像。
 
-达到这里后，模型才算“可用”，再进入 MoveIt 2 和水果抓取。
+达到这里后，模型才算“可用”，再进入 VR 源示教和 Mimic 数据生成。

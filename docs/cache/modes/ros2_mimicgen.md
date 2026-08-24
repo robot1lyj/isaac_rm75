@@ -9,15 +9,15 @@
 
 1. 读取 `docs/architecture/ros2_mimicgen.md` 和
    `docs/reference/isaac_sim_5_1_ros2_first.md`。
-2. 在 `fasim-isaac:5.1.0` 内用嵌入 Humble `rclpy` 提供 `robot_description`。
+2. 在 `fasim-isaac:5.1.0-rm75` 内使用 Jazzy `rclpy` 和当前 v002 场景。
 3. 通过 `isaacsim.ros2.urdf` 导入，再分层配置 USD 物理、传感器和 articulation。
 4. 以 ROS 2 topic/service 控制和 reset，验证真实像素、TF、关节状态和成功判定。
 5. 只在最小闭环稳定后实现 robomimic/MimicGen wrapper 和批量生成。
 
 ## 旧实现边界
 
-`run_original_pick_place*`、旧 `rm75_omnipicker_fruit.usda`、临时固定约束和
-`isaac_sim_raw` 导出器只作 legacy 对照；新功能不得直接修改它们来冒充重启路线。
+旧水果任务入口已经从工作树移除，只能通过 Git 历史追溯；新功能不得恢复它们来
+冒充当前冰壶路线。
 
 ## 每项完成门禁
 

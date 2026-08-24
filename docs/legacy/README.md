@@ -1,17 +1,16 @@
 # 历史实现隔离说明
 
-这里不复制旧代码；当前仓库中的旧脚本和 USD 仍保留原路径，便于追溯历史提交和
-比较迁移结果，但它们不属于重启路线。
+旧水果抓放代码已从当前工作树移除，历史实现仍可从 Git 历史追溯。共享资产子模块
+保持固定提交，不为项目清理而改写其上游内容。
 
-明确标记为 legacy 的内容包括：
+2026-08-24 从当前工作树移除的项目级入口包括：
 
 - `scripts/run_original_pick_place.py`、`scripts/run_original_pick_place.sh`；
 - `scripts/export_original_episode_hdf5.py`；
 - `scripts/fasim_mimicgen_pose_adapter.py`；
 - `scripts/validate_scene.py`、`scripts/capture_cameras.py`；
-- `assets/rm75_omnipicker.usda` 和 `scenes/rm75_omnipicker_fruit.usda`；
+- `scenes/rm75_omnipicker_fruit.usda`；
 - `outputs/` 中的旧实验产物（不进 Git）。
 
-新功能必须遵循 `docs/architecture/ros2_mimicgen.md`。只有在新 ROS 2 环境通过
-模型、控制、reset/step 和 MimicGen 回归后，才决定哪些 legacy 文件可以安全移除；
-不要在迁移完成前直接删除它们。
+`assets/rm75_omnipicker.usda` 是不含水果任务的机器人装配参考，暂时保留。新功能只面向
+当前冰壶场景，并遵循 `docs/architecture/ros2_mimicgen.md`。
