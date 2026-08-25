@@ -5,6 +5,8 @@
 - 当前场景稳定技术说明：`PROJECT_SETUP.md`。
 - v002 场景层级、物理参数和 ROS 2 话题契约：
   `docs/reference/rm75_scout_curling_v002_ros2.md`。
+- v003 工作准备位、双相机与真实像素门禁：
+  `docs/reference/rm75_scout_curling_v003_cameras.md`。
 - Isaac Sim 5.1.0 ROS 2 导入、控制与官方教程阅读入口：
   `docs/reference/isaac_sim_5_1_ros2_first.md`。
 - RM75 VR、Mink 与连续控制器的历史解耦决策：

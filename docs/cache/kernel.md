@@ -24,7 +24,7 @@
   为校准真相，不再以真机一致性为门禁。
 - 旧入口、旧脚本和旧 USD 只作 legacy 对照，不是当前默认产品入口。
 - 第一阶段边界：Scout Mini 只作为固定底座，不启用轮驱动、`cmd_vel` 或底盘 articulation 控制；RM75 安装基座沿世界 `+X` 前移 `0.05 m`，USD 与规划 URDF 必须同步。
-- 当前产物：v002 原尺寸冰壶手柄有 Capsule/Cylinder 碰撞和 HandleContact；四个指 link 有 FingerContact；最终 root `/World/RM75Mount/RM75/root_joint` 为单一 15-DOF articulation。图话题为 `/joint_states`、`/joint_command` 与 `/gripper/joint_states`、`/gripper/joint_command`，live smoke 已通过；阶段 E 兼容轨迹后端已实测接通 `/rm75_joint_trajectory_controller/joint_trajectory` → `/joint_command`。
+- 当前产物：v003 继承 v002 碰撞/材料/ROS 2 契约，新增 `work_ready`、`720×640` 场景相机和 `225×225` 固定外参腕部相机；两张真实 RGB 已人工验收。最终 root `/World/RM75Mount/RM75/root_joint` 为单一 15-DOF articulation；阶段 E 轨迹后端已接通 `/rm75_joint_trajectory_controller/joint_trajectory` → `/joint_command`。
 - 4090 旧派生镜像已通过 Mink/轨迹门禁；Dockerfile 已加入 C++ `isaac_vr` 的 Jazzy 多阶段 overlay，但新镜像、VR+Mink+Isaac 和 Mimic 均未完成 live 验收。
 - 旧内容的边界清单见 `docs/legacy/README.md`；迁移完成前不直接删除历史资产。
 - 稳定技术细节与完整命令由 `PROJECT_SETUP.md` 唯一负责。

@@ -18,7 +18,8 @@
 ## 冷层真相
 
 - 场景资产、相机路径、运行与验证命令：`PROJECT_SETUP.md`。
-- 当前 v002 场景层级与 ROS 2 话题契约：`docs/reference/rm75_scout_curling_v002_ros2.md`。
+- 当前 v002 物理/ROS 2 契约与 v003 相机契约：`docs/reference/rm75_scout_curling_v002_ros2.md`、
+  `docs/reference/rm75_scout_curling_v003_cameras.md`。
 - 问题、根因、修复和防复发：`docs/problem_log.md`。
 - 日期化验证和重要功能提交：`docs/run_log.md`。
 - 稳定设计决策：`docs/decisions/`。

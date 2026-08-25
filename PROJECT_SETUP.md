@@ -131,11 +131,12 @@ Isaac Lab 2.3.2 的任务壳位于 `source/rm75_curling_mimic/`，环境 ID 固�
 - RM75：`robots/manipulators/Realman_RM75/Realman_RM75.usd`
 - OmniPicker：`robots/grippers/OmniPicker/OmniPicker.usd`
 - 组合机器人：`assets/rm75_omnipicker.usda`
-- 当前任务输出：`outputs/gui_assembly/RM75_scout_curling_scene_v002.usd`
+- 当前任务输出：`outputs/gui_assembly/RM75_scout_curling_scene_v003.usd`
 - 冰壶输入：`outputs/gui_assembly/curling_stone.usd`
 
 `assets/rm75_omnipicker.usda` 只作为不含任务道具的机器人装配参考。当前任务场景由
-v002 构建器生成；相机、法兰和夹爪仍不得串成新的运动链。
+v003 构建器在 v002 物理与 ROS 2 契约之上补充工作准备位和双相机；相机、法兰和夹爪
+仍不得串成新的运动链。
 
 ## GUI 空 Stage 启动（当前建模入口）
 
@@ -387,6 +388,37 @@ LD_LIBRARY_PATH=/isaac-sim/exts/isaacsim.ros2.bridge/jazzy/lib:$LD_LIBRARY_PATH
 [ROS 2 Reference Architecture 5.1.0](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/ros2_tutorials/ros2_reference_architecture.html)、
 [Physics Fundamentals 5.1.0](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/physics/simulation_fundamentals.html)、
 [Robot Assembler 5.1.0](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/robot_setup/assemble_robots.html)。
+
+## 工作准备位与双相机总装 v003（2026-08-25）
+
+v003 是当前默认打开和采集的场景。它不改变 v002 的碰撞、材料、articulation 或 ROS 2
+话题，只新增可重复的 `work_ready`、修正 D405 腕部相机外参，并增加固定场景相机：
+
+```text
+本机产物：outputs/gui_assembly/RM75_scout_curling_scene_v003.usd（不进 Git）
+构建脚本：scripts/build_rm75_scout_curling_scene_v003.py
+静态校验：scripts/validate_rm75_scout_curling_scene_v003.py
+像素采集：scripts/capture_rm75_v003_cameras.py
+详细契约：docs/reference/rm75_scout_curling_v003_cameras.md
+```
+
+- `work_ready` 七轴角度依次为 `[-3, 20, 10, 50, -10, 80, 0]°`。构建器同时写入
+  articulation 初始 state 和 drive target，防止开始播放后立即回到零位。
+- 场景相机是 `/World/Sensors/scene_camera`，RenderProduct 分辨率为 `720×640`。
+- 腕部相机是
+  `/World/RM75Mount/RM75/link7/ee/ee_fb_405/camera_stand_d405/d405/wrist_cam/wrist_camera`，
+  RenderProduct 分辨率为 `225×225`。固定外参写在 `wrist_cam`，Camera 子 Prim 保持
+  identity-local；它随 link7/D405 运动，运行时不追踪冰壶。
+- 2026-08-25 本机使用 `fasim-isaac:5.1.0` 完成真实 RGB 采集并人工查看。全局图同时
+  可见 Scout、RM75、OmniPicker 和冰壶；腕部图可见夹爪与位于中央前方的把手，无黑屏、
+  近裁剪或异常滚转。截图写入 `outputs/screenshots/`，不进入 Git。
+
+相机 Prim、分辨率和 RenderProduct 的设置遵循 NVIDIA 5.1.0
+[Camera Sensors](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/sensors/isaacsim_sensors_camera.html)
+与 [Add Camera and Sensors to a Robot](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/robot_setup_tutorials/tutorial_gui_camera_sensors.html)。
+ROS 2 Camera Helper/图像话题尚未作为本阶段门禁，后续单独按
+[ROS 2 Cameras](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/ros2_tutorials/tutorial_ros2_camera.html)
+接入，不能把 USD RenderProduct 等同于 ROS 2 已发布图像。
 
 ## 4090 WebRTC 当前状态（2026-08-21）
 

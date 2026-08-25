@@ -1,8 +1,10 @@
 # 02 场景与规划模型契约
 
 最终组合由固定 Scout Mini、RM75、OmniPicker、D405、原尺寸冰壶、地面和灯光组成。USD
-物理事实以 v002 组合层为准，完整 prim、材质和 ROS 2 话题见
-[`rm75_scout_curling_v002_ros2.md`](../reference/rm75_scout_curling_v002_ros2.md)。
+物理与 ROS 2 事实继承 v002，当前默认 v003 在其上冻结 `work_ready` 和两台 RGB 相机。
+完整 prim、材质和话题见
+[`rm75_scout_curling_v002_ros2.md`](../reference/rm75_scout_curling_v002_ros2.md)，相机契约见
+[`rm75_scout_curling_v003_cameras.md`](../reference/rm75_scout_curling_v003_cameras.md)。
 
 本轮安装变化：`/World/RM75Mount` 相对 Scout 沿世界 `+X` 平移 `0.05 m`，`Z` 高度不变。
 Scout、冰壶和地面不跟随移动。固定关节继续连接 Scout `base_link` 与 RM75 `base_link`。
@@ -16,6 +18,10 @@ Scout、冰壶和地面不跟随移动。固定关节继续连接 Scout `base_li
 
 这样移动的是机械臂安装基座，不是给末端目标偷偷加偏置。否则 USD 与运动学模型会产生
 固定 5 cm 误差，碰撞检查也会把底盘位置算错。
+
+视觉采集固定为场景相机 `720×640` 和腕部相机 `225×225`。腕部固定外参属于 D405
+子树并随 link7 运动；不得按冰壶位置动态 look-at。两路相机必须同时通过真实像素检查，
+静态 Prim 路径、位姿或非空数组都不能单独作为构图验收。
 
 官方装配原则与本项目静态/播放门禁见：
 

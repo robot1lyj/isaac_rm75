@@ -18,7 +18,7 @@ VR 当前链路见 [`vr_teleop.md`](vr_teleop.md)。
 
 | 层 | 当前实现 | 已知状态 |
 | --- | --- | --- |
-| 场景 | `build_rm75_scout_curling_scene_v002.py`、v002 validator | 单 articulation、接触材料和 ROS 2 图有静态门禁 |
+| 场景 | v003 builder/validator/capture | 继承 v002 单 articulation、接触材料和 ROS 2 图；`work_ready` 与双相机真实像素已通过 |
 | 规划模型 | `models/rm75_scout_planning/` | 固定底盘、七轴、夹爪/相机和 primitive 碰撞模型已存在 |
 | VR 输入 | C++ `isaac_vr`，OpenArm 核心/网页原样复用 | 哈希/配置静态门禁通过，Quest 到 Isaac 全链未验收 |
 | IK | `rm75_mink_ik` + `control/rm75_mink_ik*` | 离线模型与派生镜像门禁通过 |
@@ -51,7 +51,7 @@ Quest/WebXR
 3. 冰壶和手柄的结构化位姿；
 4. 可重复 reset、随机化和 settle；
 5. 与 PhysX 接触传感绑定的成功/失败/超时 manager；
-6. Isaac Lab Recorder/Mimic 所需的数据环境和回放门禁。
+6. Isaac Lab Recorder/Mimic 所需的双相机同步写入、数据环境和回放门禁。
 
 ## 为什么暂不把正式 Controller Manager 当成 Mimic 前置条件
 
@@ -62,13 +62,13 @@ VR 全链更划算；是否安装正式 Controller Manager 不应阻塞 Mimic �
 
 ## 下一阶段顺序
 
-1. 同步前移 USD 与规划模型中的 RM75 安装基座 5 cm。
+1. 使用已验收的 v003 `work_ready` 和双相机作为统一场景入口。
 2. 跑通 VR → Mink → Isaac 的完整抓持遥操作，不录正式数据。
 3. 把已完成的官方 Mimic S3 适配层接到单环境、状态观测版
    `reset/step/success` manager。
 4. 用 VR 录制并回放少量成功抓持示教。
 5. 标注唯一 `grasp_handle` 段，先生成 1 集，再做 10 集小批量。
-6. 状态数据稳定后再启用 D405/全局 RGB，建立独立 visuomotor 数据集。
+6. 状态数据稳定后再把已启用的 D405/全局 RGB 同步写入 visuomotor 数据集。
 
 ## 官方版本依据
 

@@ -2,6 +2,18 @@
 
 本文件只记录有意义的完成结果。精确提交历史、作者和时间以 Git 为准。
 
+## 2026-08-25（v003 工作准备位与双相机真实像素门禁）
+
+- 新增 v003 非破坏性组合层：继承 v002 物理/ROS 2 契约，七轴 `work_ready` 为
+  `[-3,20,10,50,-10,80,0]°`，同时写初始 state 和 drive target。
+- 修复 GUI 重挂造成的腕部 Camera 子 Prim 约 `288 m` 异常局部平移：固定外参改写在
+  D405 下的 `wrist_cam`，Camera 子 Prim identity-local；新增固定场景相机和两路
+  RenderProduct，分辨率分别为 `720×640`、`225×225`。
+- 本机 RTX 4060 Ti 使用既有 `fasim-isaac:5.1.0` 单容器 headless 采集成功；实际查看
+  两张 RGB：全局图同时可见固定 Scout、RM75、OmniPicker 和冰壶，腕部图可见夹爪及
+  位于中央前方的把手，无黑屏、近裁剪和异常滚转。输出位于 `outputs/screenshots/`，
+  不进入 Git。
+
 ## 2026-08-25（`isaac_vr` C++ 包与单容器部署准备）
 
 - 从 `/home/lyj/openarm_ros2_docker` 提交 `4aca8756` 原样迁入 Web/A-Frame、VRP1、直接

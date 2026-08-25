@@ -20,6 +20,10 @@ Isaac Sim 5.1.0，并以 ROS 2-first 路线接入固定 Scout Mini、RM75、Omni
 4. [官方 Mimic 实现路线](docs/core/04_mimic_official_pipeline.md)
 5. [实施与验收顺序](docs/core/05_acceptance_sequence.md)
 
+当前默认场景为 `outputs/gui_assembly/RM75_scout_curling_scene_v003.usd`（可再生产物，
+不进入 Git）。它冻结 `work_ready`，并提供 `720×640` 场景相机与 `225×225` D405 腕部
+相机；路径、构建和采集命令见 [v003 双相机契约](docs/reference/rm75_scout_curling_v003_cameras.md)。
+
 ## 快速开始
 
 ### 0. 进入核心开发服务器

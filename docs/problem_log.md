@@ -158,13 +158,18 @@
 
 ## CAM-20260820-01 最新 GUI 相机外参与 ROS 2 图未完成验收
 
-- 状态：结构存在，真实像素和 ROS 2 图均未通过。
+- 状态：v003 外参与真实像素已修复并通过；ROS 2 Camera Helper 仍是后续独立门禁。
 - 证据：最新 Camera Prim 路径为
   `/Realman_RM75/link7/ee/ee_fb_405/camera_stand_d405/d405/wrist_cam/wrist_camera`，
   子 Camera 局部平移约 `(288.31,-5.09,-3.89)`；根层没有 ROS 2 Camera Helper。
-- 处理：在 GUI 中用第二视口查看真实渲染像素，只移动 `wrist_cam` 父节点修正外参；
-  后续按 NVIDIA 5.1.0 ROS 2 Camera 教程新建 Render Product/Camera Helper，不凭
-  Stage 树或静态数值宣称相机通过。
+- 根因：GUI 重挂 Camera 时保留了原世界位姿，把约 `288 m` 的位置写成了子 Camera
+  局部平移；父级和 stage 单位均正常，不是 D405 没有绑定到 link7。
+- 处理：v003 把固定外参写到 `wrist_cam`，Camera 子 Prim 归一为 identity-local，并新增
+  `720×640` 场景相机和 `225×225` 腕部 RenderProduct。本机 headless 真实 RGB 已人工
+  查看：全局图交叉确认整机和冰壶，腕部图确认夹爪与把手，无黑屏、近裁剪或异常滚转。
+- 防复发：重挂相机后先检查每级 local/world transform 和米制范围，再做双视角真实像素
+  验收；后续按 NVIDIA 5.1.0 ROS 2 Camera 教程另建 Helper，不把 RenderProduct 当成
+  ROS 2 图像话题已接通。
 
 ## ROS2-20260820-01 RM75/Scout ROS 2 链路尚未端到端验证
 
