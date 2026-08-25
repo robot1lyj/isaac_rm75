@@ -6,7 +6,10 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from pxr import Usd, UsdGeom
+from pxr import Gf, Usd, UsdGeom
+
+
+EXPECTED_RM75_FORWARD_X = 0.05
 
 
 REQUIRED = (
@@ -61,6 +64,31 @@ def validate(path: Path) -> None:
         "/World/RM75Mount/RM75/base_link"
     ]:
         raise RuntimeError(f"unexpected mount joint targets: {body0}, {body1}")
+    local_pos0 = joint.GetAttribute("physics:localPos0").Get()
+    local_pos1 = joint.GetAttribute("physics:localPos1").Get()
+    if local_pos0 is None or local_pos1 is None:
+        raise RuntimeError("mount joint must author both local anchors")
+    if abs(float(local_pos0[0]) - EXPECTED_RM75_FORWARD_X) > 1e-7:
+        raise RuntimeError(
+            f"mount joint localPos0.x={local_pos0[0]}, expected "
+            f"{EXPECTED_RM75_FORWARD_X}"
+        )
+    if not Gf.IsClose(Gf.Vec3f(local_pos1), Gf.Vec3f(0.0), 1e-7):
+        raise RuntimeError(f"mount joint localPos1={local_pos1}, expected zero")
+
+    rm_mount = UsdGeom.Xformable(stage.GetPrimAtPath("/World/RM75Mount"))
+    rm_translation = rm_mount.ComputeLocalToWorldTransform(
+        Usd.TimeCode.Default()
+    ).ExtractTranslation()
+    if not Gf.IsClose(
+        Gf.Vec3d(rm_translation),
+        Gf.Vec3d(EXPECTED_RM75_FORWARD_X, 0.0, float(rm_translation[2])),
+        1e-7,
+    ):
+        raise RuntimeError(
+            f"RM75 mount XY={tuple(rm_translation)[:2]}, expected "
+            f"({EXPECTED_RM75_FORWARD_X}, 0.0)"
+        )
 
     scout_kinematic = []
     for prim in stage.Traverse():
@@ -96,6 +124,7 @@ def validate(path: Path) -> None:
     print(f"STONE_BOUNDS min={stone.GetMin()} max={stone.GetMax()}")
     print(f"SCOUT_KINEMATIC count={len(scout_kinematic)}")
     print(f"MOUNT_JOINT body0={body0} body1={body1}")
+    print(f"RM75_MOUNT_TRANSLATION value={rm_translation}")
 
 
 def main() -> int:

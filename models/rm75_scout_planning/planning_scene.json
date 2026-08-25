@@ -26,6 +26,7 @@
     "scout_base_frame_height_m": 0.181030472,
     "scout_base_top_height_m": 0.250238710,
     "rm75_mount_offset_from_scout_base_m": 0.069208238,
+    "rm75_mount_forward_x_m": 0.05,
     "link7_to_gripper_base_m": 0.0735,
     "usd_joint7_origin_m": 0.115,
     "official_rm75_xacro_joint7_origin_m": 0.144,

@@ -53,6 +53,7 @@ models/rm75_scout_planning/planning_scene.json
 - Scout base frame 高度：`0.181030472 m`；
 - RM75 安装面高度：`0.250238710 m`；
 - RM75 相对 Scout base frame：`0.069208238 m`；
+- RM75 安装基座相对 Scout 沿世界 `+X`：`0.05 m`；
 - RM75 `link7 → OmniPicker gripper_base`：`0.0735 m`；
 - 当前 USD `joint7` 原点：`0.115 m`；RealMan 官方 Xacro 默认 Link7：`0.144 m`。
 
@@ -304,7 +305,8 @@ GUI 中通过真实渲染像素和 Play 状态验收；打开后必须检查机�
 
 ## 固定底盘 + RM75 + 原尺寸冰壶总装 v002（2026-08-20）
 
-v002 是当前用于“推冰壶手柄”的可运行输出。冰壶保持原尺寸 `scale=1.0`，没有缩小；
+v002 是当前用于“闭合夹爪抓住冰壶手柄并稳定保持”的可运行输出。冰壶保持原尺寸
+`scale=1.0`，没有缩小；RM75 安装基座默认沿世界 `+X` 前移 `0.05 m`；
 在组合层新增手柄专用碰撞体和 ROS 2 图，源 RM75、OmniPicker 与冰壶 USD 均未修改：
 
 ```text

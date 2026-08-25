@@ -440,3 +440,15 @@
   最大误差为 `1.19e-7`，低于 `1e-5` 验收门限。
 - 本地镜像探测确认 `mimicgen`、`robomimic`、`h5py` 均未安装；因此当前完成的是
   可复用接口核心和源数据闭环，官方 MimicGen 在线生成循环仍需依赖部署。
+# 2026-08-25（RM75 安装基座前移 5 cm）
+
+- v002 构建器默认把 `/World/RM75Mount` 沿世界 `+X` 放到 `0.05 m`；固定关节显式保存
+  body0/body1 local anchor，避免 PhysX Play 时把有偏移的两个刚体原点强制拉到一起。
+- 固定 Scout 规划 URDF 的 `scout_to_rm75_mount` 同步改为
+  `xyz="0.05 0 0.069208238"`，`planning_scene.json` 同步保存 5 cm 标定字段。
+- 本机重新生成 `outputs/gui_assembly/RM75_scout_curling_scene_v002.usd` 并通过 v002
+  静态审计：RM75 mount translation=`(0.05, 0, 0.250238714...)`，Scout/冰壶最低点
+  均为 Z=0，单 PhysicsScene、固定 joint、手柄/指尖材料、单 articulation 和两组 ROS 2
+  graph 均通过。规划、Mink、配置门禁及 30 个宿主机单测通过。
+- 本轮未运行 PhysX Play、WebRTC 或真实渲染验收；4090 恢复后仍需确认固定关节稳定、
+  机械臂没有回弹/穿底盘，以及腕部/全局真实像素构图。

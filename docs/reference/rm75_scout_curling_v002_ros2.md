@@ -64,6 +64,11 @@ scripts/test_rm75_curling_ros2.py
 └── GraphGripper/ROS_JointStates
 ```
 
+`/World/RM75Mount` 的组合层 translation 为 `(0.05, 0, rm_mount_z) m`。这是机械臂
+安装基座相对固定 Scout 的真实位姿，不是末端控制补偿；规划 URDF 的
+`scout_to_rm75_mount` fixed joint 使用同一个 X 偏移。USD fixed joint 同时显式作者化
+body0/body1 local anchor，保证开始 Play 时保留该相对安装位姿。
+
 关键安装关系：
 
 - Scout Mini 是固定底座；底盘刚体 `physics:kinematicEnabled=true`，第一阶段不提供

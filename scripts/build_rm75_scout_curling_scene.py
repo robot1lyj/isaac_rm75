@@ -25,6 +25,7 @@ from pxr import Gf, Sdf, Usd, UsdGeom, UsdLux, UsdPhysics, UsdShade
 SCOUT_DEFAULT = "/ScoutMiniChassis"
 RM75_DEFAULT = "/Realman_RM75"
 STONE_DEFAULT = "/CurlingStone"
+RM75_FORWARD_X_DEFAULT = 0.05
 
 
 def _register_physx_schema() -> object | None:
@@ -189,15 +190,24 @@ def _freeze_scout(stage: Usd.Stage, source_stage: Usd.Stage) -> None:
 
 
 def _add_fixed_mount(stage: Usd.Stage) -> None:
+    body0_path = Sdf.Path("/World/ScoutMiniMount/ScoutMini/base_link")
+    body1_path = Sdf.Path("/World/RM75Mount/RM75/base_link")
     joint = UsdPhysics.FixedJoint.Define(
         stage, Sdf.Path("/World/RM75ScoutFixedJoint")
     )
-    joint.CreateBody0Rel().SetTargets(
-        [Sdf.Path("/World/ScoutMiniMount/ScoutMini/base_link")]
-    )
-    joint.CreateBody1Rel().SetTargets(
-        [Sdf.Path("/World/RM75Mount/RM75/base_link")]
-    )
+    joint.CreateBody0Rel().SetTargets([body0_path])
+    joint.CreateBody1Rel().SetTargets([body1_path])
+    # Preserve the already-authored assembly offset when PhysX starts.  A
+    # zero/zero joint anchor would try to coincide the two body frames and can
+    # pull the arm back into the Scout, hiding the requested +X mount offset.
+    cache = UsdGeom.XformCache(Usd.TimeCode.Default())
+    body0_world = cache.GetLocalToWorldTransform(stage.GetPrimAtPath(body0_path))
+    body1_world = cache.GetLocalToWorldTransform(stage.GetPrimAtPath(body1_path))
+    body0_position = body0_world.ExtractTranslation()
+    body1_position = body1_world.ExtractTranslation()
+    anchor_in_body0 = body1_position - body0_position
+    joint.CreateLocalPos0Attr().Set(Gf.Vec3f(anchor_in_body0))
+    joint.CreateLocalPos1Attr().Set(Gf.Vec3f(0.0, 0.0, 0.0))
     joint.CreateCollisionEnabledAttr().Set(False)
 
 
@@ -210,6 +220,7 @@ def build_scene(
     stone_x: float,
     stone_y: float,
     stone_scale: float,
+    rm75_forward_x: float = RM75_FORWARD_X_DEFAULT,
 ) -> dict[str, object]:
     for path in (rm75_path, scout_path, curling_path):
         if not path.is_file():
@@ -258,7 +269,9 @@ def build_scene(
         SCOUT_DEFAULT,
     )
     rm_mount = UsdGeom.Xform.Define(stage, Sdf.Path("/World/RM75Mount"))
-    _set_translation(rm_mount.GetPrim(), Gf.Vec3d(0.0, 0.0, rm_mount_z))
+    _set_translation(
+        rm_mount.GetPrim(), Gf.Vec3d(rm75_forward_x, 0.0, rm_mount_z)
+    )
     _add_reference(stage, "/World/RM75Mount/RM75", rel(rm75_path), RM75_DEFAULT)
 
     placement = UsdGeom.Xform.Define(
@@ -292,6 +305,7 @@ def build_scene(
         "scout_ground_offset": scout_ground_offset,
         "scout_base_top": scout_base_top,
         "rm_mount_z": rm_mount_z,
+        "rm75_forward_x": rm75_forward_x,
         "stone_ground_offset": stone_ground_offset,
         "stone_scale": stone_scale,
         "output": str(output_path),
@@ -307,6 +321,12 @@ def main() -> int:
     parser.add_argument("--stone-x", type=float, default=0.55)
     parser.add_argument("--stone-y", type=float, default=0.0)
     parser.add_argument("--stone-scale", type=float, default=1.0)
+    parser.add_argument(
+        "--rm75-forward-x",
+        type=float,
+        default=RM75_FORWARD_X_DEFAULT,
+        help="RM75 mount translation along world +X in metres",
+    )
     args = parser.parse_args()
     if args.stone_scale <= 0.0:
         raise SystemExit("--stone-scale must be positive")
@@ -318,6 +338,7 @@ def main() -> int:
         stone_x=args.stone_x,
         stone_y=args.stone_y,
         stone_scale=args.stone_scale,
+        rm75_forward_x=args.rm75_forward_x,
     )
     for key, value in result.items():
         print(f"{key}={value}", flush=True)

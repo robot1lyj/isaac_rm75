@@ -24,7 +24,7 @@ from pathlib import Path
 
 from pxr import Gf, Sdf, Usd, UsdGeom, UsdPhysics, UsdShade
 
-from build_rm75_scout_curling_scene import build_scene
+from build_rm75_scout_curling_scene import RM75_FORWARD_X_DEFAULT, build_scene
 
 
 ARM_ROOT = "/World/RM75Mount/RM75/root_joint"
@@ -260,6 +260,7 @@ def build_v002(
     stone_x: float,
     stone_y: float,
     stone_scale: float,
+    rm75_forward_x: float = RM75_FORWARD_X_DEFAULT,
 ) -> dict[str, object]:
     result = build_scene(
         rm75_path=rm75_path,
@@ -269,6 +270,7 @@ def build_v002(
         stone_x=stone_x,
         stone_y=stone_y,
         stone_scale=stone_scale,
+        rm75_forward_x=rm75_forward_x,
     )
     stage = Usd.Stage.Open(str(output_path), load=Usd.Stage.LoadAll)
     if not stage:
@@ -293,6 +295,12 @@ def main() -> int:
     parser.add_argument("--stone-x", type=float, default=0.55)
     parser.add_argument("--stone-y", type=float, default=0.0)
     parser.add_argument("--stone-scale", type=float, default=1.0)
+    parser.add_argument(
+        "--rm75-forward-x",
+        type=float,
+        default=RM75_FORWARD_X_DEFAULT,
+        help="RM75 mount translation along world +X in metres",
+    )
     args = parser.parse_args()
     if args.stone_scale <= 0.0:
         raise SystemExit("--stone-scale must be positive")
@@ -304,6 +312,7 @@ def main() -> int:
         stone_x=args.stone_x,
         stone_y=args.stone_y,
         stone_scale=args.stone_scale,
+        rm75_forward_x=args.rm75_forward_x,
     )
     for key, value in values.items():
         print(f"{key}={value}", flush=True)

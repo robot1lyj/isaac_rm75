@@ -16,6 +16,7 @@
 - `scout_chassis_link` 高度：`0.181030472 m`；
 - RM75 base 底部/安装面高度：`0.250238710 m`；
 - RM75 相对 Scout base frame 的安装偏移：`0.069208238 m`；
+- RM75 安装基座沿世界 `+X` 前移：`0.05 m`；
 - 当前 USD 的 `link7 → OmniPicker gripper_base` 固定偏移：`0.0735 m`。
 
 RM75 关节轴、前六个关节原点和关节限制来自当前 `Realman_RM75.usd`。当前 USD 的

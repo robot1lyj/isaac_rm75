@@ -57,6 +57,7 @@ EXPECTED_ORIGIN_Z = {
     "joint6": 0.0,
     "joint7": 0.115,
 }
+EXPECTED_RM75_FORWARD_X = 0.05
 
 
 def _float_triplet(element: ET.Element | None, field: str) -> tuple[float, ...]:
@@ -126,6 +127,14 @@ def validate_urdf() -> dict[str, object]:
     collision_count = len(root.findall(".//collision"))
     if collision_count < 10:
         raise AssertionError(f"too few planning collision primitives: {collision_count}")
+    mount_origin = _float_triplet(
+        joints["scout_to_rm75_mount"].find("origin"),
+        "scout_to_rm75_mount.origin",
+    )
+    _assert_close(
+        mount_origin[0], EXPECTED_RM75_FORWARD_X, "scout_to_rm75_mount.origin.x"
+    )
+    _assert_close(mount_origin[1], 0.0, "scout_to_rm75_mount.origin.y")
     return {
         "links": len(links),
         "joints": len(joints),
@@ -148,10 +157,16 @@ def validate_scene() -> dict[str, object]:
         "scout_base_frame_height_m",
         "scout_base_top_height_m",
         "rm75_mount_offset_from_scout_base_m",
+        "rm75_mount_forward_x_m",
         "link7_to_gripper_base_m",
     ):
         if not isinstance(calibration.get(key), (int, float)):
             raise AssertionError(f"missing numeric calibration: {key}")
+    _assert_close(
+        float(calibration["rm75_mount_forward_x_m"]),
+        EXPECTED_RM75_FORWARD_X,
+        "calibration.rm75_mount_forward_x_m",
+    )
     primitives = scene.get("robot_collision_primitives", [])
     if len(primitives) < 5:
         raise AssertionError("base/camera collision primitives are incomplete")
