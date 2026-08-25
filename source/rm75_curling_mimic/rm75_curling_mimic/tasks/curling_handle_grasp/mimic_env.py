@@ -1,4 +1,4 @@
-"""Isaac Lab 2.3.2 Mimic adapter for the RM75 single-EFF grasp task."""
+"""Isaac Lab 2.3.2 Mimic adapter for the RM75 single-EEF grasp task."""
 
 from __future__ import annotations
 
