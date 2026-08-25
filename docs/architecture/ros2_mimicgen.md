@@ -20,7 +20,7 @@ VR 当前链路见 [`vr_teleop.md`](vr_teleop.md)。
 | --- | --- | --- |
 | 场景 | `build_rm75_scout_curling_scene_v002.py`、v002 validator | 单 articulation、接触材料和 ROS 2 图有静态门禁 |
 | 规划模型 | `models/rm75_scout_planning/` | 固定底盘、七轴、夹爪/相机和 primitive 碰撞模型已存在 |
-| VR 输入 | `rm75_vr_teleop` + `control/rm75_vr_teleop_*` | 协议/锚定单测通过，Quest 到 Isaac 全链未验收 |
+| VR 输入 | C++ `isaac_vr`，OpenArm 核心/网页原样复用 | 哈希/配置静态门禁通过，Quest 到 Isaac 全链未验收 |
 | IK | `rm75_mink_ik` + `control/rm75_mink_ik*` | 离线模型与派生镜像门禁通过 |
 | 目标合并 | `rm75_target_mux` | 防止夹爪消息续命过期臂目标，单元门禁通过 |
 | 连续目标 | target adapter + trajectory compatibility backend | v002 joint1/夹爪 live 门禁通过 |
@@ -32,7 +32,7 @@ VR 当前链路见 [`vr_teleop.md`](vr_teleop.md)。
 ```text
 Quest/WebXR
   → VRP1/WebSocket
-  → /rm75/ee_target + /rm75/gripper_target
+  → /isaac_vr/right_mapper_pose + /rm75/gripper_target
   → Mink
   → /rm75/joint_target
   → target mux
@@ -45,7 +45,7 @@ Quest/WebXR
 
 这条链证明了 ROS 2 目标可以驱动仿真，但还不能录制 Mimic 源示教，因为缺少：
 
-1. `/rm75/ee_pose` 的正式仿真发布者和完整 VR 实机门禁；
+1. `/rm75/ee_pose` 的镜像 runtime 与完整 VR 实机门禁；
 2. 与物理步严格对齐的 action/observation 采样；
 3. 冰壶和手柄的结构化位姿；
 4. 可重复 reset、随机化和 settle；

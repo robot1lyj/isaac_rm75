@@ -6,7 +6,7 @@ USD，也不把 Mink/VR 写进仿真；它只定义标准硬件接口、控制�
 ## 分层
 
 ```text
-rm75_vr_teleop / rm75_mink_ik
+isaac_vr / rm75_mink_ik
         │ rm75_control_msgs/msg/JointTarget
         ▼
 rm75_target_mux（臂部新鲜心跳；夹爪只缓存不单独续命）

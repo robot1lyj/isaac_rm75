@@ -101,14 +101,16 @@ LD_LIBRARY_PATH=/isaac-sim/exts/isaacsim.ros2.bridge/jazzy/lib:$LD_LIBRARY_PATH 
 
 ### VR 输入层（阶段 D）
 
-`control/rm75_vr_teleop_core.py` 和 `ros2_ws/src/rm75_vr_teleop/` 是当前 RM75 单臂
-Quest/WebXR 入口。它在 `0.0.0.0:8443` 接收 84 字节 VRP1 二进制 WebSocket，右手 grip
-首次按下时把手柄锚定到后端提供的 `/rm75/ee_pose`，然后只发布增量
-`/rm75/ee_target`；trigger 另发 `/rm75/gripper_target`。`rm75_target_mux` 只在新鲜
-Mink 臂部目标到达时把两者合并为 `/rm75/joint_target_merged`，避免夹爪消息续命臂部
-watchdog。Mink 节点从 `/joint_states` 和同步后的规划 URDF 计算 tool FK，并发布
-`/rm75/ee_pose` 给 VR 建锚。节点不写 `/joint_command`，断流或松手会清除锚点。派生镜像 Dockerfile 通过整个 `ros2_ws/src` 和 `control` 目录把该
-包带入镜像，但完整 ROS 2 workspace 构建和 Isaac/Mink 端到端接线仍是后续门禁。
+`ros2_ws/src/isaac_vr/` 是当前 RM75 单臂 Quest/WebXR 入口。它原样复用 OpenArm 的
+HTTP `:8080`、直接 WebSocket `:8443`、84 字节 VRP1、最新帧和增量 mapper；RM75 薄
+节点发布 `/isaac_vr/right_mapper_pose` 与 `/rm75/gripper_target`。右手 grip 首次按下时
+使用 `/rm75/ee_pose` 建锚；Mink 从 `/joint_states` 和同步规划 URDF 做 FK 并发布该位姿。
+Mink 消费 mapper pose 后输出 `/rm75/joint_target`，再由 mux 合并夹爪目标。VR 和 Mink
+都不写 `/joint_command`，断流或松手会清锚。
+
+派生 Dockerfile 已改为 Jazzy 多阶段构建，并把完整 overlay 装入唯一 FASIM 容器；
+4090 恢复后仍须重建新镜像并完成 Quest/PhysX/真实像素门禁。统一入口是
+`scripts/start_isaac_vr_stack.sh`，详情见 `docs/core/03_vr_teleop_readiness.md`。
 
 单进程 Isaac+rclpy 闭环门禁为 `scripts/test_rm75_controller_v002.py`。它必须在
 `ROS_DISTRO=jazzy` 和 FASIM Jazzy bridge 环境中运行；该测试将 `/rm75/joint_target`

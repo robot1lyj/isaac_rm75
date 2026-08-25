@@ -1,97 +1,83 @@
 # RM75 冰壶 VR 遥操作架构
 
-状态：当前实现说明与验收计划；不是“已完成全链”声明。
+状态：代码已落地，等待新派生镜像构建和 Quest → Isaac live 验收。
 
-## 目的
+## 决策
 
-VR 的职责是把 Quest 手柄运动转换成稳定、可中断的末端目标，用于人在环控制和采集
-冰壶成功示教。VR 不直接写关节、不直接写 USD，也不决定 Mimic 子任务或成功信号。
+- VR 是独立 C++ ROS 2 包 `isaac_vr`；Mink 保持独立包 `rm75_mink_ik`。
+- 沿用 OpenArm 的 HTTP `:8080`、直接 WebSocket `:8443`、84 字节 VRP1、最新帧处理和
+  增量 mapper；不加入 HTTPS、WSS、证书或私钥。
+- 第一阶段只用 Quest 右手柄。VR 不含 IK，不发布 `/joint_command`。
+- `teleop` 只有 trajectory backend 能写 `/joint_command`；Mimic 的
+  `record/generate/replay` 后续改为环境 action term 单写，二者不并发。
 
-## 当前数据流
+原样复用范围、来源提交和哈希门禁见
+`ros2_ws/src/isaac_vr/UPSTREAM.md` 与 `scripts/validate_isaac_vr.py`。
+
+## 运行数据流
 
 ```text
-Quest WebXR 页面
-  │ 84-byte VRP1，右手 pose/grip/trigger，WebSocket :8443
+Quest Browser: http://172.31.7.235:8080
+  │ ws-direct://172.31.7.235:8443，VRP1 pose/grip/trigger
   ▼
-rm75_vr_teleop（90 Hz 消费最新帧）
-  ├─ /rm75/ee_target          PoseStamped(base_footprint)
-  ├─ /rm75/gripper_target     JointTarget(gripper_joint)
-  └─ /rm75/vr_status
-        │
-        ├─ ee target → rm75_mink_ik → /rm75/joint_target
-        └─ gripper target ───────────┐
-                                    ▼
-                              rm75_target_mux
-                                    │ /rm75/joint_target_merged
-                                    ▼
-                           rm75_target_adapter
-                                    │ JointTrajectory
-                                    ▼
-                          compatibility trajectory backend
-                                    │ /joint_command
-                                    ▼
-                               Isaac PhysX
+isaac_vr_control_node（C++，90 Hz，最新帧）
+  ├─ /isaac_vr/right_vr_pose       原始 Quest 位姿
+  ├─ /isaac_vr/right_grip_active   grip 状态
+  ├─ /isaac_vr/right_mapper_pose   PoseStamped(base_footprint)
+  ├─ /rm75/gripper_target          JointTarget(gripper_joint)
+  └─ /isaac_vr/input_state         帧计数、年龄、局部耗时
+          │
+          ├─ mapper pose → rm75_mink_ik → /rm75/joint_target
+          └─ gripper target ───────────────────────────────┐
+                                                          ▼
+                                                  rm75_target_mux
+                                                          │
+                                              /rm75/joint_target_merged
+                                                          ▼
+                                              rm75_target_adapter
+                                                          │ JointTrajectory
+                                                          ▼
+                                      rm75_trajectory_backend（唯一写入者）
+                                                          │ /joint_command
+                                                          ▼
+                                                  Isaac PhysX drive
+                                                          │ /joint_states
+                                                          └─ Mink FK → /rm75/ee_pose
 ```
 
-## 关键语义与理由
+## 为什么 IK 不塞进 `isaac_vr`
 
-### 握把锚定
+参考项目本身就是 VR mapper 与 Mink IK 两个节点串接。把它们分包不会自动产生明显延迟；
+真正影响延迟的是进程切换、DDS 序列化、排队、IK 求解和控制周期。当前分开有三个收益：
 
-第一次按住 Quest grip 时，把手柄当前位姿与 `/rm75/ee_pose` 对齐；之后发送相对增量。
-这样进入 VR 时机械臂不会跳到 Quest 的绝对坐标。松手或输入超过 0.25 秒会清除锚点，
-再次按住必须重新建立锚点。
+1. 同一个 Mink 可接受 VR、脚本或后续 Mimic 目标；
+2. VR 协议/网页升级不会改运动学；
+3. 可分别测量 WebSocket → mapper、mapper → IK 和 IK → PhysX，故障边界清楚。
 
-### 最新帧消费
+第一版保持参考项目的分进程拓扑。`/isaac_vr/input_state` 只报告 WebSocket 接收到 mapper
+发布之间的本机耗时，不冒充 Quest 到真实像素的端到端延迟。live 基线超标后，才评估
+C++ IK 或 ROS 2 composition；当前 Python Mink 不能直接做 C++ intra-process 通信。
 
-WebXR 可能以高频率产生数据，但控制周期只消费最新一帧，不排队回放旧手势。否则网络
-短暂停顿后会积压一串过期动作，让机械臂继续移动。
+## 安全语义
 
-### 臂部和夹爪分支
-
-trigger 控制夹爪，手柄 pose 控制机械臂；二者在 mux 合并。夹爪消息不能单独刷新机械臂
-watchdog，否则手不动但持续扣 trigger 时，过期的臂目标会被错误续命。
-
-### 单写入者
-
-`teleop` 模式下只有轨迹后端能发布 `/joint_command`。`generate/replay` 模式会停用 ROS
-命令图，由环境 action term 成为 articulation 的唯一写入者。两个写入端永远不能同时
-启用；VR、Mink 或测试节点都不能绕过当前模式的唯一执行端抢写。
-
-## 当前已经验证的部分
-
-- VRP1 解码、帧序过滤、握把锚定、释放 debounce 和 WebSocket 握手有宿主机单测。
-- Mink 模型、目标合并、目标限位/平滑和轨迹后端有单元门禁。
-- 轨迹后端到 v002 `/joint_command` 的 joint1/夹爪 live smoke 已通过。
-
-这些结果是分段验证，不等于 Quest → 冰壶的完整遥操作已经跑通。
-
-## 尚未完成的完整门禁
-
-1. Mink 规划 URDF 从仿真 `/joint_states` 做 FK 并持续发布 `/rm75/ee_pose`，frame 必须
-   是 `base_footprint`；必须与 USD 安装位姿校准一致。
-2. Quest 页面实际连接 `:8443`，握把建立后机械臂第一帧不跳变。
-3. 静止、移动、松手、断网和急停五种状态都符合预期。
-4. 真实渲染同时确认夹爪、手柄、冰壶和全局机械臂姿态。
-5. 连续接触手柄时无明显穿透、振荡或错误自碰撞。
-6. 一段成功抓住并稳定保持把手的动作可按固定 action tick 重采样并完整回放。
-
-## 与 Mimic 源示教的边界
-
-不能把原始 90 Hz Quest pose 或最终关节命令直接当 Mimic action。计划记录的是环境在
-固定 action tick 实际接受的末端相对动作和夹爪动作，同时记录该步之后的 EEF、关节、
-冰壶、把手和相机观测。理由是 Mimic 要变换末端轨迹；原始 VR 坐标带有设备锚点，
-关节命令又丢失了任务空间语义。
-
-建议第一版仿真物理 60 Hz、数据 action 20 Hz，每个 action 保持 3 个物理步；VR/Mink
-仍可在 90 Hz 更新，录制器只在 action tick 取最终被接受的目标。20 Hz 是讨论建议，
-尚未冻结。
+- 第一次按 grip 时用最新 `/rm75/ee_pose` 建锚，第一帧等于当前末端位姿，不跳变。
+- 松 grip 或输入超过 `0.25 s` 后清锚；末端 FK 超过 `0.25 s` 不允许建锚。
+- trigger 只更新夹爪目标，不能单独刷新臂部 watchdog。
+- 只消费最新帧，不在网络恢复后重放积压动作。
+- 接近冰壶前必须先完成静止、小位移、旋转、松手、断流和软急停门禁。
 
 ## 文件入口
 
-- 协议与映射：`control/rm75_vr_teleop_core.py`
-- ROS/WebSocket 节点：`control/rm75_vr_teleop_node.py`
-- 参数：`ros2_ws/src/rm75_vr_teleop/config/rm75_vr.yaml`
-- WebXR 页面：`ros2_ws/src/rm75_vr_teleop/web/`
+- 包：`ros2_ws/src/isaac_vr/`
+- RM75 薄适配：`ros2_ws/src/isaac_vr/src/isaac_vr_control_node.cpp`
+- 统一 launch：`ros2_ws/src/isaac_vr/launch/isaac_vr.launch.py`
 - Mink：`control/rm75_mink_ik.py`、`control/rm75_mink_ik_node.py`
-- 目标合并：`control/rm75_target_mux_core.py`、`control/rm75_target_mux_node.py`
-- 轨迹后端：`control/rm75_trajectory_backend_core.py`、`control/rm75_trajectory_backend_node.py`
+- 目标合并/执行：`control/rm75_target_mux_*`、`rm75_target_adapter_*`、
+  `rm75_trajectory_backend_*`
+- 实测顺序：`docs/core/03_vr_teleop_readiness.md`
+
+## 官方依据
+
+- [Isaac Sim 5.1 ROS 2 Reference Architecture](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/ros2_tutorials/ros2_reference_architecture.html)
+- [Isaac Sim 5.1 ROS 2 Joint Control](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/ros2_tutorials/tutorial_ros2_manipulation.html)
+- [ROS 2 Jazzy Composition](https://docs.ros.org/en/jazzy/p/composition/)

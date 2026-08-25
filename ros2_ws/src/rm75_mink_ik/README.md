@@ -23,7 +23,7 @@ MuJoCo/Mink 求解器可以在在线仿真和离线轨迹检查中复用。
 ## ROS 接口
 
 ```text
-/rm75/ee_target    geometry_msgs/msg/PoseStamped  → Mink
+/isaac_vr/right_mapper_pose  geometry_msgs/msg/PoseStamped  → Mink
 /joint_states      sensor_msgs/msg/JointState     → Mink seed/FK
 /rm75/joint_target rm75_control_msgs/msg/JointTarget → target mux (arm heartbeat)
 /rm75/joint_target_merged rm75_control_msgs/msg/JointTarget → target adapter

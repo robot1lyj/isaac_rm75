@@ -2,7 +2,8 @@
 
 `fasim-isaac:5.1.0` 是 NVIDIA/FaSim 的固定基础镜像，不在仓库里重建。这里的
 `Dockerfile.fasim-isaac-rm75` 只生成一个派生标签，把 RM75 控制核心、规划 URDF、ROS 2
-源包（含 `rm75_vr_teleop`）和 Mink 运行依赖放进镜像：
+源包（含 C++ `isaac_vr`）和 Mink 运行依赖放进镜像。完整 Jazzy 只用于多阶段编译，
+最终仍是单个 FASIM 运行容器：
 
 ```bash
 export ACCEPT_EULA=Y
@@ -21,7 +22,7 @@ DOCKER_BUILDKIT=0 docker build \
   -t fasim-isaac:5.1.0-rm75 .
 ```
 
-若 4090 无法解析 PyPI，先在可联网机器下载与 Python 3.11/`x86_64` 匹配的 wheels，
+若 4090 无法解析 PyPI，先在可联网机器下载与 Python 3.11 和 3.12/`x86_64` 匹配的 wheels，
 临时放入 `docker/wheelhouse/`（该目录的 `*.whl` 已被 Git 忽略），再在 4090 使用：
 
 ```bash
@@ -41,11 +42,10 @@ FASIM_IMAGE=fasim-isaac:5.1.0-rm75 \
   ./scripts/run_isaac_gui.sh
 ```
 
-当前 Dockerfile 不把派生镜像覆盖回 `fasim-isaac:5.1.0`。本机和 4090 均已完成一次
-构建及 `RM75_MINK_RUNTIME_OK` 门禁；4090 本次使用临时 wheelhouse，构建后已移出 Git
-工作树。后续构建前先确认 Docker 能访问 PyPI，或按上面的方式放入同样版本的 wheels。
-`ros2_control/controller_manager` 仍需完整 ROS 2 Jazzy workspace，不能因为源包已 COPY
-进镜像就宣称 Controller Manager 已安装。
+当前 Dockerfile 不把派生镜像覆盖回 `fasim-isaac:5.1.0`。旧派生镜像曾通过 Mink
+runtime，但加入 `isaac_vr` 多阶段 overlay 后尚未在 4090 重建；在新镜像构建、C++ 测试
+和 Quest live 门禁完成前，不把 `isaac_vr` 写成已部署。第一阶段 launch 仍使用已验证的
+compatibility trajectory backend，不冒充正式 Controller Manager。
 
 依赖版本依据 Mink 官方 `pyproject.toml`：
 [Mink 1.1.0 metadata](https://raw.githubusercontent.com/kevinzakka/mink/v1.1.0/pyproject.toml)。

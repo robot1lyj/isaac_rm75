@@ -2,6 +2,24 @@
 
 本文件只记录有意义的完成结果。精确提交历史、作者和时间以 Git 为准。
 
+## 2026-08-25（`isaac_vr` C++ 包与单容器部署准备）
+
+- 从 `/home/lyj/openarm_ros2_docker` 提交 `4aca8756` 原样迁入 Web/A-Frame、VRP1、直接
+  WebSocket、最新帧处理、增量 mapper 和三组上游 C++ 测试；18 个文件的 SHA-256
+  静态门禁通过。旧 Python `rm75_vr_teleop` 包和重复实现已移除。
+- 新增 RM75 C++ 薄节点：右手 mapper 发布 `/isaac_vr/right_mapper_pose`，trigger 发布
+  `/rm75/gripper_target`，用 `/rm75/ee_pose` 建锚，并在 `/isaac_vr/input_state` 报告帧数、
+  输入年龄及 WebSocket 接收到 mapper 发布的局部耗时。IK 继续是独立 Mink 节点。
+- 统一 launch 已串接 HTTP `:8080`、直接 WebSocket `:8443`、Mink、mux、target adapter
+  和 compatibility trajectory backend；GUI 和 ROS stack 通过固定容器名在同一个容器
+  运行，`ROS_LOCALHOST_ONLY=1`，不引入第二个 DDS 容器。
+- 基础 FASIM 缺少 rclcpp/ament 开发头，Dockerfile 改为 Jazzy 多阶段编译 overlay，并为
+  系统 Python 3.12 和 Isaac Python 3.11 分别安装固定 Mink 依赖。Docker Buildx `--check`
+  无警告；`validate_isaac_vr.py`、镜像/Mink 配置门禁、25 项现有 Python 单测、Python/Shell
+  语法和 `git diff --check` 通过。
+- 宿主机 GCC 9 不支持上游 C++20 `std::span`，因此没有修改上游代码迁就旧编译器；
+  C++ 编译、新派生镜像构建、Quest、PhysX 和真实像素门禁明确等待 4090 恢复后执行。
+
 ## 2026-08-24（纯仿真冰壶范围与 Mimic 接入讨论稿）
 
 - 项目范围收敛为固定 Scout Mini + RM75 + OmniPicker + D405 冰壶仿真，不再实施真机

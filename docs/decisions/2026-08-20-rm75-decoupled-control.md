@@ -1,5 +1,9 @@
 # RM75 解耦控制适配方案
 
+> 2026-08-25 更新：本文中的旧 `rm75_vr_teleop` 文件名和 `/rm75/ee_target` 已由正式
+> C++ 包 `isaac_vr` 与 `/isaac_vr/right_mapper_pose` 取代；分层、单写入者和 IK 解耦
+> 决策保持不变。当前接口以 `docs/architecture/vr_teleop.md` 为准。
+
 日期：2026-08-20
 
 状态：部分被取代。2026-08-24 起项目只做 Isaac Sim；本文关于真机后端、sim/real

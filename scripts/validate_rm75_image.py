@@ -18,22 +18,30 @@ def main() -> int:
     required_docker_tokens = (
         "FROM ${BASE_IMAGE}",
         "ARG BASE_IMAGE=fasim-isaac:5.1.0",
+        "ARG ROS_BUILDER_IMAGE=ros:jazzy-ros-base",
+        "FROM ${ROS_BUILDER_IMAGE} AS rm75_ros_builder",
+        "colcon build",
+        "--install-base /rm75_overlay",
+        "COPY --from=rm75_ros_builder /opt/ros/jazzy /opt/ros/jazzy",
+        "COPY --from=rm75_ros_builder /rm75_overlay ${RM75_ROOT}/ros2_ws/install",
+        "test -x ${RM75_ROOT}/ros2_ws/install/lib/isaac_vr/isaac_vr_control_node",
         "COPY --chown=ubuntu:ubuntu control ${RM75_ROOT}/control",
-        "control/rm75_vr_teleop_core.py",
+        "ros2_ws/src/isaac_vr/src/isaac_vr_control_node.cpp",
         "control/rm75_target_mux_core.py",
         "control/rm75_trajectory_backend_core.py",
         "control/rm75_trajectory_backend_node.py",
         "COPY --chown=ubuntu:ubuntu models/rm75_scout_planning ${RM75_ROOT}/models/rm75_scout_planning",
         "COPY --chown=ubuntu:ubuntu ros2_ws/src ${RM75_ROOT}/ros2_ws/src",
         "rm75_mink_ik/package.xml",
-        "rm75_vr_teleop/package.xml",
-        "rm75_vr_teleop/web/vrp1.js",
+        "isaac_vr/package.xml",
+        "isaac_vr/web/index.html",
         "rm75_control_msgs/msg/JointTarget.msg",
         "COPY docker/requirements.rm75-mink.txt /tmp/requirements.rm75-mink.txt",
         "COPY docker/wheelhouse /tmp/rm75_wheelhouse",
         "RM75_OFFLINE",
         "COPY --chown=ubuntu:ubuntu scripts/test_rm75_mink_runtime.py",
         "COPY --chown=ubuntu:ubuntu scripts/test_rm75_target_pipeline_v002.py",
+        "COPY --chown=ubuntu:ubuntu scripts/validate_isaac_vr.py",
     )
     for token in required_docker_tokens:
         if token not in dockerfile:
@@ -49,17 +57,17 @@ def main() -> int:
             raise SystemExit(f"RM75_IMAGE_INVALID: missing dependency pin {token!r}")
     for relative in (
         "control/rm75_mink_ik.py",
-        "control/rm75_vr_teleop_core.py",
-        "control/rm75_vr_teleop_node.py",
+        "ros2_ws/src/isaac_vr/src/isaac_vr_control_node.cpp",
         "control/rm75_target_mux_node.py",
         "control/rm75_trajectory_backend_node.py",
         "models/rm75_scout_planning/rm75_scout_planning.urdf",
         "ros2_ws/src/rm75_control_msgs/msg/JointTarget.msg",
         "ros2_ws/src/rm75_mink_ik/package.xml",
-        "ros2_ws/src/rm75_vr_teleop/package.xml",
-        "ros2_ws/src/rm75_vr_teleop/web/vrp1.js",
+        "ros2_ws/src/isaac_vr/package.xml",
+        "ros2_ws/src/isaac_vr/web/index.html",
         "scripts/test_rm75_mink_runtime.py",
         "scripts/test_rm75_target_pipeline_v002.py",
+        "scripts/validate_isaac_vr.py",
     ):
         if not (ROOT / relative).is_file():
             raise SystemExit(f"RM75_IMAGE_INVALID: missing build-context file {relative}")
@@ -70,7 +78,7 @@ def main() -> int:
             "derived_tag": "fasim-isaac:5.1.0-rm75",
             "mink": "1.1.0",
             "mujoco": "3.3.6",
-            "ros_sources": ["rm75_control_msgs", "rm75_ros2_control", "rm75_mink_ik", "rm75_vr_teleop"],
+            "ros_sources": ["rm75_control_msgs", "rm75_ros2_control", "rm75_mink_ik", "isaac_vr"],
         },
     )
     return 0

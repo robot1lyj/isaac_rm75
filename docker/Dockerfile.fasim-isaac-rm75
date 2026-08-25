@@ -6,6 +6,32 @@
 # and the copied ROS 2 source packages auditable.
 
 ARG BASE_IMAGE=fasim-isaac:5.1.0
+ARG ROS_BUILDER_IMAGE=ros:jazzy-ros-base
+
+# FASIM ships the Jazzy runtime used by the bridge, but not the rclcpp headers
+# or ament development prefix.  Build the overlay separately, then copy it
+# into the one final simulator container.  This is a build stage, not another
+# runtime/DDS container.
+FROM ${ROS_BUILDER_IMAGE} AS rm75_ros_builder
+
+USER root
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        libeigen3-dev \
+        libboost-dev \
+        libssl-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /rm75_project
+COPY control /rm75_project/control
+COPY ros2_ws/src /rm75_project/ros2_ws/src
+RUN . /opt/ros/jazzy/setup.sh \
+    && colcon build \
+        --base-paths /rm75_project/ros2_ws/src \
+        --merge-install \
+        --install-base /rm75_overlay \
+        --cmake-args -DBUILD_TESTING=OFF
+
 FROM ${BASE_IMAGE}
 
 USER root
@@ -16,6 +42,9 @@ ARG RM75_OFFLINE=0
 
 ENV RM75_ROOT=${RM75_ROOT} \
     PYTHONPATH=${RM75_ROOT}
+
+COPY --from=rm75_ros_builder /opt/ros/jazzy /opt/ros/jazzy
+COPY --from=rm75_ros_builder /rm75_overlay ${RM75_ROOT}/ros2_ws/install
 
 # Mink 1.1 is the first pinned release we use here.  Its upstream metadata
 # requires MuJoCo >= 3.3.6; keep the MuJoCo wheel separate from Isaac Sim's
@@ -35,6 +64,20 @@ RUN if [ "${RM75_OFFLINE}" = "1" ]; then \
             --disable-pip-version-check \
             --requirement /tmp/requirements.rm75-mink.txt; \
     fi \
+    && if [ "${RM75_OFFLINE}" = "1" ]; then \
+        python3 -m pip install \
+            --break-system-packages \
+            --no-index \
+            --find-links /tmp/rm75_wheelhouse \
+            --disable-pip-version-check \
+            --requirement /tmp/requirements.rm75-mink.txt; \
+    else \
+        python3 -m pip install \
+            --break-system-packages \
+            --no-cache-dir \
+            --disable-pip-version-check \
+            --requirement /tmp/requirements.rm75-mink.txt; \
+    fi \
     && rm -rf /tmp/rm75_wheelhouse /tmp/requirements.rm75-mink.txt
 
 # Keep the model, controller cores, ROS 2 source packages and static gates in
@@ -47,20 +90,24 @@ COPY --chown=ubuntu:ubuntu scripts/validate_rm75_mink_model.py ${RM75_ROOT}/scri
 COPY --chown=ubuntu:ubuntu scripts/validate_rm75_mink_config.py ${RM75_ROOT}/scripts/validate_rm75_mink_config.py
 COPY --chown=ubuntu:ubuntu scripts/test_rm75_mink_runtime.py ${RM75_ROOT}/scripts/test_rm75_mink_runtime.py
 COPY --chown=ubuntu:ubuntu scripts/test_rm75_target_pipeline_v002.py ${RM75_ROOT}/scripts/test_rm75_target_pipeline_v002.py
+COPY --chown=ubuntu:ubuntu scripts/validate_isaac_vr.py ${RM75_ROOT}/scripts/validate_isaac_vr.py
 
 RUN test -f ${RM75_ROOT}/control/rm75_mink_ik.py \
-    && test -f ${RM75_ROOT}/control/rm75_vr_teleop_core.py \
-    && test -f ${RM75_ROOT}/control/rm75_vr_teleop_node.py \
     && test -f ${RM75_ROOT}/control/rm75_target_mux_core.py \
     && test -f ${RM75_ROOT}/control/rm75_target_mux_node.py \
     && test -f ${RM75_ROOT}/control/rm75_trajectory_backend_core.py \
     && test -f ${RM75_ROOT}/control/rm75_trajectory_backend_node.py \
     && test -f ${RM75_ROOT}/ros2_ws/src/rm75_mink_ik/package.xml \
-    && test -f ${RM75_ROOT}/ros2_ws/src/rm75_vr_teleop/package.xml \
-    && test -f ${RM75_ROOT}/ros2_ws/src/rm75_vr_teleop/web/vrp1.js \
+    && test -f ${RM75_ROOT}/ros2_ws/src/isaac_vr/package.xml \
+    && test -f ${RM75_ROOT}/ros2_ws/src/isaac_vr/src/isaac_vr_control_node.cpp \
+    && test -f ${RM75_ROOT}/ros2_ws/src/isaac_vr/web/index.html \
+    && test -x ${RM75_ROOT}/ros2_ws/install/lib/isaac_vr/isaac_vr_control_node \
+    && test -x ${RM75_ROOT}/ros2_ws/install/lib/rm75_mink_ik/rm75_mink_ik_node \
     && test -f ${RM75_ROOT}/ros2_ws/src/rm75_control_msgs/msg/JointTarget.msg \
     && test -f ${RM75_ROOT}/scripts/test_rm75_mink_runtime.py \
     && test -f ${RM75_ROOT}/scripts/test_rm75_target_pipeline_v002.py \
+    && test -f ${RM75_ROOT}/scripts/validate_isaac_vr.py \
+    && ${RM75_PYTHON} ${RM75_ROOT}/scripts/validate_isaac_vr.py \
     && ${RM75_PYTHON} ${RM75_ROOT}/scripts/test_rm75_mink_runtime.py
 
 USER ubuntu

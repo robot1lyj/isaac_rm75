@@ -42,7 +42,7 @@ class Rm75MinkIkNode:
         self._node.declare_parameter("arm_joint_names", list(ARM_JOINT_NAMES))
         self._node.declare_parameter("gripper_joint_name", JOINT_NAMES[7])
         self._node.declare_parameter("joint_states_topic", "/joint_states")
-        self._node.declare_parameter("ee_target_topic", "/rm75/ee_target")
+        self._node.declare_parameter("ee_target_topic", "/isaac_vr/right_mapper_pose")
         self._node.declare_parameter("ee_pose_topic", "/rm75/ee_pose")
         self._node.declare_parameter("joint_target_topic", "/rm75/joint_target")
         self._node.declare_parameter("status_topic", "/rm75/mink_status")

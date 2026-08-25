@@ -30,7 +30,7 @@
   `control/rm75_mink_ik.py`、`control/rm75_mink_ik_node.py`。
 - 当前重启架构：`docs/architecture/ros2_mimicgen.md`。
 - 编号核心文档与当前阶段门禁：`docs/core/README.md`。
-- RM75 冰壶 VR 链路、语义与门禁：`docs/architecture/vr_teleop.md`。
+- RM75 冰壶 VR 链路、`isaac_vr` 包、语义与门禁：`docs/architecture/vr_teleop.md`。
 - GUI 从空 Stage 装配 RM75、D405 和 OmniPicker：
   `docs/tutorials/rm75_omnipicker_gui_assembly.md`。
 - 历史实现隔离：`docs/legacy/README.md`。

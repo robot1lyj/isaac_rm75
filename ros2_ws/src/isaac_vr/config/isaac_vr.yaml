@@ -1,16 +1,20 @@
-rm75_vr_teleop:
+isaac_vr_control_node:
   ros__parameters:
     controller_side: right
     base_frame: base_footprint
+    controller_frame: quest_tracking
     ee_pose_topic: /rm75/ee_pose
-    ee_pose_timeout_sec: 0.25
-    ee_target_topic: /rm75/ee_target
+    mapped_pose_topic: /isaac_vr/right_mapper_pose
+    raw_pose_topic: /isaac_vr/right_vr_pose
+    grip_active_topic: /isaac_vr/right_grip_active
     gripper_target_topic: /rm75/gripper_target
-    status_topic: /rm75/vr_status
+    input_state_topic: /isaac_vr/input_state
     gripper_joint_name: gripper_joint
     process_hz: 90.0
+    jitter_buffer_ms: 0.0
+    jitter_buffer_max_frames: 0
     input_timeout_sec: 0.25
-    # Quest/WebXR controller frame -> RM75 base frame.
+    ee_pose_timeout_sec: 0.25
     vr_to_world_rpy_deg: [90.0, 0.0, -90.0]
     translation_scale: 0.8
     gripper_closed_position: 0.0
