@@ -7,6 +7,8 @@
 - 最终目标：纯虚拟的固定 Scout Mini + RM75 + OmniPicker + D405 冰壶操作环境，接入
   Isaac Lab Mimic 自动生成数据集；不开发真机后端。架构真相见
   `docs/architecture/ros2_mimicgen.md`。
+- 第一阶段任务固定为闭合夹爪抓住冰壶把手并稳定保持，不推动、不抬起冰壶；编号核心
+  文档入口是 `docs/core/README.md`。
 - 核心服务器仓库：`/home/manba/lyj/isaac_sim`；本机同步副本：`/storage1t/isaac_sim`。
 - 双端 Git 唯一远程为 `ssh://git@172.31.10.10:2222/lyj/isaac-sim-rm75.git`，分支 `main`；提交端先 push，另一端 `git pull --ff-only`，代码禁止 SCP/rsync/手工覆盖，`outputs/`、`.cache/`、数据集和权重不入 Git。
 - 运行：核心开发服务器上的 Docker 镜像 `fasim-isaac:5.1.0`，版本文件为
@@ -21,7 +23,7 @@
   Mink，轮驱动不进入当前控制链。当前 USD joint7=0.115 m，规划模型必须以仿真 USD
   为校准真相，不再以真机一致性为门禁。
 - 旧入口、旧脚本和旧 USD 只作 legacy 对照，不是当前默认产品入口。
-- 第一阶段边界：Scout Mini 只作为固定底座，不启用轮驱动、`cmd_vel` 或底盘 articulation 控制，先保证 RM75/夹爪/相机的稳定装配与静态物理。
+- 第一阶段边界：Scout Mini 只作为固定底座，不启用轮驱动、`cmd_vel` 或底盘 articulation 控制；RM75 安装基座沿世界 `+X` 前移 `0.05 m`，USD 与规划 URDF 必须同步。
 - 当前产物：v002 原尺寸冰壶手柄有 Capsule/Cylinder 碰撞和 HandleContact；四个指 link 有 FingerContact；最终 root `/World/RM75Mount/RM75/root_joint` 为单一 15-DOF articulation。图话题为 `/joint_states`、`/joint_command` 与 `/gripper/joint_states`、`/gripper/joint_command`，live smoke 已通过；阶段 E 兼容轨迹后端已实测接通 `/rm75_joint_trajectory_controller/joint_trajectory` → `/joint_command`。
 - 当前 4090 派生镜像 `fasim-isaac:5.1.0-rm75` 已重建并通过 Mink/轨迹门禁；正式 `controller_manager`、VR+Mink+Isaac 和 MimicGen 仍未完成。
 - 旧内容的边界清单见 `docs/legacy/README.md`；迁移完成前不直接删除历史资产。
@@ -74,6 +76,5 @@
 - cache 文件是否超预算或出现重复事实？
 
 ## 回答协议
-
 - 先给结论，再给实现状态、验证证据、文件/提交入口和下一步。
 - 若视觉结果未实际查看，不得宣称构图正确。

@@ -9,6 +9,17 @@ Isaac Sim 5.1.0，并以 ROS 2-first 路线接入固定 Scout Mini、RM75、Omni
 > [GUI 装配教程](docs/tutorials/rm75_omnipicker_gui_assembly.md)。
 > 项目维护先读 [AGENTS.md](AGENTS.md) 与 [核心记忆](docs/cache/kernel.md)，按 [上下文索引](docs/cache/context_index.md) 选择任务模式；问题复盘见 [docs/problem_log.md](docs/problem_log.md)。
 
+## 当前主线与核心文档
+
+第一阶段只做“闭合夹爪抓住冰壶把手并稳定保持”，不推动、不抬起冰壶。核心文档必须
+按编号阅读，入口为 [docs/core/README.md](docs/core/README.md)：
+
+1. [任务范围](docs/core/01_task_scope.md)
+2. [场景与规划模型契约](docs/core/02_scene_contract.md)
+3. [VR 实测准备](docs/core/03_vr_teleop_readiness.md)
+4. [官方 Mimic 实现路线](docs/core/04_mimic_official_pipeline.md)
+5. [实施与验收顺序](docs/core/05_acceptance_sequence.md)
+
 ## 快速开始
 
 ### 0. 进入核心开发服务器

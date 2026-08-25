@@ -10,7 +10,7 @@
 - RM75 VR、Mink 与连续控制器的历史解耦决策：
   `docs/decisions/2026-08-20-rm75-decoupled-control.md`。
 - 当前 VR 遥操作架构：`docs/architecture/vr_teleop.md`。
-- 冰壶 Mimic 接入讨论稿：`docs/plans/2026-08-24-curling-mimicgen-integration.md`。
+- 当前编号核心文档：`docs/core/README.md`。
 - RM75 + 固定 Scout 总体规划 URDF 与 primitive 碰撞场景：
   `models/rm75_scout_planning/`。
 - RM75 中性 ROS 2 `JointTarget` 消息包源：`ros2_ws/src/rm75_control_msgs/`。

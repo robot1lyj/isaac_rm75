@@ -7,13 +7,13 @@
 
 ## 唯一当前路线
 
-1. 读取 `docs/architecture/ros2_mimicgen.md` 和
-   `docs/reference/isaac_sim_5_1_ros2_first.md`；设计阶段再读
-   `docs/plans/2026-08-24-curling-mimicgen-integration.md`。
+1. 读取 `docs/core/README.md`、`docs/architecture/ros2_mimicgen.md` 和
+   `docs/reference/isaac_sim_5_1_ros2_first.md`。
 2. 在 `fasim-isaac:5.1.0-rm75` 内使用 Jazzy `rclpy` 和当前 v002 场景。
 3. 通过 `isaacsim.ros2.urdf` 导入，再分层配置 USD 物理、传感器和 articulation。
 4. 以 ROS 2 topic/service 控制和 reset，验证真实像素、TF、关节状态和成功判定。
-5. 只在最小闭环稳定后实现 robomimic/MimicGen wrapper 和批量生成。
+5. 从 Isaac Lab 2.3.2 官方 `ManagerBasedRLMimicEnv` 接口实现单段
+   `grasp_handle`，只在最小闭环稳定后开始批量生成。
 
 ## 旧实现边界
 

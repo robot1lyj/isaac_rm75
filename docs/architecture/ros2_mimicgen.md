@@ -7,10 +7,11 @@
 - Isaac Sim 固定为 5.1.0；计划接入与其匹配的 Isaac Lab 2.3.2，不跟随 6.0 的
   `develop/main` API。
 - VR、Mink 和 ROS 2 控制代码继续保留；旧水果任务入口已从当前工作树移除。
-- Mimic 接入仍处于讨论阶段；本轮不实现环境或生成器代码。
+- 第一阶段已冻结为闭合夹爪抓住把手并稳定保持，不推动、不抬起冰壶；Mimic 开始按
+  官方接口落地。
 
 详细方案比较、理由和待确认项见
-[`2026-08-24-curling-mimicgen-integration.md`](../plans/2026-08-24-curling-mimicgen-integration.md)，
+[`04_mimic_official_pipeline.md`](../core/04_mimic_official_pipeline.md)，
 VR 当前链路见 [`vr_teleop.md`](vr_teleop.md)。
 
 ## 当前代码架构核查
@@ -46,7 +47,7 @@ Quest/WebXR
 
 1. `/rm75/ee_pose` 的正式仿真发布者和完整 VR 实机门禁；
 2. 与物理步严格对齐的 action/observation 采样；
-3. 冰壶、手柄、目标区的结构化位姿；
+3. 冰壶和手柄的结构化位姿；
 4. 可重复 reset、随机化和 settle；
 5. 子任务边界、成功/失败/超时判定；
 6. Isaac Lab Recorder/Mimic 所需的数据环境和回放门禁。
@@ -60,13 +61,12 @@ VR 全链更划算；是否安装正式 Controller Manager 不应阻塞 Mimic �
 
 ## 下一阶段顺序
 
-1. 共同确认讨论稿里的命令路径、第一版任务定义、动作频率和随机化范围。
-2. 冻结 v002 的 Prim、关节、相机、物理步和成功判定契约。
-3. 跑通 VR → Mink → Isaac 的完整冰壶遥操作，不录正式数据。
-4. 实现单环境、状态观测版 `reset/step/success`。
-5. 用 VR 录制并回放少量成功源示教。
-6. 标注子任务，先生成 1 集，再做小批量。
-7. 状态数据稳定后再启用 D405/全局 RGB，建立独立 visuomotor 数据集。
+1. 同步前移 USD 与规划模型中的 RM75 安装基座 5 cm。
+2. 跑通 VR → Mink → Isaac 的完整抓持遥操作，不录正式数据。
+3. 实现单环境、状态观测版 `reset/step/success` 和官方 Mimic 接口。
+4. 用 VR 录制并回放少量成功抓持示教。
+5. 标注唯一 `grasp_handle` 段，先生成 1 集，再做 10 集小批量。
+6. 状态数据稳定后再启用 D405/全局 RGB，建立独立 visuomotor 数据集。
 
 ## 官方版本依据
 
