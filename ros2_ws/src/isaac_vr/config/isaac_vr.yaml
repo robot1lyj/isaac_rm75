@@ -9,6 +9,8 @@ isaac_vr_control_node:
     grip_active_topic: /isaac_vr/right_grip_active
     gripper_target_topic: /rm75/gripper_target
     input_state_topic: /isaac_vr/input_state
+    commit_success_topic: /isaac_vr/collection/commit_success
+    abort_episode_topic: /isaac_vr/collection/abort
     gripper_joint_name: gripper_joint
     process_hz: 90.0
     jitter_buffer_ms: 0.0

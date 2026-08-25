@@ -1,50 +1,58 @@
-# 06 VR 采集状态机与数据格式
+# 06 VR 人工采集状态机与数据格式
 
-本文冻结第一阶段示教采集的 episode 边界和数据契约。状态机代码位于
-`source/rm75_curling_mimic/rm75_curling_mimic/collection.py`；Isaac Lab 的
-`RecorderManager` 仍是正式 HDF5 的唯一写入者，不在 ROS 2 节点里另写一套数据集。
+本文冻结与具体任务无关的 episode 边界。状态机、异步按键 latch 和 HDF5 校验位于
+`source/rm75_curling_mimic/rm75_curling_mimic/collection.py`；Isaac Lab 2.3.2
+`RecorderManager` 仍是正式数据集的唯一写入者，ROS 2 节点不得另写一套 HDF5。
+
+## 固定输入语义
+
+| Quest 输入 | 语义 | ROS 2 事件 |
+| --- | --- | --- |
+| 第一次右 Grip | 建 VR 锚并开始 episode | runtime 转为 `start` |
+| 松开右 Grip | 停止增量运动并清锚；不结束、不 reset | 无采集事件 |
+| Trigger | 控制夹爪 | `/rm75/gripper_target` |
+| 右 A | 操作者确认整条 episode 成功 | `/isaac_vr/collection/commit_success` (`UInt8`) |
+| 右 B | 操作者放弃；丢弃并 reset | `/isaac_vr/collection/abort` (`UInt8`) |
+
+A/B 使用 VRP1 右手块 `+33/+34` 的 `uint8` 按下沿序号，包长仍为 84 bytes。C++
+接收端首帧只建基线、长按不重复、支持 `255 → 0`，并把浏览器重载造成的大幅倒退当作
+新基线。`OperatorEventLatch` 在完整 `env.step()` 边界消费 ROS 事件；同一步 A/B 冲突时
+B 优先，避免错误示教被保存。
 
 ## 状态机
 
 ```text
-RESETTING --reset_complete--> READY --start--> RECORDING
-    ^                                  |  ^
-    |                                  |  `--start-- PAUSED
-    |                                  `-----stop---->
-    |
-    +-- success: export_success → reset
-    +-- failure/timeout/reset: discard → reset
+RESETTING --reset_complete--> READY --first_grip/start--> RECORDING
+    ^                            |                         |
+    |                            `--B/abort----------------'
+    |                                                      |
+    |                      A/commit_success                 |
+    |                                                      v
+    `--export_complete-- FINALIZING <---retry_export--- SAVE_ERROR
+              ^              |
+              |              `---export_failed--------------'
+              |
+    RECORDING/PAUSED --B/reset/timeout/fault--> discard --> RESETTING
 ```
 
-| 当前状态 | 事件 | 结果 |
-| --- | --- | --- |
-| `RESETTING` | `reset_complete` | 机器人、冰壶和 recorder settle 完成，进入 `READY` |
-| `READY` | `start` | 创建本轮 buffer，进入 `RECORDING` |
-| `RECORDING` | `stop` | 暂停写帧，保持场景，不 reset |
-| `PAUSED` | `start` | 恢复同一个 episode，不新增 attempt |
-| `RECORDING` | 连续 10 步 `success` | 只导出成功 episode，再 reset 到 `work_ready` |
-| `RECORDING/PAUSED` | `failure` / `timeout` / `reset` | 丢弃当前 buffer，再 reset |
-| `READY` | `reset` | 不产生空 episode，只重置场景 |
+- `commit_success` 只进入 `FINALIZING` 并请求导出，不能同时 reset。
+- 只有 HDF5 flush、重开和字段校验完成后，runtime 才发 `export_complete` 并 reset。
+- `export_failed` 进入 `SAVE_ERROR`，保留场景和 buffer；可重试，不能自动清场。
+- B 在 `READY` 只重新 reset/randomize，不产生空 episode；在活动 episode 中先丢弃。
+- `PAUSED` 只给显式 UI/断流恢复使用；普通 Grip 松开不会切换采集状态。
+- 原连续 10 步抓持检测保留为任务质量指标和 Mimic subtask signal，不再终止 episode。
 
-`grip` 是机械臂运动的 deadman，不是 episode 结束键。第一次有效 grip 可以由 runtime
-转换为 `start`；松 grip 只停止增量控制、清 VR 锚点，不自动回 `work_ready`，否则同一条
-示教无法重新握持手柄继续操作。主动 reset 后才回 `work_ready`。
+## 正式 HDF5 唯一格式
 
-计划把 Quest 右手 A 键映射为 `reset`。当前自定义 VRP1 84 字节帧只有 pose、grip 和
-trigger，没有 A 键字段，因此现在只能由键盘 `R`、采集 UI 或未来 ROS 请求产生 reset。
-在协议实际扩展并 live 验收前，不把“A 键可用”标成完成。
-
-## HDF5 唯一格式
-
-使用 Isaac Lab 2.3.2 `HDF5DatasetFileHandler`/`EpisodeData`，根布局固定为：
+沿用 Isaac Lab 2.3.2 `HDF5DatasetFileHandler`/`EpisodeData`：
 
 ```text
 data/                                      # attrs: total, env_args(JSON)
   demo_0/                                  # attrs: num_samples, seed, success
-    initial_state/...                      # reset 后的相对场景状态
-    states/...                             # (T, ...)，每个 step 后的场景状态
-    actions                                # (T, 7), float，env.step 原始动作
-    processed_actions                      # (T, 7), float，可选诊断字段
+    initial_state/...                      # reset 后的场景状态
+    states/...                             # (T, ...)，每个同步 step 后状态
+    actions                                # (T, 7), float
+    processed_actions                      # (T, 7), float，可选诊断
     obs/policy/eef_pos                     # (T, 3), base_footprint
     obs/policy/eef_quat                    # (T, 4), wxyz
     obs/datagen_info/eef_pose/rm75         # (T, 4, 4)，标注后必需
@@ -54,45 +62,48 @@ data/                                      # attrs: total, env_args(JSON)
     obs/datagen_info/subtask_term_signals/ # 最终单段允许为空
 ```
 
-动作频率固定 `20 Hz`，每个 action 对应严格 3 个 `60 Hz` PhysX step。`T` 是 action step
-数量，所有逐步字段的第一维必须等于 `T`。四元数统一 `wxyz`；成功 episode 的
-`success=true`，失败或人工 reset 的 buffer 不写入正式源数据集。Isaac Lab 2.3.2 标准
-recorder 不产生 `next_obs`，本阶段不私自增加不被官方 Mimic 消费的并行 schema。
+正式源数据只接收 A 提交的 episode，因此 `success=true`。`num_samples` 必须等于所有
+逐步字段的第一维 `T`，`seed` 必须存在；action 固定 `20 Hz`，每个 action 严格对应 3 个
+`60 Hz` PhysX step。四元数统一 `wxyz`，浮点字段必须 finite。
 
-第一版 Mimic 源数据是 state-only。双相机 visuomotor 扩展沿用同一 episode，在
-`obs/policy` 下成对加入：
+不向官方 demo group 私加 `termination_reason` 或 A/B 序号。操作原因、序号、写盘错误和
+计数写入 runtime 审计日志；正式 HDF5 保持 Isaac Lab 工具可直接读取的字段。当前单测会
+真实创建、flush、重开临时 HDF5，并验证 `data/demo_0` 的官方属性和数据 shape；这不是
+正式 RecorderManager 的替代实现。
+
+双相机 visuomotor 扩展仍在同一 episode 的 `obs/policy` 下成对加入：
 
 ```text
 scene_rgb   (T, 720, 640, 3), uint8
 wrist_rgb   (T, 225, 225, 3), uint8
 ```
 
-两路图像必须来自同一个 `env.step` 的 observation 时刻，不能由 ROS 2 异步 topic 再拼。
-图片会显著增加 HDF5 体积，所以先用 state-only 完成录制、回放和 Mimic 小批生成，之后
-再打开两路 RGB；这不改变动作和状态字段。
+两路图像必须来自同一个 `env.step` observation 时刻。第一批先录 state-only；真实
+RecorderManager 回放通过后再开启 RGB，不改变 episode 边界和动作格式。
 
-## Runtime 接线顺序
+## Runtime 严格顺序
 
-1. `RESET_ENVIRONMENT`：停止目标输入，reset USD，恢复 `work_ready` 和冰壶初始状态，
-   清 recorder/IK/成功计数，settle 后发 `reset_complete`。
-2. `BEGIN_EPISODE`：设置 seed 和初始状态，再让 RecorderManager 开始接受同步 step。
-3. 每次 `RECORDING`：取得一个 7D action，调用一次 `env.step(action)`，由 recorder 在
-   pre-step/post-step 钩子写 action、observation 和 state。
-4. 连续成功 10 步：先 `record_pre_reset`、标记 success、export，再 reset；顺序不能反。
-5. reset、碰撞、IK 故障或 timeout：丢弃 buffer，不得写入成功数据集。
-6. 每条源示教导出后立即用官方 `replay_demos.py` 回放，至少 10 条全部通过才进入生成。
+1. 启动时 reset 机器人、夹爪、任务物体、速度、IK/VR/Recorder 状态，settle 后进入
+   `READY`。
+2. 第一次 Grip：记录 `initial_state`、创建 buffer、进入 `RECORDING`。
+3. 每个录制周期：取最新 7D action，执行一次 `env.step(action)`，同步写 action、state、
+   observation；Grip 松开只产生零运动/离合，不结束 episode。
+4. A：在当前 step 完成后 `record_pre_reset`、设置 success、export、flush、重开验证；
+   成功后发 `export_complete`，然后 reset。
+5. B/reset/timeout/fault：丢弃活动 buffer，不写正式源数据集，然后 reset。
+6. 保存失败：发 `export_failed`，保持场景和 buffer，人工重试或明确 B 放弃。
+7. 每条成功源示教立即用官方 `replay_demos.py` 回放；至少 10 条全部通过才进入生成。
 
 ## 当前验收边界
 
-- 已完成：纯 Python 状态迁移、成功导出/失败丢弃顺序、raw/annotated episode shape、
-  双 RGB 尺寸和 dtype 自动测试。
-- 未完成：VRP1 A 键字段、状态机到 RecorderManager 的正式 adapter、真实 HDF5 写入/
-  回放、接触 success manager 和双相机同步 HDF5 live 门禁。
+- 已完成：A/B WebXR 按下沿、84-byte VRP1 编解码、C++ 去重、两个 ROS 2 事件 publisher、
+  异步事件 latch、人工提交/保存失败状态机、raw/annotated/RGB shape 和临时 HDF5 重开测试。
+- 未完成：Quest live 按键验收、ROS topic 到正式 Isaac Lab runtime callback、
+  RecorderManager 真写/回放、manager scene/action/reset/observation 和双相机 HDF5 live。
 
 官方依据：
 
 - [Isaac Lab 2.3.2 Teleoperation and Mimic](https://isaac-sim.github.io/IsaacLab/v2.3.2/source/overview/imitation-learning/teleop_imitation.html)
 - [Isaac Lab 2.3.2 record_demos.py](https://github.com/isaac-sim/IsaacLab/blob/v2.3.2/scripts/tools/record_demos.py)
 - [Isaac Lab 2.3.2 HDF5DatasetFileHandler](https://github.com/isaac-sim/IsaacLab/blob/v2.3.2/source/isaaclab/isaaclab/utils/datasets/hdf5_dataset_file_handler.py)
-- [Isaac Lab 2.3.2 EpisodeData](https://github.com/isaac-sim/IsaacLab/blob/v2.3.2/source/isaaclab/isaaclab/utils/datasets/episode_data.py)
-- [Isaac Lab 2.3.2 DataGenInfoPool](https://github.com/isaac-sim/IsaacLab/blob/v2.3.2/source/isaaclab_mimic/isaaclab_mimic/datagen/datagen_info_pool.py)
+- [Isaac Sim 5.1 ROS 2 Reference Architecture](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/ros2_tutorials/ros2_reference_architecture.html)

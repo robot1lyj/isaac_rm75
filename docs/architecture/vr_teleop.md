@@ -6,7 +6,8 @@
 
 - VR 是独立 C++ ROS 2 包 `isaac_vr`；Mink 保持独立包 `rm75_mink_ik`。
 - 沿用 OpenArm 的 HTTP `:8080`、直接 WebSocket `:8443`、84 字节 VRP1、最新帧处理和
-  增量 mapper；不加入 HTTPS、WSS、证书或私钥。
+  增量 mapper；在原预留字节中加入 Quest 右手 A/B 按下沿序号，不改包长，不加入
+  HTTPS、WSS、证书或私钥。
 - 第一阶段只用 Quest 右手柄。VR 不含 IK，不发布 `/joint_command`。
 - `teleop` 只有 trajectory backend 能写 `/joint_command`；Mimic 的
   `record/generate/replay` 后续改为环境 action term 单写，二者不并发。
@@ -18,13 +19,15 @@
 
 ```text
 Quest Browser: http://172.31.7.235:8080
-  │ ws-direct://172.31.7.235:8443，VRP1 pose/grip/trigger
+  │ ws-direct://172.31.7.235:8443，VRP1 pose/grip/trigger/A-seq/B-seq
   ▼
 isaac_vr_control_node（C++，90 Hz，最新帧）
   ├─ /isaac_vr/right_vr_pose       原始 Quest 位姿
   ├─ /isaac_vr/right_grip_active   grip 状态
   ├─ /isaac_vr/right_mapper_pose   PoseStamped(base_footprint)
   ├─ /rm75/gripper_target          JointTarget(gripper_joint)
+  ├─ /isaac_vr/collection/commit_success  UInt8，A 成功提交
+  ├─ /isaac_vr/collection/abort           UInt8，B 放弃重置
   └─ /isaac_vr/input_state         帧计数、年龄、局部耗时
           │
           ├─ mapper pose → rm75_mink_ik → /rm75/joint_target
@@ -64,6 +67,10 @@ C++ IK 或 ROS 2 composition；当前 Python Mink 不能直接做 C++ intra-proc
 - 松 grip 或输入超过 `0.25 s` 后清锚；末端 FK 超过 `0.25 s` 不允许建锚。
 - trigger 只更新夹爪目标，不能单独刷新臂部 watchdog。
 - 只消费最新帧，不在网络恢复后重放积压动作。
+- 右 A/B 只在 `未按→按下` 时增加 `uint8` 序号；首帧只建基线，长按不重复，
+  `255→0` 可观测，浏览器重载序号回零不会触发幽灵事件。
+- A/B 只发布中性采集请求；VR 包不 reset USD、不判断任务成功、不写 HDF5。
+- Grip 第一次有效按下由 runtime 开始 episode；松开只停运动/清锚，不自动 reset。
 - 接近冰壶前必须先完成静止、小位移、旋转、松手、断流和软急停门禁。
 
 ## 文件入口

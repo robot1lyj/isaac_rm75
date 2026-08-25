@@ -51,7 +51,11 @@ target adapter 和 compatibility trajectory backend；没有第二个 ROS/DDS �
 5. 只做约 `1 cm` 平移，再做小角度旋转；确认松 grip 后机械臂停止。
 6. 断开页面超过 `0.25 s`，确认锚点清除且旧动作不会重放。
 7. 单独测试 trigger 全开/闭合，确认夹爪消息不能续命过期臂目标。
-8. 最后才靠近冰壶把手；用真实腕部像素和全局视角交叉检查夹爪、把手、冰壶和底盘。
+8. 不开启正式 Recorder 时按右 A 一次，确认
+   `/isaac_vr/collection/commit_success` 只增加一个 `UInt8` 事件；长按不重复。
+9. 按右 B 一次，确认 `/isaac_vr/collection/abort` 只增加一次；重载页面后
+   序号回零不能触发幽灵事件。
+10. 最后才靠近冰壶把手；用真实腕部像素和全局视角交叉检查夹爪、把手、冰壶和底盘。
 
 上述 live 门禁未完成前，只能称“代码/静态门禁通过”，不能称 VR 链路已经验证成功。
 

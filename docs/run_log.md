@@ -2,6 +2,22 @@
 
 本文件只记录有意义的完成结果。精确提交历史、作者和时间以 Git 为准。
 
+## 2026-08-25（Quest A/B 人工 episode 边界与 HDF5 门禁）
+
+- 参考 `/home/lyj/orin_VR` 的按下沿序号，保持 VRP1 总长 84 bytes：Quest 右 A/B
+  分别写入右手块 `+33/+34`。WebXR 只接受 Quest Touch `xr-standard`，长按不重复。
+- C++ 解码和序号 observer 发布 `/isaac_vr/collection/commit_success` 与
+  `/isaac_vr/collection/abort` (`UInt8`)；首帧、`255→0`、中间帧覆盖和浏览器重载回零已有测试。
+- 采集状态机改为任务无关的 A=人工成功、B=放弃；A 先进 `FINALIZING`，只有
+  `export_complete` 才 reset，写盘失败进 `SAVE_ERROR` 并保留 buffer。连续 10 步抓持检测
+  仅作质量/subtask 指标。
+- HDF5 门禁新增 `initial_state`、`states`、官方 `num_samples/seed/success` attributes
+  和 finite/shape 检查；本机真实创建、flush、重开临时 HDF5 通过。操作原因和 A/B 序号不混入
+  官方 demo schema。
+- 本机 50 项 Python/Node 测试通过；在已有 FASIM 容器的 GCC 13/C++20 下，VRP1 解码
+  3 项和按键 observer 3 项 C++ gtest 通过。本轮未重建镜像，Quest live、ROS subscriber 到
+  RecorderManager 以及正式 HDF5 回放仍是后续门禁。
+
 ## 2026-08-25（S4 前置门禁、采集状态机与 output 收敛）
 
 - 按 v003 的 USD dependency closure 清理 `outputs/`：约 573 MB 收敛为 17 MB，只保留

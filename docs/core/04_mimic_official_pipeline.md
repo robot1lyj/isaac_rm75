@@ -20,7 +20,7 @@ Mimic 的生成、回放和数据写入直接使用同步 `env.step(action)`；R
 
 ## S3 已落地（2026-08-25）
 
-`source/rm75_curling_mimic/` 已实现框架轻量的任务契约、7 维相对动作编解码、连续成功
+`source/rm75_curling_mimic/` 已实现框架轻量的任务契约、7 维相对动作编解码、连续抓持质量
 判定和六个官方环境适配方法。唯一且最终的 `grasp_handle` 段配置为
 `subtask_term_signal=None`、offset `(0, 0)`；最终段由成功 episode 的结尾封闭，不额外
 制造切段信号。环境仍保留 `grasp_handle` observation，供自动标注和验收。
@@ -42,12 +42,13 @@ subtask_terms/grasp_handle        (N,), bool
 完成 100 次同 seed reset：EEF/手柄重复误差为 0、关节最大回差约
 `0.000993 rad`、冰壶位置最大回差约 `3e-8 m`。
 
-`CollectionStateMachine` 与 `validate_episode_data` 同时冻结示教的开始、暂停、成功导出、
-失败丢弃、reset 以及官方 HDF5 raw/annotated shape。具体按键、字段和图像扩展见
+`CollectionStateMachine`、`OperatorEventLatch`、`validate_episode_data` 与
+`validate_episode_hdf5_attributes` 同时冻结示教的开始、人工 A 成功提交、
+B 放弃、保存失败保留、reset 以及官方 HDF5 raw/annotated shape。具体按键、字段和图像扩展见
 [`06_collection_state_and_dataset.md`](06_collection_state_and_dataset.md)。
 
 这仍只是 S4 前置门禁：当前基础镜像没有 Isaac Lab 2.3.2，尚未实现接触/碰撞/timeout/
-success manager，也没有 Gym 注册、RecorderManager 真实 HDF5 和回放。因此不能把这组
+接触质量 manager，也没有 Gym 注册、RecorderManager 真实 HDF5 和回放。因此不能把这组
 测试称为“可运行 Mimic 环境”或跳过 VR live 门禁。
 
 ## 第一版 action 和对象
@@ -56,7 +57,8 @@ success manager，也没有 Gym 注册、RecorderManager 真实 HDF5 和回放�
 - action frame：`base_footprint`；
 - object pose key：`curling_handle`，由冰壶刚体 pose 与已标定 handle fixed transform 得到；
 - 唯一技能段：`grasp_handle`，对象参考为 `curling_handle`；
-- success：采用 `01_task_scope.md` 的连续 10 步判定；
+- episode success：由操作者右 A 明确提交；`01_task_scope.md` 的连续 10 步判定
+  仅作任务质量指标、subtask signal 和离线审计，不自动结束 episode；
 - 首批数据：state-only，图像数据另开配置和 HDF5。
 
 ## 官方顺序

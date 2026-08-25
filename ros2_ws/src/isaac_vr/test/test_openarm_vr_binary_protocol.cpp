@@ -43,6 +43,8 @@ std::vector<std::uint8_t> make_valid_frame() {
   write_little_endian<float>(buffer, 72u, 0.8660254f);
   write_little_endian<float>(buffer, 76u, 0.25f);
   buffer[80] = 0u;
+  buffer[81] = 7u;
+  buffer[82] = 9u;
   return buffer;
 }
 
@@ -64,6 +66,8 @@ TEST(OpenArmVrBinaryProtocolTest, DecodesValidVrp1Frame) {
   EXPECT_NEAR(frame->right.orientation.x, 0.5, 1.0e-6);
   EXPECT_NEAR(frame->right.orientation.w, 0.8660254, 1.0e-6);
   EXPECT_FALSE(frame->right.grip_active);
+  EXPECT_EQ(frame->right.primary_button_seq, 7u);
+  EXPECT_EQ(frame->right.secondary_button_seq, 9u);
 }
 
 TEST(OpenArmVrBinaryProtocolTest, RejectsFramesWithoutHands) {

@@ -55,7 +55,12 @@ def main() -> int:
     collection_classes = {
         node.name for node in collection.body if isinstance(node, ast.ClassDef)
     }
-    for required_class in ("CollectionStateMachine", "EpisodeDataSummary"):
+    for required_class in (
+        "CollectionStateMachine",
+        "OperatorEventLatch",
+        "EpisodeDataSummary",
+        "EpisodeHdf5Attributes",
+    ):
         if required_class not in collection_classes:
             raise SystemExit(
                 f"RM75_CURLING_MIMIC_INVALID missing collection class={required_class}"
@@ -63,8 +68,25 @@ def main() -> int:
     collection_functions = {
         node.name for node in collection.body if isinstance(node, ast.FunctionDef)
     }
-    if "validate_episode_data" not in collection_functions:
-        raise SystemExit("RM75_CURLING_MIMIC_INVALID missing episode data validator")
+    for required_function in (
+        "validate_episode_data",
+        "validate_episode_hdf5_attributes",
+    ):
+        if required_function not in collection_functions:
+            raise SystemExit(
+                f"RM75_CURLING_MIMIC_INVALID missing function={required_function}"
+            )
+    collection_text = (PACKAGE / "collection.py").read_text(encoding="utf-8")
+    for token in (
+        'COMMIT_SUCCESS = "commit_success"',
+        'ABORT = "abort"',
+        'FINALIZING = "finalizing"',
+        'SAVE_ERROR = "save_error"',
+        "CollectionEvent.EXPORT_COMPLETE",
+        "CollectionEvent.EXPORT_FAILED",
+    ):
+        if token not in collection_text:
+            raise SystemExit(f"RM75_CURLING_MIMIC_INVALID collection token={token!r}")
     methods = class_methods(
         parse("tasks/curling_handle_grasp/mimic_env.py"),
         "Rm75CurlingHandleGraspMimicEnv",
@@ -103,9 +125,9 @@ def main() -> int:
             raise SystemExit(f"RM75_CURLING_MIMIC_INVALID forbidden={forbidden!r}")
     print(
         "RM75_CURLING_MIMIC_S3_OK "
-        "action_dim=7 object=curling_handle subtask=grasp_handle hold_steps=10 "
+        "action_dim=7 object=curling_handle subtask=grasp_handle quality_hold_steps=10 "
         "lifecycle=reset+3xphysics+observation "
-        "collection=state-machine+hdf5-contract"
+        "collection=manual-a-commit+b-abort+hdf5-contract"
     )
     return 0
 

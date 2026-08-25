@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static gate for the byte-preserved OpenArm core and RM75 VR adapter."""
+"""Static gate for the pinned OpenArm-derived core and RM75 VR adapter."""
 
 from __future__ import annotations
 
@@ -13,20 +13,22 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = ROOT / "ros2_ws/src/isaac_vr"
 
-UPSTREAM_SHA256 = {
-    "include/openarm_vr/binary_protocol.hpp": "35006f0fc06beb9e23bf4b1a7551605d04cc34f8c3bcec9c75b4ee85f75cca4f",
+PINNED_SOURCE_SHA256 = {
+    "include/openarm_vr/binary_protocol.hpp": "f81e1e069c17789908c220ab512698c500429176ed83ae6b37de9a2730e32a33",
+    "include/openarm_vr/button_sequence_observer.hpp": "73cea46ea09f8756684296bd98e8972b7b50cfb40e3b86abcf908675bf263061",
     "include/openarm_vr/controller_frame_processor.hpp": "35e76746b2d0b7f2259c93e68076cb031a25cc4df5f7019e0d8b451219d3b551",
     "include/openarm_vr/incremental_pose_mapper.hpp": "b5b823d104e9b0f39e2063af471da3e5360d766c0e3b5717d3309669c46be87c",
     "include/openarm_vr/websocket_server.hpp": "a8a5eaedbbee7d9b547fd35be8b3583848202b3824dd97b8f738522dbcff2c0a",
-    "src/binary_protocol.cpp": "ff83ce884b481e1953b98caa1538d4249e7b0e3f7877b3b5ea110b9a210800a5",
+    "src/binary_protocol.cpp": "b227bb958c65bf7a9c085cc57bfefe579169459475ecb6f28e85996af6cdfc91",
     "src/controller_frame_processor.cpp": "69f3c0c29d0d8de302f8cee4a9eede0c9fd8d9621e1d681687f53d8394415275",
     "src/incremental_pose_mapper.cpp": "aed0ae6773a5d20db831fa6818e2d10a6db1656994732bfaf045df9671aeca41",
     "src/websocket_server.cpp": "aaf7559a4c5373e8d152513e61986571c05b1b72a5fb75f61b5844afeefcc99a",
-    "test/test_openarm_vr_binary_protocol.cpp": "b4f546b96bab101acab20bbcb134ab8fc417c3ceb1fb9ffe2d8303861da4e3f5",
+    "test/test_openarm_vr_binary_protocol.cpp": "cfe3583a9f4b59a779f5f0b9666242bbe91a2abe4e78e22840c7c957142f7468",
+    "test/test_openarm_vr_button_sequence.cpp": "4b8f01ba2659e3417f67f495519f75f47f17102d8fac9ef7992cc098f8885a46",
     "test/test_openarm_vr_frame_processor.cpp": "101a899f83af3907f6dcc995cd491341cbfd1f6f28059f9f5ce4b0324a8c256b",
     "test/test_openarm_vr_pose_mapper.cpp": "d2ed8f235ce57c0434dcbfefa6e3081bf60a0e14401d0a55621f498a4e39c93a",
-    "web/binary_protocol.js": "2ac91f24faf03f1d109b49db2c6f2101888a5f1c1067214170afb20b07be147e",
-    "web/controller_stream.js": "7d178af869a51a135d3163c0e4c0e52e94fd33fd27641a2e410a0f47535dc3ba",
+    "web/binary_protocol.js": "21812a5c831dd10c490b7ff90258d5751806d50a7b917b1e377a006bdc161691",
+    "web/controller_stream.js": "67a90e441acaa85a5c71e49c0bc658aaeecf433a92ac31a2fc325506a9f621fd",
     "web/index.html": "e5f92b5848de0591b13b938fa000bb3f20ef732dd6a0280999598cdc0b3a4f59",
     "web/interface.js": "a2700981248dfbb30ee402f18d16d1b9f70dfc79f25659ec1e86e815f80834b2",
     "web/styles.css": "889f84da4a328593b10eb42b1618757be663a112a89fbde77b339210e1ba0467",
@@ -43,14 +45,14 @@ def require_tokens(path: Path, tokens: tuple[str, ...]) -> None:
 
 
 def main() -> int:
-    for relative, expected in UPSTREAM_SHA256.items():
+    for relative, expected in PINNED_SOURCE_SHA256.items():
         path = PACKAGE / relative
         if not path.is_file():
-            raise SystemExit(f"ISAAC_VR_INVALID missing upstream file={relative}")
+            raise SystemExit(f"ISAAC_VR_INVALID missing pinned file={relative}")
         actual = hashlib.sha256(path.read_bytes()).hexdigest()
         if actual != expected:
             raise SystemExit(
-                f"ISAAC_VR_INVALID upstream drift file={relative} sha256={actual}"
+                f"ISAAC_VR_INVALID pinned source drift file={relative} sha256={actual}"
             )
 
     config = yaml.safe_load(
@@ -75,6 +77,29 @@ def main() -> int:
         raise SystemExit("ISAAC_VR_INVALID ee pose timeout exceeds 0.25 s")
     if int(config["direct_websocket_port"]) != 8443:
         raise SystemExit("ISAAC_VR_INVALID direct websocket port changed")
+    if config["commit_success_topic"] != "/isaac_vr/collection/commit_success":
+        raise SystemExit("ISAAC_VR_INVALID commit-success topic changed")
+    if config["abort_episode_topic"] != "/isaac_vr/collection/abort":
+        raise SystemExit("ISAAC_VR_INVALID abort topic changed")
+
+    require_tokens(
+        PACKAGE / "web/controller_stream.js",
+        (
+            "PRIMARY_BUTTON_INDEX = 4",
+            "SECONDARY_BUTTON_INDEX = 5",
+            "primaryButtonSeq",
+            "secondaryButtonSeq",
+            "_updateEpisodeButtons",
+        ),
+    )
+    require_tokens(
+        PACKAGE / "web/binary_protocol.js",
+        (
+            "offset + 33",
+            "offset + 34",
+            "PACKET_SIZE = 84",
+        ),
+    )
 
     require_tokens(
         PACKAGE / "src/isaac_vr_control_node.cpp",
@@ -84,6 +109,9 @@ def main() -> int:
             "mapper_->update",
             "last_pipeline_latency_ms",
             "gripper_target_pub_->publish",
+            "button_observer_.observe",
+            "commit_success_pub_->publish",
+            "abort_episode_pub_->publish",
         ),
     )
     require_tokens(
@@ -110,8 +138,9 @@ def main() -> int:
     py_compile.compile(str(PACKAGE / "launch/isaac_vr.launch.py"), doraise=True)
     print(
         "ISAAC_VR_OK "
-        f"upstream_files={len(UPSTREAM_SHA256)} "
-        f"mapped_pose={config['mapped_pose_topic']} websocket=8443 web=8080"
+        f"pinned_files={len(PINNED_SOURCE_SHA256)} "
+        f"mapped_pose={config['mapped_pose_topic']} websocket=8443 web=8080 "
+        "episode_buttons=A-commit+B-abort"
     )
     return 0
 

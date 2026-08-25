@@ -21,6 +21,7 @@
 
 #include "geometry_msgs/msg/pose_stamped.hpp"
 #include "openarm_vr/binary_protocol.hpp"
+#include "openarm_vr/button_sequence_observer.hpp"
 #include "openarm_vr/controller_frame_processor.hpp"
 #include "openarm_vr/incremental_pose_mapper.hpp"
 #include "openarm_vr/websocket_server.hpp"
@@ -28,6 +29,7 @@
 #include "rm75_control_msgs/msg/joint_target.hpp"
 #include "std_msgs/msg/bool.hpp"
 #include "std_msgs/msg/string.hpp"
+#include "std_msgs/msg/u_int8.hpp"
 
 namespace {
 
@@ -118,6 +120,10 @@ class IsaacVrControlNode : public rclcpp::Node {
                                    "/rm75/gripper_target");
     declare_parameter<std::string>("input_state_topic",
                                    "/isaac_vr/input_state");
+    declare_parameter<std::string>("commit_success_topic",
+                                   "/isaac_vr/collection/commit_success");
+    declare_parameter<std::string>("abort_episode_topic",
+                                   "/isaac_vr/collection/abort");
     declare_parameter<std::string>("gripper_joint_name", "gripper_joint");
     declare_parameter<double>("process_hz", 90.0);
     declare_parameter<double>("jitter_buffer_ms", 0.0);
@@ -191,6 +197,10 @@ class IsaacVrControlNode : public rclcpp::Node {
             get_parameter("gripper_target_topic").as_string(), rclcpp::QoS(10));
     input_state_pub_ = create_publisher<std_msgs::msg::String>(
         get_parameter("input_state_topic").as_string(), rclcpp::QoS(1));
+    commit_success_pub_ = create_publisher<std_msgs::msg::UInt8>(
+        get_parameter("commit_success_topic").as_string(), rclcpp::QoS(10).reliable());
+    abort_episode_pub_ = create_publisher<std_msgs::msg::UInt8>(
+        get_parameter("abort_episode_topic").as_string(), rclcpp::QoS(10).reliable());
 
     const auto period = std::chrono::duration_cast<std::chrono::nanoseconds>(
         std::chrono::duration<double>(1.0 / process_hz));
@@ -297,6 +307,7 @@ class IsaacVrControlNode : public rclcpp::Node {
     if (reset) {
       processor_->reset();
       mapper_->reset();
+      button_observer_.reset();
       RCLCPP_WARN(get_logger(), "VR input timed out; mapper anchor cleared");
     }
   }
@@ -324,7 +335,34 @@ class IsaacVrControlNode : public rclcpp::Node {
     const auto& sample = side_ == "right" ? frame->right : frame->left;
     if (!sample.present) {
       mapper_->reset();
+      button_observer_.reset();
       return;
+    }
+
+    const auto button_events = button_observer_.observe(sample);
+    if (button_events.primary_pressed) {
+      std_msgs::msg::UInt8 event;
+      event.data = button_events.primary_sequence;
+      commit_success_pub_->publish(event);
+      {
+        std::scoped_lock lock(input_mutex_);
+        ++commit_success_events_;
+      }
+      RCLCPP_INFO(get_logger(),
+                  "Quest A: commit-success request seq=%u",
+                  static_cast<unsigned>(event.data));
+    }
+    if (button_events.secondary_pressed) {
+      std_msgs::msg::UInt8 event;
+      event.data = button_events.secondary_sequence;
+      abort_episode_pub_->publish(event);
+      {
+        std::scoped_lock lock(input_mutex_);
+        ++abort_episode_events_;
+      }
+      RCLCPP_INFO(get_logger(),
+                  "Quest B: abort-and-reset request seq=%u",
+                  static_cast<unsigned>(event.data));
     }
 
     geometry_msgs::msg::PoseStamped raw;
@@ -390,6 +428,8 @@ class IsaacVrControlNode : public rclcpp::Node {
     std::uint64_t received = 0u;
     std::uint64_t processed = 0u;
     std::uint32_t client_ts = 0u;
+    std::uint64_t commit_success_events = 0u;
+    std::uint64_t abort_episode_events = 0u;
     double last_latency_ms = -1.0;
     double max_latency_ms = -1.0;
     {
@@ -397,6 +437,8 @@ class IsaacVrControlNode : public rclcpp::Node {
       received = frames_received_;
       processed = frames_processed_;
       client_ts = last_client_ts_ms_;
+      commit_success_events = commit_success_events_;
+      abort_episode_events = abort_episode_events_;
       last_latency_ms = last_pipeline_latency_ms_;
       max_latency_ms = max_pipeline_latency_ms_;
       if (last_receive_time_.has_value()) {
@@ -414,6 +456,8 @@ class IsaacVrControlNode : public rclcpp::Node {
            << ",\"frames_received\":" << received
            << ",\"frames_processed\":" << processed
            << ",\"last_client_ts_ms\":" << client_ts
+           << ",\"commit_success_events\":" << commit_success_events
+           << ",\"abort_episode_events\":" << abort_episode_events
            << ",\"input_age_ms\":" << input_age_ms
            << ",\"last_pipeline_latency_ms\":" << last_latency_ms
            << ",\"max_pipeline_latency_ms\":" << max_latency_ms
@@ -434,6 +478,7 @@ class IsaacVrControlNode : public rclcpp::Node {
   std::unique_ptr<openarm_vr::ControllerFrameProcessor> processor_;
   std::unique_ptr<IncrementalPoseMapper> mapper_;
   std::unique_ptr<DirectWebSocketInputServer> websocket_server_;
+  openarm_vr::ButtonSequenceObserver button_observer_;
 
   std::mutex input_mutex_;
   std::unordered_map<std::uint32_t, FrameMetadata> metadata_;
@@ -441,6 +486,8 @@ class IsaacVrControlNode : public rclcpp::Node {
   std::uint64_t frames_received_{0u};
   std::uint64_t frames_processed_{0u};
   std::uint32_t last_client_ts_ms_{0u};
+  std::uint64_t commit_success_events_{0u};
+  std::uint64_t abort_episode_events_{0u};
   double last_pipeline_latency_ms_{-1.0};
   double max_pipeline_latency_ms_{-1.0};
   bool input_timed_out_{false};
@@ -456,6 +503,8 @@ class IsaacVrControlNode : public rclcpp::Node {
   rclcpp::Publisher<rm75_control_msgs::msg::JointTarget>::SharedPtr
       gripper_target_pub_;
   rclcpp::Publisher<std_msgs::msg::String>::SharedPtr input_state_pub_;
+  rclcpp::Publisher<std_msgs::msg::UInt8>::SharedPtr commit_success_pub_;
+  rclcpp::Publisher<std_msgs::msg::UInt8>::SharedPtr abort_episode_pub_;
   rclcpp::TimerBase::SharedPtr process_timer_;
   rclcpp::TimerBase::SharedPtr status_timer_;
 };

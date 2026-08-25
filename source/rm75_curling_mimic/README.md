@@ -9,11 +9,11 @@
 - 单末端 `rm75`、单对象 `curling_handle`、单段 `grasp_handle`；
 - 7 维动作：基座坐标系中的相对末端位置 3 维、轴角 3 维、夹爪 1 维；
 - `ManagerBasedRLMimicEnv` 要求的六个适配方法；
-- 连续 10 个 action step 的框架无关成功判定核心；
+- 连续 10 个 action step 的框架无关抓持质量指标（不自动结束 episode）；
 - 官方 `SubTaskConfig` 的单段生成配置；
 - `reset → 3×physics → observation` 的同步单环境生命周期；
-- start/stop/reset/export/discard 采集状态机；
-- 官方 raw/annotated `EpisodeData` 和双相机扩展 shape 校验。
+- Quest A 成功提交/B 放弃、保存失败保留的采集状态机；
+- 官方 raw/annotated `EpisodeData`、demo attributes、临时 HDF5 重开和双相机 shape 校验。
 
 最后一个也是唯一一个子任务将 `subtask_term_signal` 设为 `None`。它的终点就是成功
 episode 的终点，不需要人为添加一个用于切段的尾部信号；环境仍必须在
@@ -33,12 +33,13 @@ obs_buf["subtask_terms"]["grasp_handle"]           # (N,), bool
 ```
 
 正式 S4 仍要实现 Isaac Lab 2.3.2 scene/action/reset/observation manager、IK-relative
-action term、接触传感、关节/底盘/地面碰撞检查、timeout、episode success、Gym 注册和
+action term、接触传感、关节/底盘/地面碰撞检查、timeout、质量指标、Gym 注册和
 RecorderManager adapter。录制、生成、回放必须直接调用同步 `env.step(action)`；ROS 2
 只把 VR 操作者的目标送到示教入口，不能充当 Mimic 每一步的内部数据总线。
 
-采集状态机和 HDF5 字段见 `docs/core/06_collection_state_and_dataset.md`。当前 VRP1 没有
-A 键字段，所以 reset 事件接口已实现，但 Quest A 键映射尚未 live 接通。
+采集状态机和 HDF5 字段见 `docs/core/06_collection_state_and_dataset.md`。当前 84-byte
+VRP1 已在右手块 `+33/+34` 携带 A/B 按下沿，C++ 发布成功/放弃 ROS 请求；
+Quest live 与 RecorderManager runtime callback 仍未验收。
 
 ## 本地门禁
 

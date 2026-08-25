@@ -11,6 +11,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import Enum
+from threading import Lock
 from typing import Any
 
 import torch
@@ -23,6 +24,8 @@ class CollectionState(str, Enum):
     READY = "ready"
     RECORDING = "recording"
     PAUSED = "paused"
+    FINALIZING = "finalizing"
+    SAVE_ERROR = "save_error"
 
 
 class CollectionEvent(str, Enum):
@@ -30,9 +33,13 @@ class CollectionEvent(str, Enum):
     START = "start"
     STOP = "stop"
     RESET = "reset"
-    SUCCESS = "success"
-    FAILURE = "failure"
+    COMMIT_SUCCESS = "commit_success"
+    ABORT = "abort"
     TIMEOUT = "timeout"
+    FAULT = "fault"
+    EXPORT_COMPLETE = "export_complete"
+    EXPORT_FAILED = "export_failed"
+    RETRY_EXPORT = "retry_export"
 
 
 class CollectionEffect(str, Enum):
@@ -52,12 +59,72 @@ class CollectionTransition:
     effects: tuple[CollectionEffect, ...] = ()
 
 
+@dataclass(frozen=True)
+class OperatorEpisodeEvent:
+    event: CollectionEvent
+    sequence: int
+
+
+class OperatorEventLatch:
+    """Bridge asynchronous ROS A/B events into one synchronous env-step event.
+
+    Repeated sequence numbers are ignored.  If A and B arrive before the next
+    environment step, abort wins so an operator can always prevent a bad demo
+    from being exported.  The runtime calls ``pop()`` only at a completed
+    ``env.step`` boundary.
+    """
+
+    def __init__(self) -> None:
+        self._last_commit_sequence: int | None = None
+        self._last_abort_sequence: int | None = None
+        self._pending: OperatorEpisodeEvent | None = None
+        self._lock = Lock()
+
+    def push_commit(self, sequence: int) -> bool:
+        value = self._sequence(sequence)
+        with self._lock:
+            if value == self._last_commit_sequence:
+                return False
+            self._last_commit_sequence = value
+            if self._pending is None:
+                self._pending = OperatorEpisodeEvent(CollectionEvent.COMMIT_SUCCESS, value)
+            return True
+
+    def push_abort(self, sequence: int) -> bool:
+        value = self._sequence(sequence)
+        with self._lock:
+            if value == self._last_abort_sequence:
+                return False
+            self._last_abort_sequence = value
+            self._pending = OperatorEpisodeEvent(CollectionEvent.ABORT, value)
+            return True
+
+    def pop(self) -> OperatorEpisodeEvent | None:
+        with self._lock:
+            pending = self._pending
+            self._pending = None
+            return pending
+
+    def clear_pending(self) -> None:
+        with self._lock:
+            self._pending = None
+
+    @staticmethod
+    def _sequence(sequence: int) -> int:
+        value = int(sequence)
+        if not 0 <= value <= 255:
+            raise ValueError("operator event sequence must be uint8")
+        return value
+
+
 class CollectionStateMachine:
     """Freeze episode boundaries while leaving side effects to the runtime.
 
     The runtime starts in ``RESETTING`` and must finish the work-ready reset
-    before dispatching ``RESET_COMPLETE``.  A success is exported *before* the
-    next reset; failed, timed-out, and operator-reset episodes are discarded.
+    before dispatching ``RESET_COMPLETE``.  Task metrics never conclude a
+    demonstration: an operator ``COMMIT_SUCCESS`` enters ``FINALIZING`` and a
+    reset is allowed only after ``EXPORT_COMPLETE``.  Abort, timeout, fault,
+    and operator reset discard the active episode.
     """
 
     def __init__(self) -> None:
@@ -92,27 +159,59 @@ class CollectionStateMachine:
             self._require(CollectionState.RECORDING, command)
             self.state = CollectionState.PAUSED
             effects = (CollectionEffect.PAUSE_EPISODE,)
-        elif command is CollectionEvent.SUCCESS:
-            self._require(CollectionState.RECORDING, command)
-            self.state = CollectionState.RESETTING
-            self.exported_episodes += 1
-            effects = (
-                CollectionEffect.EXPORT_SUCCESS,
-                CollectionEffect.RESET_ENVIRONMENT,
-            )
-        elif command in (CollectionEvent.FAILURE, CollectionEvent.TIMEOUT):
+        elif command is CollectionEvent.COMMIT_SUCCESS:
             if self.state not in (CollectionState.RECORDING, CollectionState.PAUSED):
                 self._invalid(command)
+            self.state = CollectionState.FINALIZING
+            effects = (CollectionEffect.EXPORT_SUCCESS,)
+        elif command is CollectionEvent.EXPORT_COMPLETE:
+            self._require(CollectionState.FINALIZING, command)
             self.state = CollectionState.RESETTING
-            self.discarded_episodes += 1
-            effects = (
-                CollectionEffect.DISCARD_EPISODE,
-                CollectionEffect.RESET_ENVIRONMENT,
-            )
-        elif command is CollectionEvent.RESET:
-            if self.state is CollectionState.RESETTING:
+            self.exported_episodes += 1
+            effects = (CollectionEffect.RESET_ENVIRONMENT,)
+        elif command is CollectionEvent.EXPORT_FAILED:
+            self._require(CollectionState.FINALIZING, command)
+            self.state = CollectionState.SAVE_ERROR
+            effects = ()
+        elif command is CollectionEvent.RETRY_EXPORT:
+            self._require(CollectionState.SAVE_ERROR, command)
+            self.state = CollectionState.FINALIZING
+            effects = (CollectionEffect.EXPORT_SUCCESS,)
+        elif command in (
+            CollectionEvent.ABORT,
+            CollectionEvent.TIMEOUT,
+            CollectionEvent.FAULT,
+        ):
+            if self.state is CollectionState.READY and command is CollectionEvent.ABORT:
+                self.state = CollectionState.RESETTING
+                effects = (CollectionEffect.RESET_ENVIRONMENT,)
+            elif self.state is CollectionState.SAVE_ERROR and command is CollectionEvent.ABORT:
+                self.state = CollectionState.RESETTING
+                self.discarded_episodes += 1
+                effects = (
+                    CollectionEffect.DISCARD_EPISODE,
+                    CollectionEffect.RESET_ENVIRONMENT,
+                )
+            elif self.state not in (CollectionState.RECORDING, CollectionState.PAUSED):
                 self._invalid(command)
-            active = self.state in (CollectionState.RECORDING, CollectionState.PAUSED)
+            else:
+                self.state = CollectionState.RESETTING
+                self.discarded_episodes += 1
+                effects = (
+                    CollectionEffect.DISCARD_EPISODE,
+                    CollectionEffect.RESET_ENVIRONMENT,
+                )
+        elif command is CollectionEvent.RESET:
+            if self.state in (
+                CollectionState.RESETTING,
+                CollectionState.FINALIZING,
+            ):
+                self._invalid(command)
+            active = self.state in (
+                CollectionState.RECORDING,
+                CollectionState.PAUSED,
+                CollectionState.SAVE_ERROR,
+            )
             self.state = CollectionState.RESETTING
             if active:
                 self.discarded_episodes += 1
@@ -142,6 +241,15 @@ class EpisodeDataSummary:
     has_images: bool
 
 
+@dataclass(frozen=True)
+class EpisodeHdf5Attributes:
+    """Official per-demo attributes emitted by Isaac Lab 2.3.2."""
+
+    num_samples: int
+    seed: int
+    success: bool
+
+
 def _get(data: Mapping[str, Any], path: str) -> Any:
     value: Any = data
     for key in path.split("/"):
@@ -166,6 +274,34 @@ def _episode_tensor(
     if value.dtype.is_floating_point and not bool(torch.all(torch.isfinite(value))):
         raise ValueError(f"{path} must be finite")
     return value
+
+
+def _validate_tensor_tree(
+    data: Mapping[str, Any],
+    path: str,
+    *,
+    steps: int | None,
+) -> None:
+    value = _get(data, path)
+    if not isinstance(value, Mapping) or not value:
+        raise ValueError(f"{path} must be a non-empty mapping")
+
+    def visit(node: Any, node_path: str) -> None:
+        if isinstance(node, Mapping):
+            if not node:
+                raise ValueError(f"{node_path} must not be empty")
+            for key, child in node.items():
+                visit(child, f"{node_path}/{key}")
+            return
+        tensor = torch.as_tensor(node)
+        if tensor.numel() < 1:
+            raise ValueError(f"{node_path} must not be empty")
+        if steps is not None and (tensor.ndim < 1 or tensor.shape[0] != steps):
+            raise ValueError(f"{node_path} first dimension must equal T={steps}")
+        if tensor.dtype.is_floating_point and not bool(torch.all(torch.isfinite(tensor))):
+            raise ValueError(f"{node_path} must be finite")
+
+    visit(value, path)
 
 
 def validate_episode_data(
@@ -193,6 +329,15 @@ def validate_episode_data(
     if not actions.dtype.is_floating_point or not bool(torch.all(torch.isfinite(actions))):
         raise ValueError("actions must be finite floating-point values")
     steps = int(actions.shape[0])
+
+    _validate_tensor_tree(data, "initial_state", steps=None)
+    _validate_tensor_tree(data, "states", steps=steps)
+    if "processed_actions" in data:
+        _episode_tensor(
+            data,
+            "processed_actions",
+            shape=(steps, contract.action_dim),
+        )
 
     _episode_tensor(data, "obs/policy/eef_pos", shape=(steps, 3))
     eef_quat = _episode_tensor(data, "obs/policy/eef_quat", shape=(steps, 4))
@@ -242,3 +387,49 @@ def validate_episode_data(
         )
 
     return EpisodeDataSummary(steps, has_datagen_info, has_images)
+
+
+def validate_episode_hdf5_attributes(
+    attributes: Mapping[str, Any],
+    summary: EpisodeDataSummary,
+) -> EpisodeHdf5Attributes:
+    """Validate the official ``data/demo_N`` attributes after reopening HDF5.
+
+    Isaac Lab 2.3.2 writes ``num_samples``, optional ``seed``, and optional
+    ``success`` attributes.  This project requires all three for source
+    demonstrations and exports only operator-committed successes.  Operator
+    A/B sequence numbers and termination reasons stay in runtime audit logs so
+    the canonical Mimic dataset schema remains unchanged.
+    """
+
+    for key in ("num_samples", "seed", "success"):
+        if key not in attributes:
+            raise ValueError(f"missing episode HDF5 attribute: {key}")
+    try:
+        raw_num_samples = attributes["num_samples"]
+        num_samples = int(raw_num_samples)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError("num_samples must be an integer") from exc
+    if raw_num_samples != num_samples or num_samples != summary.num_samples:
+        raise ValueError(
+            f"num_samples attribute {num_samples} does not match actions {summary.num_samples}"
+        )
+    if isinstance(attributes["seed"], (bool, str, bytes)):
+        raise ValueError("seed must be an integer")
+    try:
+        raw_seed = attributes["seed"]
+        seed = int(raw_seed)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError("seed must be an integer") from exc
+    if raw_seed != seed:
+        raise ValueError("seed must be an integer")
+    if isinstance(attributes["success"], (str, bytes)):
+        raise ValueError("success must be boolean")
+    try:
+        raw_success = attributes["success"]
+        success_int = int(raw_success)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError("success must be boolean") from exc
+    if raw_success != success_int or success_int != 1:
+        raise ValueError("source demonstration must be operator-committed success=true")
+    return EpisodeHdf5Attributes(num_samples, seed, True)

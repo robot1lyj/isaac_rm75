@@ -6,6 +6,9 @@
   const PREFERRED_FRAME_RATES = [90, 72];
   const XR_SESSION_WAIT_MS = 2500;
   const XR_SESSION_POLL_MS = 50;
+  const PRIMARY_BUTTON_INDEX = 4;
+  const SECONDARY_BUTTON_INDEX = 5;
+  const QUEST_TOUCH_PROFILE_PREFIXES = ['oculus-touch', 'meta-quest-touch'];
 
   function createControllerState(hand) {
     return {
@@ -14,6 +17,10 @@
       quaternion: { x: 0, y: 0, z: 0, w: 1 },
       gripActive: false,
       trigger: 0,
+      primaryButtonSeq: 0,
+      secondaryButtonSeq: 0,
+      _primaryButtonPressed: false,
+      _secondaryButtonPressed: false,
     };
   }
 
@@ -141,6 +148,55 @@
         return button.value;
       }
       return button.pressed ? 1 : 0;
+    },
+
+    _isButtonPressed(button) {
+      if (!button) return false;
+      return Boolean(button.pressed) || this._readButtonValue(button) > 0.5;
+    },
+
+    _isQuestTouchSource(source) {
+      const profiles = Array.isArray(source.profiles) ? source.profiles : [];
+      return profiles.some((profile) => (
+        QUEST_TOUCH_PROFILE_PREFIXES.some((prefix) => profile.startsWith(prefix))
+      ));
+    },
+
+    _updateEpisodeButtons(state, source, buttons) {
+      // 第一阶段只使用 Quest 右手 A/B：A 提交成功，B 放弃并重置。
+      // 使用按下沿序号而不是持续布尔量，使 latest-only 接收端不会因长按
+      // 重复触发，也不会因中间帧被覆盖而漏掉一次已经发生的事件。
+      if (state.hand !== 'right') {
+        state.primaryButtonSeq = 0;
+        state.secondaryButtonSeq = 0;
+        state._primaryButtonPressed = false;
+        state._secondaryButtonPressed = false;
+        return;
+      }
+      const supported = (
+        this._isQuestTouchSource(source)
+        && source.gamepad
+        && source.gamepad.mapping === 'xr-standard'
+      );
+      const primaryPressed = supported
+        && buttons.length > PRIMARY_BUTTON_INDEX
+        && this._isButtonPressed(buttons[PRIMARY_BUTTON_INDEX]);
+      const secondaryPressed = supported
+        && buttons.length > SECONDARY_BUTTON_INDEX
+        && this._isButtonPressed(buttons[SECONDARY_BUTTON_INDEX]);
+
+      if (primaryPressed && !state._primaryButtonPressed) {
+        state.primaryButtonSeq = (state.primaryButtonSeq + 1) & 0xff;
+        const bridge = getBridge();
+        if (bridge) bridge.log(`🟢 右手 A：提交成功 episode #${state.primaryButtonSeq}`);
+      }
+      if (secondaryPressed && !state._secondaryButtonPressed) {
+        state.secondaryButtonSeq = (state.secondaryButtonSeq + 1) & 0xff;
+        const bridge = getBridge();
+        if (bridge) bridge.log(`🔴 右手 B：放弃并重置 episode #${state.secondaryButtonSeq}`);
+      }
+      state._primaryButtonPressed = primaryPressed;
+      state._secondaryButtonPressed = secondaryPressed;
     },
 
     _applyRendererRuntimeProfile(renderer) {
@@ -277,6 +333,7 @@
         source.gamepad && Array.isArray(source.gamepad.buttons) ? source.gamepad.buttons : emptyButtons;
       const triggerValue = this._readButtonValue(buttons[0]);
       const gripValue = this._readButtonValue(buttons[1]);
+      this._updateEpisodeButtons(state, source, buttons);
 
       const pos = state.position;
       pos.x = position.x;

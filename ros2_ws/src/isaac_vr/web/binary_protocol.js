@@ -28,9 +28,11 @@
     view.setFloat32(offset + 24, quat.w == null ? 1 : quat.w, true);
     view.setFloat32(offset + 28, state.trigger || 0, true);
     view.setUint8(offset + 32, state.gripActive ? 1 : 0);
-    // 其余按钮位当前保留，不再映射隐含控制语义。
-    view.setUint8(offset + 33, 0);
-    view.setUint16(offset + 34, 0, true);
+    // 每手保留字节现显式携带离散事件的按下沿序号。
+    // 当前只使用右手：A=提交成功，B=放弃重置。
+    view.setUint8(offset + 33, (state.primaryButtonSeq || 0) & 0xff);
+    view.setUint8(offset + 34, (state.secondaryButtonSeq || 0) & 0xff);
+    view.setUint8(offset + 35, 0);
   }
 
   function encodeFrame(leftState, rightState, clientTsMs) {

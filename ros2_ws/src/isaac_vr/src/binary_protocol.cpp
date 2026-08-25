@@ -39,6 +39,8 @@ ControllerSample parse_block(
   sample.orientation.w = static_cast<double>(read_little_endian<float>(bytes, offset + 24));
   sample.trigger = static_cast<double>(read_little_endian<float>(bytes, offset + 28));
   sample.grip_active = bytes[offset + 32] != 0;
+  sample.primary_button_seq = bytes[offset + 33];
+  sample.secondary_button_seq = bytes[offset + 34];
   return sample;
 }
 

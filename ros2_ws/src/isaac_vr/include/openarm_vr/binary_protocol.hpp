@@ -26,6 +26,8 @@ struct ControllerSample {
   ControllerQuaternion orientation{};
   double trigger{0.0};
   bool grip_active{false};
+  std::uint8_t primary_button_seq{0};
+  std::uint8_t secondary_button_seq{0};
 };
 
 struct ControllerFrame {

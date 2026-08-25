@@ -9,9 +9,10 @@
    判定和静态门禁已经落地；仍不注册为可运行 task。
 6. **S4 单环境闭环（前置门禁完成）**：本地 v003 已通过 100 次固定 seed reset、
    `20 Hz action / 60 Hz physics` 同步 step 和基础 state observation；正式 Isaac Lab
-   manager、接触 success、timeout 和 Gym 注册仍待完成。
-7. **S4.5 采集契约（本地完成）**：状态机与 raw/annotated HDF5 shape 已自动测试；
-   RecorderManager adapter、VR A 键 reset 和真实 HDF5 回放仍待 live 验收。
+   manager、接触质量指标、timeout 和 Gym 注册仍待完成。
+7. **S4.5 采集契约（本地完成）**：Quest A=成功提交、B=放弃重置的
+   WebXR/VRP1/C++ publisher，人工边界状态机、保存失败保留和 raw/annotated HDF5
+   重开契约已自动测试；RecorderManager adapter、Quest live 按键和真实 HDF5 回放仍待验收。
 8. **S5 源示教**：至少 10 条短而连续的成功抓持示教，全部可回放。
 9. **S6 小批生成**：1 条可视生成，再 10 条生成；只输出成功 episode 并逐条回放。
 10. **S7 扩展**：再增加随机化、并行环境和相机数据写入数据集。

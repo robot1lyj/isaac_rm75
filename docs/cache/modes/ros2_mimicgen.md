@@ -16,7 +16,7 @@
    `grasp_handle`，只在最小闭环稳定后开始批量生成。
 
 当前进度：S3 接口壳、S4 lifecycle/direct-PhysX 前置门禁和 S4.5 采集/HDF5 契约位于
-`source/rm75_curling_mimic/`；正式 S4 manager/接触 success/Gym/Recorder adapter 尚未
+`source/rm75_curling_mimic/`；正式 S4 manager/接触质量指标/Gym/Recorder adapter 尚未
 实现。ROS 2 承担 VR 在线目标输入，Mimic 录制/生成/回放在环境进程内同步
 `env.step(action)`，禁止把 DDS 当作逐步数据写入链。
 

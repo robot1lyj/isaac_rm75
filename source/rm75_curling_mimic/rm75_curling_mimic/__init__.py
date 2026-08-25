@@ -14,7 +14,11 @@ from .collection import (
     CollectionState,
     CollectionStateMachine,
     EpisodeDataSummary,
+    EpisodeHdf5Attributes,
+    OperatorEpisodeEvent,
+    OperatorEventLatch,
     validate_episode_data,
+    validate_episode_hdf5_attributes,
 )
 from .lifecycle import SynchronizedSingleEnvLifecycle, validate_observation
 
@@ -27,10 +31,14 @@ __all__ = [
     "CollectionState",
     "CollectionStateMachine",
     "EpisodeDataSummary",
+    "EpisodeHdf5Attributes",
+    "OperatorEpisodeEvent",
+    "OperatorEventLatch",
     "SynchronizedSingleEnvLifecycle",
     "action_to_target_pose",
     "actions_to_gripper_actions",
     "target_pose_to_action",
     "validate_episode_data",
+    "validate_episode_hdf5_attributes",
     "validate_observation",
 ]

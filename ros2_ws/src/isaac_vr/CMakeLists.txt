@@ -59,7 +59,7 @@ install(DIRECTORY config launch web DESTINATION share/${PROJECT_NAME})
 
 if(BUILD_TESTING)
   find_package(ament_cmake_gtest REQUIRED)
-  foreach(test_name IN ITEMS binary_protocol frame_processor pose_mapper)
+  foreach(test_name IN ITEMS binary_protocol button_sequence frame_processor pose_mapper)
     ament_add_gtest(test_isaac_vr_${test_name}
       test/test_openarm_vr_${test_name}.cpp
     )

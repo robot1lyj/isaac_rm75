@@ -101,9 +101,11 @@ LD_LIBRARY_PATH=/isaac-sim/exts/isaacsim.ros2.bridge/jazzy/lib:$LD_LIBRARY_PATH 
 
 ### VR 输入层（阶段 D）
 
-`ros2_ws/src/isaac_vr/` 是当前 RM75 单臂 Quest/WebXR 入口。它原样复用 OpenArm 的
-HTTP `:8080`、直接 WebSocket `:8443`、84 字节 VRP1、最新帧和增量 mapper；RM75 薄
-节点发布 `/isaac_vr/right_mapper_pose` 与 `/rm75/gripper_target`。右手 grip 首次按下时
+`ros2_ws/src/isaac_vr/` 是当前 RM75 单臂 Quest/WebXR 入口。它保留 OpenArm 的
+HTTP `:8080`、直接 WebSocket `:8443`、84 字节 VRP1、最新帧和增量 mapper，并在原
+预留字节加入右 A/B 按下沿。RM75 节点发布 `/isaac_vr/right_mapper_pose`、
+`/rm75/gripper_target`、A 成功提交 `/isaac_vr/collection/commit_success` 和 B 放弃
+`/isaac_vr/collection/abort`。右手 grip 首次按下时
 使用 `/rm75/ee_pose` 建锚；Mink 从 `/joint_states` 和同步规划 URDF 做 FK 并发布该位姿。
 Mink 消费 mapper pose 后输出 `/rm75/joint_target`，再由 mux 合并夹爪目标。VR 和 Mink
 都不写 `/joint_command`，断流或松手会清锚。
@@ -116,8 +118,8 @@ Mink 消费 mapper pose 后输出 `/rm75/joint_target`，再由 mux 合并夹爪
 
 Isaac Lab 2.3.2 的任务壳位于 `source/rm75_curling_mimic/`，环境 ID 固定为
 `Isaac-RM75-Curling-Handle-Grasp-IK-Rel-Mimic-v0`。当前已实现 7 维 IK-relative action、
-官方 Mimic 六方法适配、连续 10 个 action step 的成功判定核心、同步 lifecycle、采集
-状态机和 HDF5 shape 契约；派生 Dockerfile 会安装这个轻量包。本机 v003 已通过 100 次
+官方 Mimic 六方法适配、连续 10 个 action step 的抓持质量指标、同步 lifecycle、A/B 人工
+episode 状态机和 HDF5 shape/attributes 契约；派生 Dockerfile 会安装这个轻量包。本机 v003 已通过 100 次
 同 seed direct-PhysX reset 和 `20 Hz action / 60 Hz physics` 前置门禁。它尚未包含具体
 manager-based 场景/接触/termination/Recorder 配置，也未注册 Gym task，不能独立启动。
 详细字段和门禁见 `source/rm75_curling_mimic/README.md` 与

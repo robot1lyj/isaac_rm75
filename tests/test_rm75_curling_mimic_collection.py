@@ -1,7 +1,10 @@
+import json
 import sys
-from pathlib import Path
+import tempfile
 import unittest
+from pathlib import Path
 
+import h5py
 import torch
 
 
@@ -13,12 +16,16 @@ from rm75_curling_mimic import (  # noqa: E402
     CollectionEvent,
     CollectionState,
     CollectionStateMachine,
+    OperatorEventLatch,
     validate_episode_data,
+    validate_episode_hdf5_attributes,
 )
 
 
 def episode(steps=3, *, datagen=False, images=False):
     payload = {
+        "initial_state": {"robot": torch.zeros(15)},
+        "states": {"robot": torch.zeros(steps, 15)},
         "actions": torch.zeros(steps, 7),
         "obs": {
             "policy": {
@@ -50,15 +57,19 @@ class CollectionStateMachineTest(unittest.TestCase):
         self.machine = CollectionStateMachine()
         self.machine.dispatch(CollectionEvent.RESET_COMPLETE)
 
-    def test_success_exports_then_resets(self):
+    def test_operator_commit_exports_before_reset(self):
         started = self.machine.dispatch(CollectionEvent.START)
         self.assertEqual(started.current, CollectionState.RECORDING)
         self.assertEqual(started.effects, (CollectionEffect.BEGIN_EPISODE,))
-        completed = self.machine.dispatch(CollectionEvent.SUCCESS)
+        committed = self.machine.dispatch(CollectionEvent.COMMIT_SUCCESS)
+        self.assertEqual(committed.current, CollectionState.FINALIZING)
+        self.assertEqual(committed.effects, (CollectionEffect.EXPORT_SUCCESS,))
+        self.assertEqual(self.machine.exported_episodes, 0)
+        completed = self.machine.dispatch(CollectionEvent.EXPORT_COMPLETE)
         self.assertEqual(completed.current, CollectionState.RESETTING)
         self.assertEqual(
             completed.effects,
-            (CollectionEffect.EXPORT_SUCCESS, CollectionEffect.RESET_ENVIRONMENT),
+            (CollectionEffect.RESET_ENVIRONMENT,),
         )
         self.assertEqual(self.machine.attempted_episodes, 1)
         self.assertEqual(self.machine.exported_episodes, 1)
@@ -71,21 +82,57 @@ class CollectionStateMachineTest(unittest.TestCase):
         self.assertEqual(resumed.effects, (CollectionEffect.RESUME_EPISODE,))
         self.assertEqual(self.machine.attempted_episodes, 1)
 
-    def test_reset_and_failure_discard_active_episode(self):
+    def test_export_failure_holds_buffer_until_retry(self):
+        self.machine.dispatch(CollectionEvent.START)
+        self.machine.dispatch(CollectionEvent.COMMIT_SUCCESS)
+        failed = self.machine.dispatch(CollectionEvent.EXPORT_FAILED)
+        self.assertEqual(failed.current, CollectionState.SAVE_ERROR)
+        self.assertEqual(failed.effects, ())
+        retried = self.machine.dispatch(CollectionEvent.RETRY_EXPORT)
+        self.assertEqual(retried.current, CollectionState.FINALIZING)
+        self.assertEqual(retried.effects, (CollectionEffect.EXPORT_SUCCESS,))
+
+    def test_reset_abort_and_timeout_discard_active_episode(self):
         self.machine.dispatch(CollectionEvent.START)
         reset = self.machine.dispatch(CollectionEvent.RESET)
         self.assertEqual(reset.current, CollectionState.RESETTING)
         self.assertEqual(reset.effects[0], CollectionEffect.DISCARD_EPISODE)
         self.machine.dispatch(CollectionEvent.RESET_COMPLETE)
         self.machine.dispatch(CollectionEvent.START)
-        self.machine.dispatch(CollectionEvent.FAILURE)
+        self.machine.dispatch(CollectionEvent.ABORT)
+        self.assertEqual(self.machine.discarded_episodes, 2)
+        self.machine.dispatch(CollectionEvent.RESET_COMPLETE)
+        ready_abort = self.machine.dispatch(CollectionEvent.ABORT)
+        self.assertEqual(ready_abort.effects, (CollectionEffect.RESET_ENVIRONMENT,))
         self.assertEqual(self.machine.discarded_episodes, 2)
 
     def test_invalid_events_fail_closed(self):
         with self.assertRaises(RuntimeError):
-            self.machine.dispatch(CollectionEvent.SUCCESS)
+            self.machine.dispatch(CollectionEvent.COMMIT_SUCCESS)
         with self.assertRaises(RuntimeError):
             CollectionStateMachine().dispatch(CollectionEvent.START)
+
+
+class OperatorEventLatchTest(unittest.TestCase):
+    def test_deduplicates_sequences_and_abort_wins_same_step(self):
+        latch = OperatorEventLatch()
+        self.assertTrue(latch.push_commit(1))
+        self.assertFalse(latch.push_commit(1))
+        self.assertTrue(latch.push_abort(2))
+        pending = latch.pop()
+        self.assertIsNotNone(pending)
+        self.assertEqual(pending.event, CollectionEvent.ABORT)
+        self.assertEqual(pending.sequence, 2)
+        self.assertIsNone(latch.pop())
+
+    def test_accepts_uint8_wrap_and_rejects_out_of_range(self):
+        latch = OperatorEventLatch()
+        latch.push_commit(255)
+        self.assertEqual(latch.pop().sequence, 255)
+        latch.push_commit(0)
+        self.assertEqual(latch.pop().sequence, 0)
+        with self.assertRaises(ValueError):
+            latch.push_abort(256)
 
 
 class EpisodeDataContractTest(unittest.TestCase):
@@ -111,6 +158,49 @@ class EpisodeDataContractTest(unittest.TestCase):
         bad["actions"] = torch.zeros(3, 8)
         with self.assertRaises(ValueError):
             validate_episode_data(bad)
+
+    def test_official_hdf5_layout_reopens_with_success_attributes(self):
+        payload = episode(datagen=True)
+        summary = validate_episode_data(payload, require_datagen_info=True)
+
+        def write_tree(group, tree):
+            for key, value in tree.items():
+                if isinstance(value, dict):
+                    write_tree(group.create_group(key), value)
+                else:
+                    group.create_dataset(key, data=torch.as_tensor(value).numpy())
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "dataset.hdf5"
+            with h5py.File(path, "w") as file:
+                data = file.create_group("data")
+                data.attrs["total"] = summary.num_samples
+                data.attrs["env_args"] = json.dumps(
+                    {"env_name": "Isaac-RM75-Curling-Handle-Grasp-IK-Rel-Mimic-v0"}
+                )
+                demo = data.create_group("demo_0")
+                demo.attrs["num_samples"] = summary.num_samples
+                demo.attrs["seed"] = 42
+                demo.attrs["success"] = True
+                write_tree(demo, payload)
+                file.flush()
+            with h5py.File(path, "r") as file:
+                demo = file["data/demo_0"]
+                reopened = validate_episode_hdf5_attributes(demo.attrs, summary)
+                self.assertEqual(reopened.num_samples, 3)
+                self.assertEqual(reopened.seed, 42)
+                self.assertTrue(reopened.success)
+
+    def test_hdf5_attributes_reject_failed_or_mismatched_episode(self):
+        summary = validate_episode_data(episode())
+        with self.assertRaises(ValueError):
+            validate_episode_hdf5_attributes(
+                {"num_samples": 2, "seed": 7, "success": True}, summary
+            )
+        with self.assertRaises(ValueError):
+            validate_episode_hdf5_attributes(
+                {"num_samples": 3, "seed": 7, "success": False}, summary
+            )
         bad = episode()
         bad["obs"]["policy"]["eef_quat"] = torch.zeros(3, 4)
         with self.assertRaises(ValueError):
