@@ -29,6 +29,7 @@
 - RM75 Mink 独立 IK 契约、配置和节点 shell：`ros2_ws/src/rm75_mink_ik/`、
   `control/rm75_mink_ik.py`、`control/rm75_mink_ik_node.py`。
 - 当前重启架构：`docs/architecture/ros2_mimicgen.md`。
+- RM75 冰壶 Mimic S3 包与 S4 输入契约：`source/rm75_curling_mimic/README.md`。
 - 编号核心文档与当前阶段门禁：`docs/core/README.md`。
 - RM75 冰壶 VR 链路、`isaac_vr` 包、语义与门禁：`docs/architecture/vr_teleop.md`。
 - GUI 从空 Stage 装配 RM75、D405 和 OmniPicker：

@@ -86,11 +86,20 @@ RUN if [ "${RM75_OFFLINE}" = "1" ]; then \
 COPY --chown=ubuntu:ubuntu control ${RM75_ROOT}/control
 COPY --chown=ubuntu:ubuntu models/rm75_scout_planning ${RM75_ROOT}/models/rm75_scout_planning
 COPY --chown=ubuntu:ubuntu ros2_ws/src ${RM75_ROOT}/ros2_ws/src
+COPY --chown=ubuntu:ubuntu source/rm75_curling_mimic ${RM75_ROOT}/source/rm75_curling_mimic
 COPY --chown=ubuntu:ubuntu scripts/validate_rm75_mink_model.py ${RM75_ROOT}/scripts/validate_rm75_mink_model.py
 COPY --chown=ubuntu:ubuntu scripts/validate_rm75_mink_config.py ${RM75_ROOT}/scripts/validate_rm75_mink_config.py
 COPY --chown=ubuntu:ubuntu scripts/test_rm75_mink_runtime.py ${RM75_ROOT}/scripts/test_rm75_mink_runtime.py
 COPY --chown=ubuntu:ubuntu scripts/test_rm75_target_pipeline_v002.py ${RM75_ROOT}/scripts/test_rm75_target_pipeline_v002.py
 COPY --chown=ubuntu:ubuntu scripts/validate_isaac_vr.py ${RM75_ROOT}/scripts/validate_isaac_vr.py
+COPY --chown=ubuntu:ubuntu scripts/validate_rm75_curling_mimic.py ${RM75_ROOT}/scripts/validate_rm75_curling_mimic.py
+
+# Install only the framework-light package shell here.  Isaac Lab 2.3.2 and
+# the concrete S4 task will be added behind their own runtime gate.
+RUN ${RM75_PYTHON} -m pip install \
+        --no-cache-dir \
+        --no-deps \
+        ${RM75_ROOT}/source/rm75_curling_mimic
 
 RUN test -f ${RM75_ROOT}/control/rm75_mink_ik.py \
     && test -f ${RM75_ROOT}/control/rm75_target_mux_core.py \
@@ -107,7 +116,11 @@ RUN test -f ${RM75_ROOT}/control/rm75_mink_ik.py \
     && test -f ${RM75_ROOT}/scripts/test_rm75_mink_runtime.py \
     && test -f ${RM75_ROOT}/scripts/test_rm75_target_pipeline_v002.py \
     && test -f ${RM75_ROOT}/scripts/validate_isaac_vr.py \
+    && test -f ${RM75_ROOT}/source/rm75_curling_mimic/rm75_curling_mimic/contract.py \
+    && test -f ${RM75_ROOT}/scripts/validate_rm75_curling_mimic.py \
+    && ${RM75_PYTHON} -c "import rm75_curling_mimic; assert rm75_curling_mimic.CONTRACT.action_dim == 7" \
     && ${RM75_PYTHON} ${RM75_ROOT}/scripts/validate_isaac_vr.py \
+    && ${RM75_PYTHON} ${RM75_ROOT}/scripts/validate_rm75_curling_mimic.py \
     && ${RM75_PYTHON} ${RM75_ROOT}/scripts/test_rm75_mink_runtime.py
 
 USER ubuntu

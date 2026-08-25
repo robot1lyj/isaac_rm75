@@ -1,0 +1,15 @@
+[package]
+version = "0.1.0"
+category = "isaaclab"
+title = "RM75 Curling Mimic"
+description = "Single-subtask RM75 curling handle grasp environment for Isaac Lab Mimic 2.3.2"
+authors = ["linyongjia"]
+repository = ""
+keywords = ["isaaclab", "mimic", "rm75", "curling"]
+
+[dependencies]
+"isaaclab" = {}
+"isaaclab_mimic" = {}
+
+[[python.module]]
+name = "rm75_curling_mimic"

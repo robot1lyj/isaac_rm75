@@ -42,6 +42,10 @@ def main() -> int:
         "COPY --chown=ubuntu:ubuntu scripts/test_rm75_mink_runtime.py",
         "COPY --chown=ubuntu:ubuntu scripts/test_rm75_target_pipeline_v002.py",
         "COPY --chown=ubuntu:ubuntu scripts/validate_isaac_vr.py",
+        "COPY --chown=ubuntu:ubuntu source/rm75_curling_mimic",
+        "COPY --chown=ubuntu:ubuntu scripts/validate_rm75_curling_mimic.py",
+        "${RM75_PYTHON} -m pip install",
+        "import rm75_curling_mimic; assert rm75_curling_mimic.CONTRACT.action_dim == 7",
     )
     for token in required_docker_tokens:
         if token not in dockerfile:
@@ -68,6 +72,8 @@ def main() -> int:
         "scripts/test_rm75_mink_runtime.py",
         "scripts/test_rm75_target_pipeline_v002.py",
         "scripts/validate_isaac_vr.py",
+        "source/rm75_curling_mimic/rm75_curling_mimic/contract.py",
+        "scripts/validate_rm75_curling_mimic.py",
     ):
         if not (ROOT / relative).is_file():
             raise SystemExit(f"RM75_IMAGE_INVALID: missing build-context file {relative}")

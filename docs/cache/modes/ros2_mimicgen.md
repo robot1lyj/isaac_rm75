@@ -15,6 +15,10 @@
 5. 从 Isaac Lab 2.3.2 官方 `ManagerBasedRLMimicEnv` 接口实现单段
    `grasp_handle`，只在最小闭环稳定后开始批量生成。
 
+当前进度：S3 接口壳位于 `source/rm75_curling_mimic/`；S4 才实现并注册 manager-based
+场景。ROS 2 承担 VR 在线目标输入，Mimic 录制/生成/回放在环境进程内同步
+`env.step(action)`，禁止把 DDS 当作逐步数据写入链。
+
 ## 旧实现边界
 
 旧水果任务入口已经从工作树移除，只能通过 Git 历史追溯；新功能不得恢复它们来

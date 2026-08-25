@@ -1,0 +1,92 @@
+#!/usr/bin/env python3
+"""Static S3 gate for the Isaac Lab 2.3.2 RM75 Mimic environment shell."""
+
+from __future__ import annotations
+
+import ast
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[1]
+PACKAGE = ROOT / "source/rm75_curling_mimic/rm75_curling_mimic"
+
+
+def parse(relative: str) -> ast.Module:
+    path = PACKAGE / relative
+    if not path.is_file():
+        raise SystemExit(f"RM75_CURLING_MIMIC_INVALID missing={path.relative_to(ROOT)}")
+    return ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+
+
+def class_methods(module: ast.Module, class_name: str) -> set[str]:
+    for node in module.body:
+        if isinstance(node, ast.ClassDef) and node.name == class_name:
+            return {
+                item.name
+                for item in node.body
+                if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef))
+            }
+    raise SystemExit(f"RM75_CURLING_MIMIC_INVALID missing class={class_name}")
+
+
+def main() -> int:
+    contract_path = PACKAGE / "contract.py"
+    contract_text = contract_path.read_text(encoding="utf-8")
+    for token in (
+        "Isaac-RM75-Curling-Handle-Grasp-IK-Rel-Mimic-v0",
+        'object_ref: str = "curling_handle"',
+        'subtask_name: str = "grasp_handle"',
+        "action_dim: int = 7",
+        "required_consecutive_steps: int = 10",
+        "max_horizontal_displacement_m: float = 0.015",
+        "max_height_change_m: float = 0.010",
+    ):
+        if token not in contract_text:
+            raise SystemExit(f"RM75_CURLING_MIMIC_INVALID contract token={token!r}")
+
+    parse("action_codec.py")
+    methods = class_methods(
+        parse("tasks/curling_handle_grasp/mimic_env.py"),
+        "Rm75CurlingHandleGraspMimicEnv",
+    )
+    required_methods = {
+        "get_robot_eef_pose",
+        "target_eef_pose_to_action",
+        "action_to_target_eef_pose",
+        "actions_to_gripper_actions",
+        "get_object_poses",
+        "get_subtask_term_signals",
+    }
+    if not required_methods <= methods:
+        raise SystemExit(
+            f"RM75_CURLING_MIMIC_INVALID missing methods={sorted(required_methods - methods)}"
+        )
+
+    config = (PACKAGE / "tasks/curling_handle_grasp/mimic_config.py").read_text(
+        encoding="utf-8"
+    )
+    for token in (
+        "SubTaskConfig(",
+        "object_ref=CONTRACT.object_ref",
+        "subtask_term_signal=None",
+        "subtask_term_offset_range=(0, 0)",
+        "generation_keep_failed = False",
+    ):
+        if token not in config:
+            raise SystemExit(f"RM75_CURLING_MIMIC_INVALID config token={token!r}")
+
+    all_python = "\n".join(
+        path.read_text(encoding="utf-8") for path in PACKAGE.rglob("*.py")
+    )
+    for forbidden in ("import rclpy", "rm75_vr_teleop", "fruit"):
+        if forbidden in all_python:
+            raise SystemExit(f"RM75_CURLING_MIMIC_INVALID forbidden={forbidden!r}")
+    print(
+        "RM75_CURLING_MIMIC_S3_OK "
+        "action_dim=7 object=curling_handle subtask=grasp_handle hold_steps=10"
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

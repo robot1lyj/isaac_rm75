@@ -112,6 +112,15 @@ Mink 消费 mapper pose 后输出 `/rm75/joint_target`，再由 mux 合并夹爪
 4090 恢复后仍须重建新镜像并完成 Quest/PhysX/真实像素门禁。统一入口是
 `scripts/start_isaac_vr_stack.sh`，详情见 `docs/core/03_vr_teleop_readiness.md`。
 
+### Mimic 环境层（阶段 S3）
+
+Isaac Lab 2.3.2 的任务壳位于 `source/rm75_curling_mimic/`，环境 ID 固定为
+`Isaac-RM75-Curling-Handle-Grasp-IK-Rel-Mimic-v0`。当前已实现 7 维 IK-relative action、
+官方 Mimic 六方法适配和连续 10 个 action step 的成功判定核心；派生 Dockerfile 会
+安装这个轻量包。它尚未包含具体 manager-based 场景配置，也未注册 Gym task，不能
+独立启动。S4 必须先完成 USD 场景/接触 observation/reset/termination 的同步闭环；
+详细字段和门禁见 `source/rm75_curling_mimic/README.md`。
+
 单进程 Isaac+rclpy 闭环门禁为 `scripts/test_rm75_controller_v002.py`。它必须在
 `ROS_DISTRO=jazzy` 和 FASIM Jazzy bridge 环境中运行；该测试将 `/rm75/joint_target`
 送进控制桥，确认 v002 `/joint_command` → PhysX → `/joint_states` 能驱动 `joint1` 和

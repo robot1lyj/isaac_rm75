@@ -470,3 +470,14 @@
   graph 均通过。规划、Mink、配置门禁及 30 个宿主机单测通过。
 - 本轮未运行 PhysX Play、WebRTC 或真实渲染验收；4090 恢复后仍需确认固定关节稳定、
   机械臂没有回弹/穿底盘，以及腕部/全局真实像素构图。
+
+## 2026-08-25（官方 Mimic S3 环境壳）
+
+- 新建 `source/rm75_curling_mimic/`，冻结单末端、单对象、单段 `grasp_handle` 和
+  7 维 IK-relative action；实现 Isaac Lab 2.3.2 `ManagerBasedRLMimicEnv` 六个适配
+  方法以及连续 10 个 action step 的抓持成功判定核心。
+- 7 项 Mimic 宿主机单测通过：动作 pose 往返、官方 noise/clamp 语义、批次夹爪抽取、
+  成功持续时间、双环境独立复位、冰壶位移/倾斜和底盘/地面碰撞失败条件均通过；
+  全仓共 32 项 Python 单测通过，Mimic S3 和派生镜像静态门禁通过。
+- 当前没有注册 Gym task，也没有运行 Isaac Lab/PhysX/VR。S4 仍需在 4090 上补齐
+  manager scene、同步 reset/step、接触 observation，并完成 100 次 reset 门禁。
