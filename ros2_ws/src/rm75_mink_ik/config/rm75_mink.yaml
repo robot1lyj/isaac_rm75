@@ -10,6 +10,7 @@ rm75_mink_ik:
     gripper_joint_name: gripper_joint
     joint_states_topic: /joint_states
     ee_target_topic: /rm75/ee_target
+    ee_pose_topic: /rm75/ee_pose
     joint_target_topic: /rm75/joint_target
     solve_rate_hz: 90.0
     solver: daqp

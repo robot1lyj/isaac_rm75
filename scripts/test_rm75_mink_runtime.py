@@ -27,6 +27,7 @@ def main() -> int:
         {name: 0.0 for name in runtime.config.joint_names},
         reset_seed=True,
     )
+    measured_position, measured_orientation = runtime.measured_tool_pose()
     mujoco.mj_forward(runtime.model, runtime.configuration.data)
     body_id = mujoco.mj_name2id(
         runtime.model,
@@ -38,6 +39,12 @@ def main() -> int:
         runtime.config.tool_offset_xyz
     )
     solution = runtime.solve(target_position, (0.0, 0.0, 0.0, 1.0))
+    if not np.allclose(measured_position, target_position) or not np.allclose(
+        measured_orientation, (0.0, 0.0, 0.0, 1.0)
+    ):
+        raise SystemExit(
+            "RM75_MINK_RUNTIME_INVALID: measured tool FK does not match model data"
+        )
     if solution.position_error_m > 1e-8 or solution.orientation_error_rad > 1e-8:
         raise SystemExit(
             "RM75_MINK_RUNTIME_INVALID: zero-error target did not stay at the measured pose"

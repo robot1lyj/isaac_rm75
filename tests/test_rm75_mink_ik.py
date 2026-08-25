@@ -5,6 +5,7 @@ import numpy as np
 from control.rm75_mink_ik import (
     ARM_JOINT_NAMES,
     Rm75MinkConfig,
+    matrix_to_pose,
     pose_to_matrix,
     tool_target_to_ee_target,
 )
@@ -20,6 +21,15 @@ class Rm75MinkContractTest(unittest.TestCase):
         tool = pose_to_matrix((1.0, 2.0, 3.0), (0.0, 0.0, 0.0, 1.0))
         ee = tool_target_to_ee_target(tool)
         np.testing.assert_allclose(ee[:3, 3], (1.0, 2.0, 2.9265))
+
+    def test_pose_matrix_round_trip(self):
+        source = pose_to_matrix(
+            (0.25, -0.5, 1.2),
+            (0.2, -0.3, 0.1, 0.9),
+        )
+        position, quaternion = matrix_to_pose(source)
+        reconstructed = pose_to_matrix(position, quaternion)
+        np.testing.assert_allclose(reconstructed, source, atol=1e-9)
 
     def test_config_freezes_arm_joint_order(self):
         config = Rm75MinkConfig()

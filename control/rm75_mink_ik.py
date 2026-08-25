@@ -52,6 +52,63 @@ def pose_to_matrix(position_xyz: Sequence[float], quaternion_xyzw: Sequence[floa
     return matrix
 
 
+def matrix_to_pose(matrix: np.ndarray) -> tuple[tuple[float, ...], tuple[float, ...]]:
+    """Convert a finite homogeneous matrix to ROS position and xyzw quaternion."""
+
+    transform = np.asarray(matrix, dtype=float)
+    if transform.shape != (4, 4) or not np.all(np.isfinite(transform)):
+        raise ValueError("matrix must be a finite 4x4 transform")
+    rotation = transform[:3, :3]
+    trace = float(np.trace(rotation))
+    if trace > 0.0:
+        scale = np.sqrt(trace + 1.0) * 2.0
+        quaternion = np.array(
+            [
+                (rotation[2, 1] - rotation[1, 2]) / scale,
+                (rotation[0, 2] - rotation[2, 0]) / scale,
+                (rotation[1, 0] - rotation[0, 1]) / scale,
+                0.25 * scale,
+            ]
+        )
+    else:
+        index = int(np.argmax(np.diag(rotation)))
+        if index == 0:
+            scale = np.sqrt(max(1e-12, 1.0 + rotation[0, 0] - rotation[1, 1] - rotation[2, 2])) * 2.0
+            quaternion = np.array(
+                [
+                    0.25 * scale,
+                    (rotation[0, 1] + rotation[1, 0]) / scale,
+                    (rotation[0, 2] + rotation[2, 0]) / scale,
+                    (rotation[2, 1] - rotation[1, 2]) / scale,
+                ]
+            )
+        elif index == 1:
+            scale = np.sqrt(max(1e-12, 1.0 + rotation[1, 1] - rotation[0, 0] - rotation[2, 2])) * 2.0
+            quaternion = np.array(
+                [
+                    (rotation[0, 1] + rotation[1, 0]) / scale,
+                    0.25 * scale,
+                    (rotation[1, 2] + rotation[2, 1]) / scale,
+                    (rotation[0, 2] - rotation[2, 0]) / scale,
+                ]
+            )
+        else:
+            scale = np.sqrt(max(1e-12, 1.0 + rotation[2, 2] - rotation[0, 0] - rotation[1, 1])) * 2.0
+            quaternion = np.array(
+                [
+                    (rotation[0, 2] + rotation[2, 0]) / scale,
+                    (rotation[1, 2] + rotation[2, 1]) / scale,
+                    0.25 * scale,
+                    (rotation[1, 0] - rotation[0, 1]) / scale,
+                ]
+            )
+    quaternion /= np.linalg.norm(quaternion)
+    return (
+        tuple(float(value) for value in transform[:3, 3]),
+        tuple(float(value) for value in quaternion),
+    )
+
+
 def tool_target_to_ee_target(
     tool_target_matrix: np.ndarray,
     tool_offset_xyz: Sequence[float] = DEFAULT_TOOL_OFFSET_XYZ,
@@ -156,6 +213,9 @@ class Rm75MinkRuntime:
         object_type = mujoco.mjtObj.mjOBJ_BODY if config.ee_frame_type == "body" else mujoco.mjtObj.mjOBJ_SITE
         if mujoco.mj_name2id(self.model, object_type, config.ee_frame) < 0:
             raise ValueError(f"Mink model is missing {config.ee_frame_type} frame {config.ee_frame!r}")
+        self._ee_object_id = mujoco.mj_name2id(
+            self.model, object_type, config.ee_frame
+        )
         self._qpos_ids = np.asarray(self.model.jnt_qposadr[self._joint_ids], dtype=int)
         self._dof_ids = np.asarray(self.model.jnt_dofadr[self._joint_ids], dtype=int)
         self._gripper_joint_id = mujoco.mj_name2id(
@@ -176,7 +236,13 @@ class Rm75MinkRuntime:
         ]
         self._last_solution = np.asarray(self.configuration.q, dtype=float).copy()
         self._last_measured = self._last_solution.copy()
+        self._measured_data = mujoco.MjData(self.model)
         self._set_configuration(self._last_solution)
+        self._update_measured_fk()
+
+    def _update_measured_fk(self) -> None:
+        self._measured_data.qpos[:] = self._last_measured
+        self.mujoco.mj_forward(self.model, self._measured_data)
 
     def _set_configuration(self, q: Sequence[float]) -> None:
         q_array = _finite_vector(q, self.model.nq, "q")
@@ -195,8 +261,25 @@ class Rm75MinkRuntime:
         if not np.all(np.isfinite(q)):
             raise ValueError("measured joint state contains non-finite values")
         self._last_measured = q
+        self._update_measured_fk()
         if reset_seed:
             self._set_configuration(q)
+
+    def measured_tool_pose(self) -> tuple[tuple[float, ...], tuple[float, ...]]:
+        """Return the measured tool pose in ``base_frame`` from planning FK."""
+
+        if self.config.ee_frame_type == "body":
+            position = self._measured_data.xpos[self._ee_object_id]
+            rotation = self._measured_data.xmat[self._ee_object_id].reshape(3, 3)
+        else:
+            position = self._measured_data.site_xpos[self._ee_object_id]
+            rotation = self._measured_data.site_xmat[self._ee_object_id].reshape(3, 3)
+        ee_transform = np.eye(4, dtype=float)
+        ee_transform[:3, :3] = rotation
+        ee_transform[:3, 3] = position
+        tool_transform = np.eye(4, dtype=float)
+        tool_transform[:3, 3] = np.asarray(self.config.tool_offset_xyz, dtype=float)
+        return matrix_to_pose(ee_transform @ tool_transform)
 
     def solve(
         self,

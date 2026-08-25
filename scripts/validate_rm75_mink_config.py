@@ -29,7 +29,13 @@ def main() -> int:
         raise SystemExit("RM75_MINK_CONFIG_INVALID: tool offset must remain the calibrated USD value")
     if float(params.get("solve_rate_hz", 0.0)) <= 0.0:
         raise SystemExit("RM75_MINK_CONFIG_INVALID: solve_rate_hz must be positive")
-    for key in ("ee_target_topic", "joint_states_topic", "joint_target_topic", "collision_scene"):
+    for key in (
+        "ee_target_topic",
+        "ee_pose_topic",
+        "joint_states_topic",
+        "joint_target_topic",
+        "collision_scene",
+    ):
         if not params.get(key):
             raise SystemExit(f"RM75_MINK_CONFIG_INVALID: missing {key}")
     print(

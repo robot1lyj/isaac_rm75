@@ -43,6 +43,7 @@ class Rm75MinkIkNode:
         self._node.declare_parameter("gripper_joint_name", JOINT_NAMES[7])
         self._node.declare_parameter("joint_states_topic", "/joint_states")
         self._node.declare_parameter("ee_target_topic", "/rm75/ee_target")
+        self._node.declare_parameter("ee_pose_topic", "/rm75/ee_pose")
         self._node.declare_parameter("joint_target_topic", "/rm75/joint_target")
         self._node.declare_parameter("status_topic", "/rm75/mink_status")
         self._node.declare_parameter("solve_rate_hz", 90.0)
@@ -112,6 +113,11 @@ class Rm75MinkIkNode:
             str(self._node.get_parameter("joint_target_topic").value),
             10,
         )
+        self._ee_pose_pub = self._node.create_publisher(
+            PoseStamped,
+            str(self._node.get_parameter("ee_pose_topic").value),
+            10,
+        )
         self._status_pub = self._node.create_publisher(
             String,
             str(self._node.get_parameter("status_topic").value),
@@ -139,6 +145,18 @@ class Rm75MinkIkNode:
         try:
             self._runtime.update_measured(raw, reset_seed=reset_seed)
             self._latest_state = {name: raw[name] for name in JOINT_NAMES}
+            position, orientation = self._runtime.measured_tool_pose()
+            pose = self._PoseStamped()
+            pose.header.stamp = message.header.stamp
+            pose.header.frame_id = self._base_frame
+            pose.pose.position.x, pose.pose.position.y, pose.pose.position.z = position
+            (
+                pose.pose.orientation.x,
+                pose.pose.orientation.y,
+                pose.pose.orientation.z,
+                pose.pose.orientation.w,
+            ) = orientation
+            self._ee_pose_pub.publish(pose)
             self._fault = None
         except (RuntimeError, ValueError) as error:
             self._fault = f"invalid_joint_state:{error}"

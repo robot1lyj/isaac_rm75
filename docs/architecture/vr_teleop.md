@@ -67,7 +67,8 @@ watchdog，否则手不动但持续扣 trigger 时，过期的臂目标会被错
 
 ## 尚未完成的完整门禁
 
-1. 仿真持续发布 `/rm75/ee_pose`，frame 必须是 `base_footprint`。
+1. Mink 规划 URDF 从仿真 `/joint_states` 做 FK 并持续发布 `/rm75/ee_pose`，frame 必须
+   是 `base_footprint`；必须与 USD 安装位姿校准一致。
 2. Quest 页面实际连接 `:8443`，握把建立后机械臂第一帧不跳变。
 3. 静止、移动、松手、断网和急停五种状态都符合预期。
 4. 真实渲染同时确认夹爪、手柄、冰壶和全局机械臂姿态。
