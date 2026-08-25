@@ -14,13 +14,13 @@ Camera Helper 和控制仍留到后续阶段。最终架构仍然是
 `ROS 2 description -> USD/PhysX -> ROS 2 control -> MimicGen`；本手册是其中的
 “现有 USD 资产装配基线”，不是最终控制入口。
 
-## 当前 v002 输出：推冰壶手柄的检查入口（2026-08-20）
+## 当前 v003 输出：抓住冰壶手柄的检查入口（2026-08-25）
 
 如果目标是先验证“机械臂/夹爪能动并接触冰壶手柄”，不要在旧 Stage 上重复 Add
 Reference 或重新保存供应商源文件，直接在 WebRTC GUI 打开：
 
 ```text
-/workspace/FaSim-Isaac/outputs/gui_assembly/RM75_scout_curling_scene_v002.usd
+/workspace/FaSim-Isaac/outputs/gui_assembly/RM75_scout_curling_scene_v003.usd
 ```
 
 按以下顺序检查：
@@ -41,10 +41,10 @@ Reference 或重新保存供应商源文件，直接在 WebRTC GUI 打开：
 静态门禁和 ROS 2 live 闭环不在 GUI 里手工猜测，分别运行：
 
 ```bash
-scripts/validate_rm75_scout_curling_scene_v002.py \
-  /workspace/FaSim-Isaac/outputs/gui_assembly/RM75_scout_curling_scene_v002.usd
+scripts/validate_rm75_scout_curling_scene_v003.py \
+  /workspace/FaSim-Isaac/outputs/gui_assembly/RM75_scout_curling_scene_v003.usd
 scripts/test_rm75_curling_ros2.py \
-  /workspace/FaSim-Isaac/outputs/gui_assembly/RM75_scout_curling_scene_v002.usd
+  /workspace/FaSim-Isaac/outputs/gui_assembly/RM75_scout_curling_scene_v003.usd
 ```
 
 官方依据：[Physics Fundamentals 5.1.0](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/physics/simulation_fundamentals.html)、
@@ -113,7 +113,7 @@ Stage 的目标结构如下。根路径以本手册为准；如果 GUI 自动给
 │   │           └── camera_stand_d405      # 支架 + D405 外观
 │   ├── joints/joint1 ... joint7
 │   └── root_joint                         # RM75 基座固定关系，保留
-└── OmniPicker                            # Reference: OmniPicker_physics_ready.usda
+└── OmniPicker                            # Reference: OmniPicker_physics_ready.usd
     ├── gripper_base
     ├── joints/gripper_joint               # 主驱动关节
     ├── joints/narrow* / wide*             # mimic/从动关节
@@ -133,7 +133,7 @@ Stage 的目标结构如下。根路径以本手册为准；如果 GUI 自动给
 服务器宿主机（SSH、取回文件）：
 /home/manba/lyj/isaac_sim/outputs/gui_assembly/rm75_omnipicker_d405.usda
 
-本机同步副本（只有执行 scp 后才会出现）：
+本机同路径产物（在本机独立生成时出现，不跨机器复制 output）：
 /storage1t/isaac_sim/outputs/gui_assembly/rm75_omnipicker_d405.usda
 ```
 
@@ -147,9 +147,8 @@ Isaac Sim GUI 在 Docker 容器内运行。`File > Add Reference...` 和 `File >
 | 项目根 | `/storage1t/isaac_sim` | `/home/manba/lyj/isaac_sim` | `/workspace/FaSim-Isaac` |
 | RM75 主 USD | `/storage1t/isaac_sim/robots/manipulators/Realman_RM75/Realman_RM75.usd` | `/home/manba/lyj/isaac_sim/robots/manipulators/Realman_RM75/Realman_RM75.usd` | `/workspace/FaSim-Isaac/robots/manipulators/Realman_RM75/Realman_RM75.usd` |
 | OmniPicker 主 USD | `/storage1t/isaac_sim/robots/grippers/OmniPicker/OmniPicker.usd` | `/home/manba/lyj/isaac_sim/robots/grippers/OmniPicker/OmniPicker.usd` | `/workspace/FaSim-Isaac/robots/grippers/OmniPicker/OmniPicker.usd` |
-| 已配置夹爪输出（第二阶段使用） | `/storage1t/isaac_sim/outputs/gui_assembly/OmniPicker_physics_ready.usda` | `/home/manba/lyj/isaac_sim/outputs/gui_assembly/OmniPicker_physics_ready.usda` | `/workspace/FaSim-Isaac/outputs/gui_assembly/OmniPicker_physics_ready.usda` |
+| 已配置夹爪输出（第二阶段使用） | `/storage1t/isaac_sim/outputs/gui_assembly/OmniPicker_physics_ready.usd` | `/home/manba/lyj/isaac_sim/outputs/gui_assembly/OmniPicker_physics_ready.usd` | `/workspace/FaSim-Isaac/outputs/gui_assembly/OmniPicker_physics_ready.usd` |
 | 腕部相机 + Physics Scene 输出 | `/storage1t/isaac_sim/outputs/gui_assembly/Realman_RM75_camera_physics_ready.usd` | `/home/manba/lyj/isaac_sim/outputs/gui_assembly/Realman_RM75_camera_physics_ready.usd` | `/workspace/FaSim-Isaac/outputs/gui_assembly/Realman_RM75_camera_physics_ready.usd` |
-| Scout Mini 底盘 USD（output-only） | 不进入主仓库的 `outputs/` 副本 | `/home/manba/lyj/isaac_sim/outputs/scout-mini/isaac-sim_scout-mini/scout_mini.usd` | `/workspace/FaSim-Isaac/outputs/scout-mini/isaac-sim_scout-mini/scout_mini.usd` |
 | Scout Mini 纯底盘输出（总装使用） | 不进入主仓库的 `outputs/` 副本 | `/home/manba/lyj/isaac_sim/outputs/gui_assembly/scout_mini_chassis_only.usd` | `/workspace/FaSim-Isaac/outputs/gui_assembly/scout_mini_chassis_only.usd` |
 | D405 外观组件（本阶段不单独导入） | `/storage1t/isaac_sim/robots/manipulators/Realman_RM75/components/fb_d405/ee_fb.usd` | `/home/manba/lyj/isaac_sim/robots/manipulators/Realman_RM75/components/fb_d405/ee_fb.usd` | `/workspace/FaSim-Isaac/robots/manipulators/Realman_RM75/components/fb_d405/ee_fb.usd` |
 | D405 支架组件（本阶段不单独导入） | `/storage1t/isaac_sim/robots/manipulators/Realman_RM75/components/fb_d405/camera_stand_d405.usd` | `/home/manba/lyj/isaac_sim/robots/manipulators/Realman_RM75/components/fb_d405/camera_stand_d405.usd` | `/workspace/FaSim-Isaac/robots/manipulators/Realman_RM75/components/fb_d405/camera_stand_d405.usd` |
@@ -161,10 +160,10 @@ Isaac Sim GUI 在 Docker 容器内运行。`File > Add Reference...` 和 `File >
 
 - 当前最新输入 `/workspace/FaSim-Isaac/outputs/gui_assembly/Realman_RM75_camera_physics_ready.usd`
   的根层已经选择 `EE=OmniPicker_physics_ready`，所以它已经含有夹爪；打开这个文件
-  后不要再 Add Reference 一份 `OmniPicker_physics_ready.usda`。只有从基础
+  后不要再 Add Reference 一份 `OmniPicker_physics_ready.usd`。只有从基础
   `Realman_RM75.usd` 的空 Stage 重做时，才按第 7 节单独添加夹爪。
 - 先单独阶段使用 `OmniPicker.usd`，总装阶段使用已验收的
-  `OmniPicker_physics_ready.usda`；RM75 主 USD 是总装阶段的另一条输入。
+  `OmniPicker_physics_ready.usd`；RM75 主 USD 是总装阶段的另一条输入。
 - `ee_fb.usd`、`camera_stand_d405.usd` 和 `robots/sensors/d405.usd` 用于后续排查或
   传感器阶段的参考；本阶段单独添加它们会造成重复法兰、重复 D405 或重复支架。
 - 不要在文件选择器中填写 `/home/manba/lyj/isaac_sim/...` 或
@@ -325,7 +324,7 @@ Create > Physics > Physics Scene
 2. 立即执行 `File > Save As...`，填入：
 
    ```text
-   /workspace/FaSim-Isaac/outputs/gui_assembly/OmniPicker_physics_ready.usda
+   /workspace/FaSim-Isaac/outputs/gui_assembly/OmniPicker_physics_ready.usd
    ```
 
    如果弹窗询问是否覆盖，只有目标仍在 `outputs/gui_assembly` 下时才确认；任何提示
@@ -335,7 +334,7 @@ Create > Physics > Physics Scene
 
    ```text
    错误：/workspace/FaSim-Isaac/robots/grippers/OmniPicker/OminiPicker_physics_ready.usd
-   正确：/workspace/FaSim-Isaac/outputs/gui_assembly/OmniPicker_physics_ready.usda
+   正确：/workspace/FaSim-Isaac/outputs/gui_assembly/OmniPicker_physics_ready.usd
    ```
 3. 确认 Stage 根节点是 `/OmniPicker`，且 Variant 选择为 `Physics=PhysX`、
    `Robot=Robot`；当前不需要传感器，`Sensor` 可保持默认选择。
@@ -459,7 +458,7 @@ Create > Physics > Physics Scene
 副本），或使用 `File > Save As...` 覆盖同一输出路径：
 
 ```text
-/workspace/FaSim-Isaac/outputs/gui_assembly/OmniPicker_physics_ready.usda
+/workspace/FaSim-Isaac/outputs/gui_assembly/OmniPicker_physics_ready.usd
 ```
 
 这个文件是第二阶段要 Reference 的“已配置夹爪”；不要覆盖
@@ -785,7 +784,7 @@ Camera。打开第二视口选择 `Camera > wrist_camera`，同时在 Perspectiv
 
 ### 7.1 添加夹爪 Reference
 
-只有完成第 4A 节并保存 `OmniPicker_physics_ready.usda` 后才执行本节。这里不再把
+只有完成第 4A 节并保存 `OmniPicker_physics_ready.usd` 后才执行本节。这里不再把
 未经物理验收的原始夹爪直接接到 RM75。
 
 1. 先选中 Stage 树的 `/World`，不要选中 `/World/RM75/link7` 或某个 Mesh。
@@ -798,10 +797,10 @@ Camera。打开第二视口选择 `Camera > wrist_camera`，同时在 Perspectiv
 3. 在文件选择器地址栏粘贴：
 
    ```text
-   /workspace/FaSim-Isaac/outputs/gui_assembly/OmniPicker_physics_ready.usda
+   /workspace/FaSim-Isaac/outputs/gui_assembly/OmniPicker_physics_ready.usd
    ```
 
-4. 选择 `OmniPicker_physics_ready.usda`，点击 `Open`。
+4. 选择 `OmniPicker_physics_ready.usd`，点击 `Open`。
 5. 如果根节点不是 `/World/OmniPicker`，在 Stage 树右键对应根节点 `Rename` 为
    `OmniPicker`；如果不能重命名，后面所有操作统一使用 GUI 实际根路径。
 
@@ -1127,13 +1126,8 @@ File > Save As...
 /home/manba/lyj/isaac_sim/outputs/gui_assembly/rm75_omnipicker_d405.usda
 ```
 
-从本机取回（可选）：
-
-```bash
-mkdir -p /storage1t/isaac_sim/outputs/gui_assembly
-scp isaac4090-manba:/home/manba/lyj/isaac_sim/outputs/gui_assembly/rm75_omnipicker_d405.usda \
-  /storage1t/isaac_sim/outputs/gui_assembly/
-```
+`outputs/` 是可再生产物，不进入 Git，也不在本机和 4090 之间用 SCP/rsync 同步；需要
+本机副本时，在本机同一 Git 提交上重新运行对应生成脚本。
 
 保存后不要把输出 USD 复制回 `assets/` 伪装成基础资产，也不要覆盖两个供应商源
 文件：
@@ -1216,8 +1210,8 @@ git status --short
 - [ ] `/World/RM75/link7/visuals` 隐藏，`/World/RM75/link7/collisions` 保留。
 - [ ] 只有 `/World/RM75/link7/ee/ee_fb_405` 可见。
 - [ ] 没有额外 Reference `ee_fb.usd`、`camera_stand_d405.usd` 或 `d405.usd`。
-- [ ] 已先单独验收夹爪，并保存 `/workspace/FaSim-Isaac/outputs/gui_assembly/OmniPicker_physics_ready.usda`。
-- [ ] 总装中的 OmniPicker Reference 使用 `/workspace/FaSim-Isaac/outputs/gui_assembly/OmniPicker_physics_ready.usda`。
+- [ ] 已先单独验收夹爪，并保存 `/workspace/FaSim-Isaac/outputs/gui_assembly/OmniPicker_physics_ready.usd`。
+- [ ] 总装中的 OmniPicker Reference 使用 `/workspace/FaSim-Isaac/outputs/gui_assembly/OmniPicker_physics_ready.usd`。
 - [ ] OmniPicker 是 `/World/RM75` 的兄弟节点，不是 link7 的视觉子节点。
 - [ ] 8 个 OmniPicker 指关节 collision Prim 已绑定显式 physics material。
 - [ ] `gripper_base` 的简化 collision proxy 已存在，或已记录为何不需要外部碰撞。

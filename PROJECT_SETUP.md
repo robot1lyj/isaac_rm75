@@ -112,14 +112,16 @@ Mink 消费 mapper pose 后输出 `/rm75/joint_target`，再由 mux 合并夹爪
 4090 恢复后仍须重建新镜像并完成 Quest/PhysX/真实像素门禁。统一入口是
 `scripts/start_isaac_vr_stack.sh`，详情见 `docs/core/03_vr_teleop_readiness.md`。
 
-### Mimic 环境层（阶段 S3）
+### Mimic 环境层（S3 + S4 前置门禁）
 
 Isaac Lab 2.3.2 的任务壳位于 `source/rm75_curling_mimic/`，环境 ID 固定为
 `Isaac-RM75-Curling-Handle-Grasp-IK-Rel-Mimic-v0`。当前已实现 7 维 IK-relative action、
-官方 Mimic 六方法适配和连续 10 个 action step 的成功判定核心；派生 Dockerfile 会
-安装这个轻量包。它尚未包含具体 manager-based 场景配置，也未注册 Gym task，不能
-独立启动。S4 必须先完成 USD 场景/接触 observation/reset/termination 的同步闭环；
-详细字段和门禁见 `source/rm75_curling_mimic/README.md`。
+官方 Mimic 六方法适配、连续 10 个 action step 的成功判定核心、同步 lifecycle、采集
+状态机和 HDF5 shape 契约；派生 Dockerfile 会安装这个轻量包。本机 v003 已通过 100 次
+同 seed direct-PhysX reset 和 `20 Hz action / 60 Hz physics` 前置门禁。它尚未包含具体
+manager-based 场景/接触/termination/Recorder 配置，也未注册 Gym task，不能独立启动。
+详细字段和门禁见 `source/rm75_curling_mimic/README.md` 与
+`docs/core/06_collection_state_and_dataset.md`。
 
 单进程 Isaac+rclpy 闭环门禁为 `scripts/test_rm75_controller_v002.py`。它必须在
 `ROS_DISTRO=jazzy` 和 FASIM Jazzy bridge 环境中运行；该测试将 `/rm75/joint_target`
@@ -208,7 +210,7 @@ GUI 启动不自动加载任何历史任务场景。
 
 它比 `Realman_RM75.usd` 更新，并且根层选择了
 `EE=OmniPicker_physics_ready`；因此**已经带有 OmniPicker 夹爪变体**，打开它后不要
-再次 Add Reference `OmniPicker_physics_ready.usda`，否则会出现两套夹爪。最终的 Scout
+再次 Add Reference `OmniPicker_physics_ready.usd`，否则会出现两套夹爪。最终的 Scout
 Mini 总装文件尚未生成，下一次必须先 `File > Save As...` 成新的输出文件，再添加底盘。
 
 最新文件的相机 Prim 实际路径为：
@@ -224,47 +226,12 @@ Mini 总装文件尚未生成，下一次必须先 `File > Save As...` 成新的
 `/joint_command`，目标 `/Realman_RM75/root_joint`）和 Clock 节点；尚未完成播放状态
 下的外部 ROS 2 发布/回读验收。
 
-## 外部 Scout Mini 底盘资产（output-only，2026-08-14）
+## Scout Mini 纯底盘资产（历史提取源，2026-08-14）
 
-已将 [Donok53/isaac-sim_scout-mini](https://github.com/Donok53/isaac-sim_scout-mini)
-的 `master` 分支（提交 `89da5fdec8b871a21038b3ac37be1260548ae3ff`）放入核心服务器
-输出目录；它不属于主仓库代码，不通过主仓库 Git 同步：
-
-```text
-服务器：/home/manba/lyj/isaac_sim/outputs/scout-mini/isaac-sim_scout-mini/
-容器：  /workspace/FaSim-Isaac/outputs/scout-mini/isaac-sim_scout-mini/
-```
-
-两个主要 USD：
-
-- `scout_mini.usd`：Default Prim `/scout_mini`，米制、Z-up，包含一个
-  `/physicsScene`、一个 articulation root、8 个刚体和 7 个碰撞体；适合作为后续
-  底盘物理审计起点。
-- `new.usd`：包含更多 ROS 2 Action Graph 节点，但当前没有 `PhysicsScene`，并且含有
-  作者机器路径 `/home/byengjae/isaacsim/...`，暂不作为项目底盘基线。
-
-两个 USD 都引用 Isaac Sim 4.5 的远程 RealSense/Ouster/Warehouse/Office 资产；当前
-静态加载时这些外部引用无法解析，因此 `Camera` Prim 不会完整出现。使用前需要把
-外部引用改成 5.1.0 可访问的本地/容器路径，并单独验证相机、激光雷达、ROS 2 Graph
-和碰撞。输出目录本身不进入主仓库提交。
-
-当前 `scout_mini.usd` 大小为 `17,910,920` 字节，SHA-256 为
-`3bb4d2c7fccd20696daba8337f3f3d40ab3c0e247fec1fedac45738929f34dcc`。GUI 中 Add
-Reference 时填写：
-
-```text
-/workspace/FaSim-Isaac/outputs/scout-mini/isaac-sim_scout-mini/scout_mini.usd
-```
-
-它是“底盘物理起点”，不是已经完成的 ROS 2 底盘控制器：根层 Action Graph 只有
-`ROS2RtxLidarHelper`（字段 `ouster/points`），没有 `cmd_vel`/差速驱动控制图。先把
-底盘作为独立 Reference 验证，再接入 ROS 2 差速控制；不要把 `new.usd` 当生产输入。
-
-完整文件在 GUI 中加载时会解析 Warehouse、RealSense 和 Ouster 的外部 4.5 资产；实测
-会让 Kit 占用约 11.8 GB 主机内存、CPU 约 138%，并使 WebRTC 长时间没有画面。这不是
-4090 显存耗尽，而是完整环境和传感器组合不适合作为当前底盘输入。
-
-已生成自包含的纯底盘输出（不依赖原始文件的外部传感器/环境引用）：
+纯底盘最初从 [Donok53/isaac-sim_scout-mini](https://github.com/Donok53/isaac-sim_scout-mini)
+`master@89da5fdec8b871a21038b3ac37be1260548ae3ff` 提取。完整源场景会解析 Isaac Sim 4.5
+的 Warehouse、RealSense 和 Ouster 资产，实测会造成高 CPU/RSS 和 WebRTC 长时间无
+画面，因此只保留自包含的 canonical 底盘：
 
 ```text
 服务器：/home/manba/lyj/isaac_sim/outputs/gui_assembly/scout_mini_chassis_only.usd
@@ -276,13 +243,14 @@ Reference 时填写：
 16.8 MB，因为底盘网格本身被保留。该二进制必须用 `fasim-isaac:5.1.0` 容器内的
 USD 0.24.5 生成；当前 canonical SHA-256 为
 `654d632157455f6217fe7e23172f83df914a684bb4f2b75faba255e8c2fdc938`。生成脚本是
-`scripts/extract_scout_chassis.py`；原始 `scout_mini.usd` 保留为只读审计输入，不再直接
-Add Reference 到总装 Stage。
+`scripts/extract_scout_chassis.py`。2026-08-25 清理 output 时，源仓库、完整
+`scout_mini.usd` 和中间 wrapper 已移入系统回收站；它们不是 v003 的运行依赖，不再
+保留或 Add Reference 到总装 Stage。
 
 ## 固定底盘 + RM75 + 原尺寸冰壶总装 v001（2026-08-20）
 
-已在 `fasim-isaac:5.1.0` 容器内生成第一阶段组合输出；源 USD 均保持不变，组合层
-保留为独立 Reference，便于后续替换冰壶物理参数或夹爪版本：
+这是第一阶段组合层的历史契约；v001 产物已在 2026-08-25 output 清理中移入回收站，
+当前不再打开或运行。源 USD 均保持不变：
 
 ```text
 服务器：/home/manba/lyj/isaac_sim/outputs/gui_assembly/RM75_scout_curling_scene_v001.usd
@@ -318,14 +286,15 @@ GUI 中通过真实渲染像素和 Play 状态验收；打开后必须检查机�
 
 ## 固定底盘 + RM75 + 原尺寸冰壶总装 v002（2026-08-20）
 
-v002 是当前用于“闭合夹爪抓住冰壶手柄并稳定保持”的可运行输出。冰壶保持原尺寸
+v002 定义“闭合夹爪抓住冰壶手柄并稳定保持”的物理与 ROS 2 契约；当前 v003 完整继承
+该契约。独立 v002 产物已移入回收站，需要时可由构建脚本再生成，不再作为当前入口。
+冰壶保持原尺寸
 `scale=1.0`，没有缩小；RM75 安装基座默认沿世界 `+X` 前移 `0.05 m`；
 在组合层新增手柄专用碰撞体和 ROS 2 图，源 RM75、OmniPicker 与冰壶 USD 均未修改：
 
 ```text
-服务器：/home/manba/lyj/isaac_sim/outputs/gui_assembly/RM75_scout_curling_scene_v002.usd
-容器：  /workspace/FaSim-Isaac/outputs/gui_assembly/RM75_scout_curling_scene_v002.usd
-本机：  outputs/gui_assembly/RM75_scout_curling_scene_v002.usd（产物不进 Git）
+当前运行：outputs/gui_assembly/RM75_scout_curling_scene_v003.usd（产物不进 Git）
+按需生成：outputs/gui_assembly/RM75_scout_curling_scene_v002.usd
 构建：  scripts/build_rm75_scout_curling_scene_v002.py
 校验：  scripts/validate_rm75_scout_curling_scene_v002.py
 接口：  docs/reference/rm75_scout_curling_v002_ros2.md
@@ -412,6 +381,11 @@ v003 是当前默认打开和采集的场景。它不改变 v002 的碰撞、材
 - 2026-08-25 本机使用 `fasim-isaac:5.1.0` 完成真实 RGB 采集并人工查看。全局图同时
   可见 Scout、RM75、OmniPicker 和冰壶；腕部图可见夹爪与位于中央前方的把手，无黑屏、
   近裁剪或异常滚转。截图写入 `outputs/screenshots/`，不进入 Git。
+- 同日 direct-PhysX S4 前置门禁通过 100 次同 seed reset 和 100 次 action step；每个
+  action 严格推进 3 个 physics step，EEF/把手重复误差为 0，关节最大回差约
+  `0.000993 rad`，冰壶位置最大回差约 `3e-8 m`。这不是正式 Isaac Lab manager 验收。
+- `outputs/` 已按 v003 依赖闭包清理到约 17 MB，只保留 v003、它的 5 个 USD 依赖和
+  两张已验收截图；其余旧场景/日志/数据集/中间资产均移入系统回收站，可恢复但不运行。
 
 相机 Prim、分辨率和 RenderProduct 的设置遵循 NVIDIA 5.1.0
 [Camera Sensors](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/sensors/isaacsim_sensors_camera.html)
@@ -465,4 +439,4 @@ git rev-parse HEAD
 同步，不使用 `push --force` 或改写历史。
 
 `robots/` 与 `environment/fiveages_env/` 都由主仓库以固定提交的 Git 子模块管理。私有的
-`environment/fa-project-usd/` 尚未初始化；当前冰壶 v002 场景不依赖它。
+`environment/fa-project-usd/` 尚未初始化；当前冰壶 v003 场景不依赖它。

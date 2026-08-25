@@ -24,8 +24,8 @@ VR 当前链路见 [`vr_teleop.md`](vr_teleop.md)。
 | IK | `rm75_mink_ik` + `control/rm75_mink_ik*` | 离线模型与派生镜像门禁通过 |
 | 目标合并 | `rm75_target_mux` | 防止夹爪消息续命过期臂目标，单元门禁通过 |
 | 连续目标 | target adapter + trajectory compatibility backend | v002 joint1/夹爪 live 门禁通过 |
-| Mimic 环境 | `source/rm75_curling_mimic/` | S3 接口壳、动作编解码和成功判定已实现；S4 场景 manager/reset/step 尚未实现 |
-| 数据录制 | 无当前入口 | 旧水果 HDF5 导出器已移除，不能作为新数据格式基础 |
+| Mimic 环境 | `source/rm75_curling_mimic/` | S3 接口壳和 S4 reset/step 前置门禁已实现；正式场景 manager/接触 termination/Gym 尚未实现 |
+| 数据录制 | 状态机 + 官方 HDF5 契约 | start/stop/reset/export/discard 和 raw/annotated shape 已单测；RecorderManager/live 回放待接 |
 
 ## 当前可用控制链
 
@@ -43,15 +43,15 @@ Quest/WebXR
   ← /joint_states
 ```
 
-这条链证明了 ROS 2 目标可以驱动仿真，S3 又冻结了 Mimic 数据语义，但还不能录制
-正式源示教，因为缺少：
+这条链证明了 ROS 2 目标可以驱动仿真，S3/S4 前置门禁又冻结了 Mimic 数据语义和采集
+边界，但还不能录制正式源示教，因为缺少：
 
 1. `/rm75/ee_pose` 的镜像 runtime 与完整 VR 实机门禁；
-2. 与物理步严格对齐的 action/observation 采样；
-3. 冰壶和手柄的结构化位姿；
-4. 可重复 reset、随机化和 settle；
+2. 已单测并完成 direct-PhysX 预检、但尚未接入 Isaac Lab manager 的同步采样；
+3. 已有把手 pose 契约、但尚未由正式 scene observation term 逐步提供；
+4. 已通过固定 seed reset 预检、但尚未加入 manager randomization/settle；
 5. 与 PhysX 接触传感绑定的成功/失败/超时 manager；
-6. Isaac Lab Recorder/Mimic 所需的双相机同步写入、数据环境和回放门禁。
+6. 状态机到 Isaac Lab RecorderManager 的 adapter、双相机同步 HDF5 和回放门禁。
 
 ## 为什么暂不把正式 Controller Manager 当成 Mimic 前置条件
 
@@ -66,7 +66,7 @@ VR 全链更划算；是否安装正式 Controller Manager 不应阻塞 Mimic �
 2. 跑通 VR → Mink → Isaac 的完整抓持遥操作，不录正式数据。
 3. 把已完成的官方 Mimic S3 适配层接到单环境、状态观测版
    `reset/step/success` manager。
-4. 用 VR 录制并回放少量成功抓持示教。
+4. 把已完成的采集状态机接到 RecorderManager，用 VR 录制并回放少量成功抓持示教。
 5. 标注唯一 `grasp_handle` 段，先生成 1 集，再做 10 集小批量。
 6. 状态数据稳定后再把已启用的 D405/全局 RGB 同步写入 visuomotor 数据集。
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static S3 gate for the Isaac Lab 2.3.2 RM75 Mimic environment shell."""
+"""Static S3/S4-preflight gate for the RM75 Mimic environment shell."""
 
 from __future__ import annotations
 
@@ -45,6 +45,26 @@ def main() -> int:
             raise SystemExit(f"RM75_CURLING_MIMIC_INVALID contract token={token!r}")
 
     parse("action_codec.py")
+    lifecycle = parse("lifecycle.py")
+    lifecycle_classes = {
+        node.name for node in lifecycle.body if isinstance(node, ast.ClassDef)
+    }
+    if "SynchronizedSingleEnvLifecycle" not in lifecycle_classes:
+        raise SystemExit("RM75_CURLING_MIMIC_INVALID missing lifecycle core")
+    collection = parse("collection.py")
+    collection_classes = {
+        node.name for node in collection.body if isinstance(node, ast.ClassDef)
+    }
+    for required_class in ("CollectionStateMachine", "EpisodeDataSummary"):
+        if required_class not in collection_classes:
+            raise SystemExit(
+                f"RM75_CURLING_MIMIC_INVALID missing collection class={required_class}"
+            )
+    collection_functions = {
+        node.name for node in collection.body if isinstance(node, ast.FunctionDef)
+    }
+    if "validate_episode_data" not in collection_functions:
+        raise SystemExit("RM75_CURLING_MIMIC_INVALID missing episode data validator")
     methods = class_methods(
         parse("tasks/curling_handle_grasp/mimic_env.py"),
         "Rm75CurlingHandleGraspMimicEnv",
@@ -83,7 +103,9 @@ def main() -> int:
             raise SystemExit(f"RM75_CURLING_MIMIC_INVALID forbidden={forbidden!r}")
     print(
         "RM75_CURLING_MIMIC_S3_OK "
-        "action_dim=7 object=curling_handle subtask=grasp_handle hold_steps=10"
+        "action_dim=7 object=curling_handle subtask=grasp_handle hold_steps=10 "
+        "lifecycle=reset+3xphysics+observation "
+        "collection=state-machine+hdf5-contract"
     )
     return 0
 

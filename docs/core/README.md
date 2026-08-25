@@ -9,6 +9,8 @@
 4. [`04_mimic_official_pipeline.md`](04_mimic_official_pipeline.md)：从 Isaac Lab 官方 Mimic
    接口开始的实现路线。
 5. [`05_acceptance_sequence.md`](05_acceptance_sequence.md)：按顺序执行的阶段门禁。
+6. [`06_collection_state_and_dataset.md`](06_collection_state_and_dataset.md)：VR 示教的
+   episode 状态机、reset/保存/丢弃语义和 Isaac Lab HDF5 数据契约。
 
 维护规则与恢复入口是仓库根目录的 [`AGENTS.md`](../../AGENTS.md)、
 [`docs/cache/kernel.md`](../cache/kernel.md) 和

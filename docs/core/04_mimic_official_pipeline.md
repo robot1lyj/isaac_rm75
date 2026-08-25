@@ -25,8 +25,8 @@ Mimic 的生成、回放和数据写入直接使用同步 `env.step(action)`；R
 `subtask_term_signal=None`、offset `(0, 0)`；最终段由成功 episode 的结尾封闭，不额外
 制造切段信号。环境仍保留 `grasp_handle` observation，供自动标注和验收。
 
-这一阶段故意不注册 Gym task。下面四个 observation 以及真正的 scene/action/reset/
-termination manager 尚未完成，因此当前状态是“可单测的官方接口壳”，不是可运行环境：
+这一阶段故意不注册 Gym task。下面四个 observation 的框架轻量契约已经落地；真正的
+scene/action/reset/termination manager 尚未完成，因此仍不是可运行环境：
 
 ```text
 policy/eef_pos                    (N, 3), base_footprint
@@ -35,8 +35,20 @@ datagen_info/curling_handle_pose  (N, 7), xyz+wxyz, base_footprint
 subtask_terms/grasp_handle        (N,), bool
 ```
 
-S4 将冰壶接触传感和固定底盘碰撞绑定到成功判定，完成 100 次 deterministic reset、
-60 Hz physics / 20 Hz action 的同步闭环后，才允许注册任务并开始录源示教。
+## S4 前置门禁与采集契约已落地（2026-08-25）
+
+`SynchronizedSingleEnvLifecycle` 已冻结 `reset(seed) → observe` 和“一次 7D action →
+严格 3 个 PhysX step → 一次 observation”的顺序。本机 `fasim-isaac:5.1.0` 对 v003
+完成 100 次同 seed reset：EEF/手柄重复误差为 0、关节最大回差约
+`0.000993 rad`、冰壶位置最大回差约 `3e-8 m`。
+
+`CollectionStateMachine` 与 `validate_episode_data` 同时冻结示教的开始、暂停、成功导出、
+失败丢弃、reset 以及官方 HDF5 raw/annotated shape。具体按键、字段和图像扩展见
+[`06_collection_state_and_dataset.md`](06_collection_state_and_dataset.md)。
+
+这仍只是 S4 前置门禁：当前基础镜像没有 Isaac Lab 2.3.2，尚未实现接触/碰撞/timeout/
+success manager，也没有 Gym 注册、RecorderManager 真实 HDF5 和回放。因此不能把这组
+测试称为“可运行 Mimic 环境”或跳过 VR live 门禁。
 
 ## 第一版 action 和对象
 

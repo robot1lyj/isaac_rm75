@@ -1,12 +1,11 @@
 # RM75 + OmniPicker + Scout Mini + 冰壶 v002 场景与 ROS 2 接口
 
-状态：当前基线（2026-08-20）  
-适用镜像：`fasim-isaac:5.1.0`（Isaac Sim `5.1.0-rc.19`）  
+状态：v003 继承的物理/ROS 2 契约；独立 v002 中间产物不再保留（2026-08-25）
+适用镜像：`fasim-isaac:5.1.0`（Isaac Sim `5.1.0-rc.19`）
 核心服务器：`manba@172.31.7.235`，仓库 `/home/manba/lyj/isaac_sim`
 
-本文是 v002 场景的接口契约。场景 USD、构建脚本和 ROS 2 live 测试分别负责产物、
-生成和验证；如果本文与旧的 v001 或 GUI 历史教程冲突，以本文和
-`PROJECT_SETUP.md` 的 v002 章节为准。
+本文记录 v002 建立、现由 v003 完整继承的接口契约。独立 v002 USD 已移入系统回收站；
+当前运行/GUI/测试使用 v003。如需审计生成过程，仍可用 v002 构建器按需重建。
 
 ## 1. 产物和输入
 
@@ -14,12 +13,12 @@ v002 是组合层，源资产保持不变；冰壶不缩放，保持 `scale=1.0`
 
 | 角色 | 4090 宿主机 | Isaac Sim 容器内 |
 | --- | --- | --- |
-| 当前场景 | `/home/manba/lyj/isaac_sim/outputs/gui_assembly/RM75_scout_curling_scene_v002.usd` | `/workspace/FaSim-Isaac/outputs/gui_assembly/RM75_scout_curling_scene_v002.usd` |
+| 当前场景 | `/home/manba/lyj/isaac_sim/outputs/gui_assembly/RM75_scout_curling_scene_v003.usd` | `/workspace/FaSim-Isaac/outputs/gui_assembly/RM75_scout_curling_scene_v003.usd` |
 | RM75 输入 | `/home/manba/lyj/isaac_sim/outputs/gui_assembly/Realman_RM75_camera_physics_ready.usd` | `/workspace/FaSim-Isaac/outputs/gui_assembly/Realman_RM75_camera_physics_ready.usd` |
 | 固定底盘输入 | `/home/manba/lyj/isaac_sim/outputs/gui_assembly/scout_mini_chassis_only.usd` | `/workspace/FaSim-Isaac/outputs/gui_assembly/scout_mini_chassis_only.usd` |
 | 冰壶输入 | `/home/manba/lyj/isaac_sim/outputs/gui_assembly/curling_stone.usd` | `/workspace/FaSim-Isaac/outputs/gui_assembly/curling_stone.usd` |
 
-当前 v002 SHA-256：
+历史 v002 SHA-256：
 
 ```text
 cbe02efe83fa1d1f2bc2e839b31d1e6d45458d558db90d190224ef9cf727c52d
@@ -230,8 +229,8 @@ LD_LIBRARY_PATH=/isaac-sim/exts/isaacsim.ros2.bridge/jazzy/lib:$LD_LIBRARY_PATH
 
 ```bash
 /isaac-sim/python.sh \
-  /workspace/FaSim-Isaac/scripts/validate_rm75_scout_curling_scene_v002.py \
-  /workspace/FaSim-Isaac/outputs/gui_assembly/RM75_scout_curling_scene_v002.usd
+  /workspace/FaSim-Isaac/scripts/validate_rm75_scout_curling_scene_v003.py \
+  /workspace/FaSim-Isaac/outputs/gui_assembly/RM75_scout_curling_scene_v003.usd
 ```
 
 运行 live ROS 2 闭环测试：
@@ -239,7 +238,7 @@ LD_LIBRARY_PATH=/isaac-sim/exts/isaacsim.ros2.bridge/jazzy/lib:$LD_LIBRARY_PATH
 ```bash
 /isaac-sim/python.sh \
   /workspace/FaSim-Isaac/scripts/test_rm75_curling_ros2.py \
-  /workspace/FaSim-Isaac/outputs/gui_assembly/RM75_scout_curling_scene_v002.usd
+  /workspace/FaSim-Isaac/outputs/gui_assembly/RM75_scout_curling_scene_v003.usd
 ```
 
 验证通过的关键标记：
@@ -261,7 +260,7 @@ ROS2_LIVE_TEST_OK
 
 ```text
 File > Open
-/workspace/FaSim-Isaac/outputs/gui_assembly/RM75_scout_curling_scene_v002.usd
+/workspace/FaSim-Isaac/outputs/gui_assembly/RM75_scout_curling_scene_v003.usd
 ```
 
 检查碰撞时可在 Stage 树定位 `Stone/Collisions/HandleBar` 和 `HandleHub`；不要把

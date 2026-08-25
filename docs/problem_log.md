@@ -2,6 +2,19 @@
 
 本文件是问题、根因、最终修复和防复发检查项的唯一归属。按问题追加，避免记录长终端输出。
 
+## MIMIC-20260825-01 S4 预检逐个初始化导致 tensor view 失效
+
+- 状态：已修复；v003 direct-PhysX 100 次 reset 门禁通过。
+- 现象：先执行 `World.reset()`，再分别对 Articulation/RigidPrim/XFormPrim 调用
+  `initialize()` 时，日志持续出现 `Simulation view object is invalidated and cannot be
+  used again`；进程退出码仍可能为 0，但没有业务成功标记。
+- 根因：多个 wrapper 分别建立/失效 simulation view，后续 reset 使用了已经被重建
+  timeline 失效的 tensor view；不是 v003 USD 依赖损坏。
+- 修复：所有 wrapper 先统一 `world.scene.add(...)`，然后只调用一次 `world.reset()` 建立
+  simulation view；100 次同 seed reset、100 次 action 和严格 3×physics step 通过。
+- 防复发：World-owned wrapper 必须先全部加入 scene 再做一次 reset；Isaac 测试同时要求
+  明确业务成功标记，不能只根据 Docker/管道退出码判定通过。
+
 ## VR-20260825-01 未经参考项目审计误引入 TLS
 
 - 状态：已修复；测试证书和私钥已删除，TLS 代码/配置/文档未进入 Git 历史。
@@ -122,8 +135,8 @@
   可能触发 Isaac Sim 原生解析崩溃。完整 Scout 的 Warehouse/4.5 传感器组合仍是
   另一个独立的负载过重问题。
 - 修复：在 `fasim-isaac:5.1.0` 内运行 `scripts/extract_scout_chassis.py` 重新生成
-  canonical 文件 `outputs/gui_assembly/scout_mini_chassis_only.usd`；保留旧文件为
-  `scout_mini_chassis_only_host_usd026.usd`。新的 SHA-256 为
+  canonical 文件 `outputs/gui_assembly/scout_mini_chassis_only.usd`；旧的 USD 0.26
+  中间文件已在 2026-08-25 output 清理时移入回收站。新的 SHA-256 为
   `654d632157455f6217fe7e23172f83df914a684bb4f2b75faba255e8c2fdc938`。
 - 防复发：所有 Isaac Sim 将要加载的二进制 USD 生成/flatten 操作都在同一 `5.1.0`
   容器内完成；GUI 只加载新 canonical 或 ASCII USDA，加载前先核对 SHA-256；不再把完整
@@ -131,7 +144,7 @@
 
 ## GUI-20260820-02 完整 Scout Mini 导入导致 WebRTC 无画面
 
-- 状态：已恢复；纯底盘输出已生成并同步到 4090。
+- 状态：已恢复；纯底盘已进入当前 v003，原始完整场景已移入回收站。
 - 症状：加载原始 `scout_mini.usd` 后 WebRTC 客户端无界面，Kit 进程 CPU 约 138%、
   RSS 约 11.8 GB；日志持续出现 4.5 RealSense/Ouster/Warehouse 引用解析和 Hydra
   多相机警告，49100 端口仍在监听。
@@ -141,17 +154,16 @@
 - 修复：停止失去响应的 GUI；运行 `scripts/extract_scout_chassis.py`，只保留
   `/scout_mini` 子树并停用外部传感器子节点，再 flatten 成无外部依赖的
   `outputs/gui_assembly/scout_mini_chassis_only.usd`；重启空 Stage WebRTC GUI。
-- 防复发：总装只 Add Reference 纯底盘输出；原始 `scout_mini.usd` 仅作审计输入，不能
-  直接加载到 GUI。出现无画面时先查 CPU/RSS、Kit 日志和端口，不要重复启动第二个
-  Isaac Sim。
+- 防复发：总装只 Add Reference 纯底盘输出；不恢复原始 `scout_mini.usd` 到当前
+  output。出现无画面时先查 CPU/RSS、Kit 日志和端口，不要重复启动第二个 Isaac Sim。
 
 ## USD-20260820-01 最新 RM75 输出已含夹爪变体，不能重复导入
 
-- 状态：已确认；最终 Scout Mini 总装文件尚未创建。
+- 状态：已确认并进入 v003；不得重复导入夹爪。
 - 证据：`outputs/gui_assembly/Realman_RM75_camera_physics_ready.usd` 根层的
   `EE` variant selection 为 `OmniPicker_physics_ready`，其 payload 为
   `configuration/Realman_RM75_EE_OmniPicker_physics_ready.usd`。
-- 影响：在该文件上再次 Add Reference `OmniPicker_physics_ready.usda` 会得到两套
+- 影响：在该文件上再次 Add Reference `OmniPicker_physics_ready.usd` 会得到两套
   夹爪，并可能造成重叠刚体/固定关节。
 - 防复发：继续建模前先 `File > Save As...` 为新的组合输出；仅在打开基础
   `Realman_RM75.usd` 的空 Stage 时单独导入夹爪。
@@ -183,16 +195,16 @@
 
 ## EXT-20260814-01 Scout Mini USD 外部资产引用无法在 4090 容器解析
 
-- 状态：仓库已下载到 `outputs/scout-mini/`；资产迁移尚未开始，暂不把该底盘接入
-  RM75 场景。
+- 状态：已提取 `scout_mini_chassis_only.usd` 并接入 v003；完整源仓库、环境场景和中间
+  文件已在 2026-08-25 output 清理中移入系统回收站。
 - 症状：`scout_mini.usd` 和 `new.usd` 能打开，但静态加载提示 RealSense、Ouster、
   Warehouse/Office 的远程引用无法打开；因此 Stage 中没有完整的 Camera Prim。`new.usd`
   另外含有作者机器的 `/home/byengjae/isaacsim/...` 绝对路径。
 - 根因：外部仓库保存的是 Isaac Sim 4.5 时代的远程资产 URI/本机绝对路径；4090 当前
   网络不能访问这些 URI，且项目运行版本固定为 5.1.0。
-- 防复发检查：优先使用 `scout_mini.usd` 作为底盘物理起点；导入前逐条审计 references/
-  payloads，迁移到容器可访问的 5.1.0 资产路径，再确认 Camera、RTX LiDAR、ROS 2
-  Graph、Physics Scene 和碰撞，不直接修改主仓库源 USD。
+- 防复发检查：当前只允许总装 Reference
+  `outputs/gui_assembly/scout_mini_chassis_only.usd`；不要恢复 4.5 完整场景当作底盘，
+  需要重新提取时先审计 references/payloads，并用 v003 validator 检查依赖闭包。
 
 ## GUI-20260814-01 4090 WebRTC 客户端停在最后一帧
 
@@ -249,7 +261,7 @@
   `RuntimeError: Accessed invalid null prim` 和 `KeyError: <class 'NoneType'>`，来自
   PhysX Support UI 的选择/操纵器刷新；它们是本次 GUI 异常退出前的附带错误。
 - 修复步骤：源 USD 只读打开后立即 `File > Save As...` 到
-  `/workspace/FaSim-Isaac/outputs/gui_assembly/OmniPicker_physics_ready.usda`；严禁把
+  `/workspace/FaSim-Isaac/outputs/gui_assembly/OmniPicker_physics_ready.usd`；严禁把
   目标写到 `robots/grippers/OmniPicker`，并确认文件名是 `OmniPicker`。先把
   8 个 `.../collisions` 父级设为 non-instanceable，再对子级 `World` 绑定物理材质。
   不要把项目挂载改成可写，也不要把材质写回 `robots/` 源文件。

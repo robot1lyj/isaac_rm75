@@ -2,6 +2,27 @@
 
 本文件只记录有意义的完成结果。精确提交历史、作者和时间以 Git 为准。
 
+## 2026-08-25（S4 前置门禁、采集状态机与 output 收敛）
+
+- 按 v003 的 USD dependency closure 清理 `outputs/`：约 573 MB 收敛为 17 MB，只保留
+  v003、5 个直接/间接 USD 依赖和两张已验收 RGB；其余旧场景、Scout 源仓库、中间
+  wrapper、日志、视频和旧数据集均用系统回收站移动，未清空回收站。清理后 v003 完整
+  validator 通过。
+- 新增框架轻量 `SynchronizedSingleEnvLifecycle`，冻结 fixed-seed reset、7D action shape、
+  `20 Hz action / 60 Hz physics / decimation=3` 和 EEF/把手 observation 契约。宿主机新增
+  4 项 lifecycle 测试。
+- 本机既有 `fasim-isaac:5.1.0` 对 v003 完成 100 次同 seed reset、100 次 action 和
+  300 次 physics step：
+  EEF/把手最大重复误差为 0，关节最大回差 `0.00099295 rad`，冰壶位置最大回差约
+  `3e-8 m`，业务标记为 `RM75_S4_PREFLIGHT_OK`。这只证明 direct-PhysX 前置门禁，
+  不代表 Isaac Lab manager/Gym 已完成。
+- 新增 `CollectionStateMachine`：start/stop/resume、连续成功先导出后 reset、failure/
+  timeout/operator reset 丢弃，并固定 `work_ready` reset 边界；新增官方 HDF5 raw/
+  annotated `EpisodeData` 和 `720×640 + 225×225` 成对 RGB shape validator，共 7 项测试。
+- 审计确认现有 VRP1 84 字节协议只有 pose/grip/trigger，没有 Quest A 键；状态机 reset
+  事件已就绪，但 A 键字段、RecorderManager adapter、真实 HDF5 导出/回放和接触 success
+  manager 仍待 4090/Isaac Lab live 实施。
+
 ## 2026-08-25（v003 工作准备位与双相机真实像素门禁）
 
 - 新增 v003 非破坏性组合层：继承 v002 物理/ROS 2 契约，七轴 `work_ready` 为
