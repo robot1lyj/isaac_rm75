@@ -2,6 +2,19 @@
 
 本文件只记录有意义的完成结果。精确提交历史、作者和时间以 Git 为准。
 
+## 2026-08-26（v003 Mimic manager bootstrap）
+
+- 注册 `Isaac-RM75-Curling-Handle-Grasp-IK-Rel-Mimic-v0`，以 Isaac Lab 2.3.2
+  `ManagerBasedRLMimicEnv` 加载单份 v003；接通 6D relative D-IK + binary gripper、
+  reset、timeout、EEF/把手观测、冰壶掉落 termination 和连续 10 步质量项。
+- 双指 ContactSensor 绑定 `narrow3_Link`/`wide3_Link` 并只过滤 Stone。RTX 4060 Ti
+  容器实测 Gym 实例化、100 次同 seed reset 和 2 次 step 均成功；15 个 articulation joints、7D action、
+  observation shape 均通过，左右 `force_matrix_w` 均可读且 shape 为 `(1, 1, 1, 3)`，
+  EEF/把手/关节的 100-reset 最大回差均为 0，非接触初态 success 为 false，业务标记
+  `RM75_MANAGER_MIMIC_ENV_OK`。
+- 当前仍是 manager bootstrap：底盘/地面禁止碰撞条件暂未接传感器，双指 0.5 N 阈值和
+  连续 10 步需 live 抓持校准；RecorderManager adapter、真实 HDF5 回放和 4090 部署待做。
+
 ## 2026-08-26（本机 Isaac Lab 2.3.2 + Mimic/Robomimic 运行栈）
 
 - 基于 `fasim-isaac:5.1.0` 构建本机备用镜像

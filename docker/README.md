@@ -34,6 +34,25 @@ docker run --rm --gpus all --network host \
   /opt/rm75/scripts/test_rm75_isaaclab_runtime.py
 ```
 
+当前标签不重建时，下午可把代码仓库只读挂载并直接运行最新 manager gate；Dockerfile 已
+包含同一脚本和任务包，下一次明确重建派生镜像后可改用 `/opt/rm75/scripts/`：
+
+```bash
+docker run --rm --gpus all --network host \
+  --user ubuntu --env HOME=/home/ubuntu --env PYTHONUNBUFFERED=1 \
+  --env ACCEPT_EULA=Y --env PRIVACY_CONSENT=Y \
+  --env PYTHONPATH=/workspace/FaSim-Isaac/source/rm75_curling_mimic:/workspace/FaSim-Isaac \
+  --volume "$PWD:/workspace/FaSim-Isaac:ro" \
+  --volume "$PWD/.cache/isaaclab-runtime/kit-cache:/isaac-sim/kit/cache" \
+  --volume "$PWD/.cache/isaaclab-runtime/kit-logs:/isaac-sim/kit/logs" \
+  --volume "$PWD/.cache/isaaclab-runtime/kit-data:/isaac-sim/kit/data" \
+  --entrypoint /isaac-sim/python.sh \
+  fasim-isaac:5.1.0-rm75-lab232 \
+  /workspace/FaSim-Isaac/scripts/test_rm75_curling_manager_env.py \
+  --scene /workspace/FaSim-Isaac/outputs/gui_assembly/RM75_scout_curling_scene_v003.usd \
+  --steps 2
+```
+
 2026-08-26 本机验收镜像为
 `sha256:8e66c09751b5eb8b8bd17365905899de91849ab2e8274fb392fa8d0dd1865d54`
 （17,944,306,036 bytes）。门禁会真实创建 `SimulationContext`、reset 并推进一个物理步；
@@ -69,9 +88,10 @@ FASIM_IMAGE=fasim-isaac:5.1.0-rm75 \
 ```
 
 当前 Dockerfile 不把派生镜像覆盖回 `fasim-isaac:5.1.0`。本机派生镜像已通过 C++
-overlay、Mink 和 Isaac Lab/Robomimic 空场景运行门禁；4090 仍未重建，Quest live 与
-正式任务 manager 也尚未验收。第一阶段 launch 仍使用已验证的 compatibility trajectory
-backend，不冒充正式 Controller Manager。
+overlay、Mink 和 Isaac Lab/Robomimic 空场景门禁，并用只读源码挂载通过 v003 Gym/
+manager reset、step、观测和双指过滤接触张量门禁；当前镜像 ID 未因本次源码修改而重建。
+4090 仍未重建，Quest live、禁止碰撞和 RecorderManager 尚未验收。第一阶段 launch 仍
+使用已验证的 compatibility trajectory backend，不冒充正式 Controller Manager。
 
 依赖版本依据 Mink 官方 `pyproject.toml`：
 [Mink 1.1.0 metadata](https://raw.githubusercontent.com/kevinzakka/mink/v1.1.0/pyproject.toml)。

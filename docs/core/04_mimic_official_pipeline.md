@@ -25,8 +25,8 @@ Mimic 的生成、回放和数据写入直接使用同步 `env.step(action)`；R
 `subtask_term_signal=None`、offset `(0, 0)`；最终段由成功 episode 的结尾封闭，不额外
 制造切段信号。环境仍保留 `grasp_handle` observation，供自动标注和验收。
 
-这一阶段故意不注册 Gym task。下面四个 observation 的框架轻量契约已经落地；真正的
-scene/action/reset/termination manager 尚未完成，因此仍不是可运行环境：
+S3 当时只冻结接口，不注册 Gym task。下面四个 observation 契约现已由 S4 manager
+实际提供：
 
 ```text
 policy/eef_pos                    (N, 3), base_footprint
@@ -47,10 +47,18 @@ subtask_terms/grasp_handle        (N,), bool
 B 放弃、保存失败保留、reset 以及官方 HDF5 raw/annotated shape。具体按键、字段和图像扩展见
 [`06_collection_state_and_dataset.md`](06_collection_state_and_dataset.md)。
 
-这仍只是 S4 前置门禁：本机派生镜像已经安装并运行验证 Isaac Lab 2.3.2、Mimic 和
-Robomimic，但尚未实现接触/碰撞/timeout/接触质量 manager，也没有 Gym 注册、
-RecorderManager 真实 HDF5 和回放。因此不能把依赖门禁称为“可运行 Mimic 环境”或跳过
-VR live 门禁；4090 部署也仍待恢复后完成。
+## S4 manager bootstrap 已落地（2026-08-26）
+
+Gym ID 已注册，v003 由单环境 `InteractiveSceneCfg` 加载；RM75 采用 6D relative D-IK
+加 1D binary gripper，manager 已接通 reset、timeout、EEF/把手 observation 和冰壶掉落
+termination。两只末端手指分别配置过滤到 Stone 的 ContactSensor；连续 10 步质量项已
+绑定双指力、夹爪闭合、把手区域、冰壶位移/倾角和关节限位。
+
+本机 GPU runtime 已成功实例化 task、完成 100 次同 seed reset 并执行 2 次 `env.step()`；15 个组合关节、
+7D action、四组 observation 以及两个 `(1, 1, 1, 3)` 过滤接触张量均通过自动检查。
+这使 S4 从“direct-PhysX 前置门禁”推进到“可运行 manager bootstrap”，但还不是完整
+采集放行：底盘/地面禁止碰撞传感器、真实夹持接触阈值与 10 步 live 校准、
+RecorderManager adapter、HDF5 回放和 Quest live 仍待完成；4090 部署也仍待恢复。
 
 ## 第一版 action 和对象
 
@@ -75,6 +83,7 @@ VR live 门禁；4090 部署也仍待恢复后完成。
 官方参考：
 
 - [Teleoperation and Imitation Learning with Mimic](https://isaac-sim.github.io/IsaacLab/v2.3.2/source/overview/imitation-learning/teleop_imitation.html)
+- [Create a manager-based environment](https://isaac-sim.github.io/IsaacLab/v2.3.2/source/tutorials/03_envs/create_manager_base_env.html)
 - [ManagerBasedRLMimicEnv API](https://isaac-sim.github.io/IsaacLab/v2.3.2/source/api/lab/isaaclab.envs.html)
 - [Mimic datagen API](https://isaac-sim.github.io/IsaacLab/v2.3.2/source/api/lab_mimic/isaaclab_mimic.datagen.html)
 - [Isaac Lab binaries installation](https://isaac-sim.github.io/IsaacLab/v2.3.2/source/setup/installation/binaries_installation.html)

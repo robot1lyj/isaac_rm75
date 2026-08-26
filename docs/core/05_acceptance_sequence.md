@@ -6,10 +6,11 @@
 3. **S1 VR 准备**：离线协议、握把锚定、断流保护、WebSocket 和配置门禁通过。
 4. **S2 VR 实测（待 4090）**：Quest → ROS 2 → Mink → PhysX 全链通过，真实像素验收。
 5. **S3 Mimic 环境壳（本地完成）**：官方接口、task contract、action codec、连续成功
-   判定和静态门禁已经落地；仍不注册为可运行 task。
-6. **S4 单环境闭环（前置门禁完成）**：本地 v003 已通过 100 次固定 seed reset、
-   `20 Hz action / 60 Hz physics` 同步 step 和基础 state observation；正式 Isaac Lab
-   manager、接触质量指标、timeout 和 Gym 注册仍待完成。
+   判定和静态门禁已经落地，并由 S4 注册为可运行 task。
+6. **S4 单环境闭环（manager bootstrap 完成，live 校准待做）**：本地 v003 已通过
+   Gym/Isaac Lab manager 实例化、100 次同 seed reset、2 次 `20 Hz action / 60 Hz physics` step、
+   EEF/把手 observation、timeout 以及两路过滤接触张量门禁。仍需验证真实双指抓持连续
+   10 步并补底盘/地面禁止碰撞传感器。
 7. **S4.5 采集契约（本地完成）**：Quest A=成功提交、B=放弃重置的
    WebXR/VRP1/C++ publisher，人工边界状态机、保存失败保留和 raw/annotated HDF5
    重开契约已自动测试；RecorderManager adapter、Quest live 按键和真实 HDF5 回放仍待验收。
@@ -19,5 +20,5 @@
 
 阶段的**验收放行**必须按上述顺序；不依赖前序 live 结果的接口壳和单元测试可以提前
 准备，但不得因此把后续阶段标成可运行或已验收。远端 4090 不可用时允许用本机已有
-FASIM 做不占用 Quest 的 PhysX 前置门禁；Quest → ROS 2 → Mink → Isaac 和正式
-Isaac Lab manager/RecorderManager live 门禁仍保留到远端恢复后执行。
+FASIM 做不占用 Quest 的 PhysX/manager 前置门禁；Quest → ROS 2 → Mink → Isaac、
+真实抓持接触校准和 RecorderManager live 门禁仍保留到远端恢复后执行。

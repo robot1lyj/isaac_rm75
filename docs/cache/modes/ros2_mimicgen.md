@@ -15,9 +15,9 @@
 5. 从 Isaac Lab 2.3.2 官方 `ManagerBasedRLMimicEnv` 接口实现单段
    `grasp_handle`，只在最小闭环稳定后开始批量生成。
 
-当前进度：本机 Isaac Lab 2.3.2/Mimic/Robomimic runtime 已过空场景物理门禁；S3 接口壳、
-S4 lifecycle/direct-PhysX 前置门禁和 S4.5 采集/HDF5 契约位于 `source/rm75_curling_mimic/`；
-正式 S4 manager/接触质量指标/Gym/Recorder adapter 尚未实现。ROS 2 承担 VR 在线目标输入，Mimic 录制/生成/回放在环境进程内同步
+当前进度：本机 Isaac Lab 2.3.2/Mimic/Robomimic runtime、S3 接口和 v003 Gym/manager
+bootstrap 已通过 reset/step/观测/双指过滤接触张量；S4.5 采集/HDF5 契约也位于
+`source/rm75_curling_mimic/`。禁止碰撞/live 抓持校准和 Recorder adapter 尚未实现。ROS 2 承担 VR 在线目标输入，Mimic 录制/生成/回放在环境进程内同步
 `env.step(action)`，禁止把 DDS 当作逐步数据写入链。
 
 ## 旧实现边界

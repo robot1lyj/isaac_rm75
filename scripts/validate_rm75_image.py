@@ -58,6 +58,7 @@ def main() -> int:
         "COPY --chown=ubuntu:ubuntu source/rm75_curling_mimic",
         "COPY --chown=ubuntu:ubuntu scripts/validate_rm75_curling_mimic.py",
         "COPY --chown=ubuntu:ubuntu scripts/test_rm75_isaaclab_runtime.py",
+        "COPY --chown=ubuntu:ubuntu scripts/test_rm75_curling_manager_env.py",
         "${RM75_PYTHON} -m pip install",
         "import rm75_curling_mimic; assert rm75_curling_mimic.CONTRACT.action_dim == 7",
     )
@@ -104,6 +105,7 @@ def main() -> int:
         "source/rm75_curling_mimic/rm75_curling_mimic/contract.py",
         "scripts/validate_rm75_curling_mimic.py",
         "scripts/test_rm75_isaaclab_runtime.py",
+        "scripts/test_rm75_curling_manager_env.py",
     ):
         if not (ROOT / relative).is_file():
             raise SystemExit(f"RM75_IMAGE_INVALID: missing build-context file {relative}")

@@ -6,12 +6,7 @@ from ...contract import CONTRACT
 
 
 def apply_mimic_config(env_cfg):
-    """Attach the frozen one-segment Mimic contract to a concrete env config.
-
-    S4 will supply the concrete manager-based scene/action/observation config.
-    Keeping this as a hook avoids presenting an incomplete scene config as a
-    runnable Gym environment.
-    """
+    """Attach the frozen one-segment Mimic contract to the manager config."""
 
     env_cfg.datagen_config.name = "rm75_curling_handle_grasp_D0"
     env_cfg.datagen_config.generation_guarantee = True

@@ -154,6 +154,7 @@ COPY --chown=ubuntu:ubuntu scripts/test_rm75_target_pipeline_v002.py ${RM75_ROOT
 COPY --chown=ubuntu:ubuntu scripts/validate_isaac_vr.py ${RM75_ROOT}/scripts/validate_isaac_vr.py
 COPY --chown=ubuntu:ubuntu scripts/validate_rm75_curling_mimic.py ${RM75_ROOT}/scripts/validate_rm75_curling_mimic.py
 COPY --chown=ubuntu:ubuntu scripts/test_rm75_isaaclab_runtime.py ${RM75_ROOT}/scripts/test_rm75_isaaclab_runtime.py
+COPY --chown=ubuntu:ubuntu scripts/test_rm75_curling_manager_env.py ${RM75_ROOT}/scripts/test_rm75_curling_manager_env.py
 
 # Install the project task package after the pinned Isaac Lab runtime.
 RUN ${RM75_PYTHON} -m pip install \
@@ -181,6 +182,7 @@ RUN test -f ${RM75_ROOT}/control/rm75_mink_ik.py \
     && test -f ${RM75_ROOT}/source/rm75_curling_mimic/rm75_curling_mimic/contract.py \
     && test -f ${RM75_ROOT}/scripts/validate_rm75_curling_mimic.py \
     && test -f ${RM75_ROOT}/scripts/test_rm75_isaaclab_runtime.py \
+    && test -f ${RM75_ROOT}/scripts/test_rm75_curling_manager_env.py \
     && test "$(cat ${ISAACLAB_ROOT}/.rm75-source-commit)" = "${ISAACLAB_COMMIT}" \
     && ${RM75_PYTHON} -c "import rm75_curling_mimic; assert rm75_curling_mimic.CONTRACT.action_dim == 7; assert rm75_curling_mimic.SynchronizedSingleEnvLifecycle; assert rm75_curling_mimic.CollectionStateMachine; assert rm75_curling_mimic.OperatorEventLatch; assert rm75_curling_mimic.validate_episode_data; assert rm75_curling_mimic.validate_episode_hdf5_attributes" \
     && ${RM75_PYTHON} ${RM75_ROOT}/scripts/validate_isaac_vr.py \

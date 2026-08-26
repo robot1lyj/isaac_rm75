@@ -120,16 +120,18 @@ Mink 消费 mapper pose 后输出 `/rm75/joint_target`，再由 mux 合并夹爪
 4090 恢复后仍须通过 Git 同步代码、在服务器重建并完成 Quest/PhysX/真实像素门禁。统一入口是
 `scripts/start_isaac_vr_stack.sh`，详情见 `docs/core/03_vr_teleop_readiness.md`。
 
-### Mimic 环境层（S3 + S4 前置门禁）
+### Mimic 环境层（S3 + S4 manager bootstrap）
 
 Isaac Lab 2.3.2 的任务壳位于 `source/rm75_curling_mimic/`，环境 ID 固定为
 `Isaac-RM75-Curling-Handle-Grasp-IK-Rel-Mimic-v0`。当前已实现 7 维 IK-relative action、
 官方 Mimic 六方法适配、连续 10 个 action step 的抓持质量指标、同步 lifecycle、A/B 人工
 episode 状态机和 HDF5 shape/attributes 契约；派生 Dockerfile 会安装这个轻量包。本机 v003 已通过 100 次
-同 seed direct-PhysX reset 和 `20 Hz action / 60 Hz physics` 前置门禁。它尚未包含具体
-manager-based 场景/接触/termination/Recorder 配置，也未注册 Gym task，不能独立启动。
-本机派生镜像已经能够导入 `ManagerBasedRLMimicEnv`、`RecorderManager`、
-`HDF5DatasetFileHandler` 和 `DataGenerator`；这只解除运行时依赖阻塞，不等于 S4 任务完成。
+同 seed direct-PhysX reset 和 `20 Hz action / 60 Hz physics` 前置门禁。Gym task、
+manager-based scene、relative D-IK + binary gripper、reset、timeout、EEF/把手 observation、
+冰壶掉落 termination 和双指 Stone-filtered ContactSensor 已接通；本机 GPU 已实际完成
+task 实例化、100 次同 seed reset 和 2 次 step，并读取到两个 `(1, 1, 1, 3)` 接触张量。S4 仍需补
+底盘/地面禁止碰撞传感器、真实抓持阈值/连续 10 步校准、RecorderManager adapter 和回放，
+不能把当前 bootstrap 宣称成可录制环境。
 详细字段和门禁见 `source/rm75_curling_mimic/README.md` 与
 `docs/core/06_collection_state_and_dataset.md`。
 

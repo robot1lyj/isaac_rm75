@@ -104,6 +104,51 @@ def main() -> int:
             f"RM75_CURLING_MIMIC_INVALID missing methods={sorted(required_methods - methods)}"
         )
 
+    manager_cfg = (
+        PACKAGE / "tasks/curling_handle_grasp/env_cfg.py"
+    ).read_text(encoding="utf-8")
+    for token in (
+        "class Rm75CurlingSceneCfg(InteractiveSceneCfg)",
+        "class Rm75CurlingHandleGraspEnvCfg(ManagerBasedRLEnvCfg)",
+        "class Rm75CurlingHandleGraspMimicEnvCfg(",
+        "DifferentialInverseKinematicsActionCfg(",
+        "BinaryJointPositionActionCfg(",
+        "replicate_physics=False",
+        "reset_scene_to_default",
+        "gripper_joint\": 0.85",
+    ):
+        if token not in manager_cfg:
+            raise SystemExit(
+                f"RM75_CURLING_MIMIC_INVALID manager config token={token!r}"
+            )
+    manager_mdp = (
+        PACKAGE / "tasks/curling_handle_grasp/mdp.py"
+    ).read_text(encoding="utf-8")
+    for token in (
+        "eef_pos_in_base_footprint",
+        "curling_handle_pose_in_base_footprint",
+        "class GraspHandleQualityTerm(ManagerTermBase)",
+        "force_matrix_w",
+        "HANDLE_POS_IN_STONE = (0.028, 0.0, 0.123)",
+    ):
+        if token not in manager_mdp:
+            raise SystemExit(
+                f"RM75_CURLING_MIMIC_INVALID manager MDP token={token!r}"
+            )
+    registration = (
+        PACKAGE / "tasks/curling_handle_grasp/__init__.py"
+    ).read_text(encoding="utf-8")
+    for token in ("gym.register(", "env_cfg_entry_point", "CONTRACT.env_id"):
+        if token not in registration:
+            raise SystemExit(
+                f"RM75_CURLING_MIMIC_INVALID registration token={token!r}"
+            )
+    runtime_gate = ROOT / "scripts/test_rm75_curling_manager_env.py"
+    if not runtime_gate.is_file():
+        raise SystemExit(
+            "RM75_CURLING_MIMIC_INVALID missing runtime manager environment gate"
+        )
+
     config = (PACKAGE / "tasks/curling_handle_grasp/mimic_config.py").read_text(
         encoding="utf-8"
     )
@@ -124,10 +169,11 @@ def main() -> int:
         if forbidden in all_python:
             raise SystemExit(f"RM75_CURLING_MIMIC_INVALID forbidden={forbidden!r}")
     print(
-        "RM75_CURLING_MIMIC_S3_OK "
+        "RM75_CURLING_MIMIC_S4_BOOTSTRAP_OK "
         "action_dim=7 object=curling_handle subtask=grasp_handle quality_hold_steps=10 "
         "lifecycle=reset+3xphysics+observation "
-        "collection=manual-a-commit+b-abort+hdf5-contract"
+        "collection=manual-a-commit+b-abort+hdf5-contract "
+        "manager=registered+runtime-gate contact=finger-filtered+10-step"
     )
     return 0
 
