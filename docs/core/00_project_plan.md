@@ -1,0 +1,66 @@
+# 00 项目总计划：4060 Ti VR 采集优先
+
+## 目标与决策
+
+唯一产品是固定 Scout Mini + RM75 + OmniPicker + D405 的冰壶把手仿真。第一阶段只用
+VR 完成“靠近、闭合夹爪、稳定抓住把手”的成功示教，不推动或抬起冰壶。当前唯一运行
+基准是本机 RTX 4060 Ti 8 GB；Mimic 生成若以后超出显存，再基于实测选择降载或迁移，
+不让尚未发生的容量问题阻塞采集链。
+
+## 架构分层
+
+```text
+Quest 浏览器
+  → isaac_vr（协议、锚定、A/B 人工边界）
+  → Mink IK + 连续目标整形
+  → Isaac ROS 2 接口
+  → PhysX articulation（唯一执行端）
+  → Isaac Lab Manager 环境
+  → RecorderManager（同步 observation/action/HDF5）
+  → 回放门禁
+  → Mimic 标注、生成和回放
+```
+
+ROS 2 适合承载实时遥操作与仿真控制接口；Recorder 和 Mimic 必须留在环境同步 step 链中，
+否则 DDS 到达时间会破坏动作、状态和两路图像的同一步对应关系。
+
+## 实施阶段
+
+| 阶段 | 内容 | 当前状态 | 放行条件 |
+| --- | --- | --- | --- |
+| S0 | v003 场景、5 cm 基座偏移、规划模型 | 已完成 | 静态校验、关节/Prim 契约一致 |
+| S0.5 | 场景相机 720×640、腕部 225×225 | 已完成人工样图 | 两张真实像素与全局视角交叉确认 |
+| S1 | VRP1、Grip/Trigger、A/B、超时保护 | 离线完成 | 协议和节点测试全过 |
+| S2 | 本机 Quest → ROS 2 → IK → PhysX | 待实测 | 连续控制、松手停机、断流保护、夹爪可用 |
+| S3 | 单环境 manager | bootstrap 完成 | reset/step/观测/接触 live 校准 |
+| S4 | Recorder 采集闭环 | 待实现 | A 成功落盘、B 丢弃、失败不清场、HDF5 可回放 |
+| S5 | 源示教 | 待采集 | 至少 10 条成功、逐条确定性回放 |
+| S6 | Mimic 小批生成 | 待开始 | 1 条可视 + 10 条小集均可回放 |
+| S7 | 扩展视觉/随机化/并行 | 后置 | 显存和成功率实测后逐项开启 |
+
+## 4060 Ti 显存放行梯度
+
+每一级单独记录空闲/峰值显存、是否 OOM、帧率和控制周期，不跨级猜测：
+
+1. 单环境 state-only headless（已测峰值约 4,617 MiB）；
+2. GUI/WebRTC + state-only；
+3. 腕部 RGB；
+4. 场景 + 腕部双 RGB；
+5. RecorderManager 写盘；
+6. Mimic 单环境生成；
+7. 最后才评估并行环境。
+
+若某级失败，优先关闭非必要 viewport、降低渲染频率、分开采集与离线生成；不得悄悄改变
+任务动作、episode 边界或数据字段来换显存。
+
+## 进入测试阶段的执行顺序
+
+1. 按 `03_vr_teleop_readiness.md` 启动本机 Isaac 与同容器 ROS 栈。
+2. 空载验证 `/clock`、关节、末端、A/B、断流和显存。
+3. 低速完成小幅平移/旋转和夹爪开合，不靠近冰壶。
+4. 检查两路真实图像，再进行把手抓取。
+5. 接通 `04_collection_state_and_dataset.md` 的 Recorder adapter。
+6. 先录 1 条，flush、重开、回放；再录满 10 条成功示教。
+7. 依 `05_mimic_official_pipeline.md` 开展生成。
+
+完整阶段门禁见 `06_acceptance_sequence.md`；稳定命令和路径只在 `PROJECT_SETUP.md` 维护。

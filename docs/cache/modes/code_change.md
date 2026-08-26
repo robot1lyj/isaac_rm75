@@ -15,7 +15,7 @@
 
 - Python：`python3 -m py_compile <scripts>`。
 - Shell：`bash -n <scripts>`。
-- USD/场景：在核心开发服务器 `isaac4090-manba` 的 Isaac 镜像中运行对应的
+- USD/场景：在本机 4060 Ti 的当前 Isaac 镜像中运行对应的
   `scripts/validate_rm75_scout_curling_scene_v*.py`。
 - 相机：运行当前任务相机采集入口，并实际查看腕部与全局视角的真实像素。
 
@@ -23,7 +23,7 @@
 
 - 一项功能一个提交，文档随所属功能一并提交。
 - 精确提交历史以 Git 为准，不在热记忆里复制完整日志。
-- 未经要求不 push；禁止提交生成输出、cache、权重和数据集。
+- 用户已授权提交后 push `origin/main`；禁止提交生成输出、cache、权重和数据集。
 
 ## 写回
 

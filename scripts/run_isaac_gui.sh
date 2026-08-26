@@ -5,7 +5,7 @@ set -euo pipefail
 # 项目资产只读挂载；组合 USD 只能保存到 outputs/gui_assembly/。
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-IMAGE="${FASIM_IMAGE:-fasim-isaac:5.1.0-rm75}"
+IMAGE="${FASIM_IMAGE:-fasim-isaac:5.1.0-rm75-lab232}"
 CONTAINER_NAME="${FASIM_CONTAINER_NAME:-rm75-isaac-sim}"
 CACHE_ROOT="$REPO_ROOT/.cache/isaac-sim"
 OUTPUT_ROOT="$REPO_ROOT/outputs/gui_assembly"
@@ -20,7 +20,7 @@ usage() {
   GUI 中的组合文件请保存到 /workspace/FaSim-Isaac/outputs/gui_assembly/。
 
 可选环境变量：
-  FASIM_IMAGE     使用的本地镜像，默认 fasim-isaac:5.1.0-rm75
+  FASIM_IMAGE     使用的本地镜像，默认 fasim-isaac:5.1.0-rm75-lab232
   FASIM_CONTAINER_NAME  容器名，默认 rm75-isaac-sim，供同容器 ROS 2 shell 使用
   ISAACSIM_HOST   WebRTC 客户端访问的主机地址；远端运行时建议设为服务器 IP
   ISAACSIM_LIVESTREAM_PORT  WebRTC 信令端口，默认 49100（仅设置 ISAACSIM_HOST 时生效）

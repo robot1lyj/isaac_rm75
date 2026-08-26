@@ -1,108 +1,100 @@
-# FaSim-Isaac
+# Isaac Sim RM75 冰壶 VR 数据采集
 
-FaSim-Isaac 是第五纪仿真平台的 Isaac Sim 资产快速部署仓库。当前项目以
-`172.31.7.235` 的 RTX 4090 服务器为核心开发环境，默认通过 Docker 运行
-Isaac Sim 5.1.0，并以 ROS 2-first 路线接入固定 Scout Mini、RM75、OmniPicker、D405
-和冰壶任务。项目只做虚拟仿真，最终接入 Isaac Lab Mimic 数据生成链。
+本项目在本机 RTX 4060 Ti 上运行固定 Scout Mini + RM75 + OmniPicker + D405 的纯虚拟
+Isaac Sim 场景。当前目标是先跑通 VR 示教采集：操作者用 Quest 控制机械臂夹住冰壶把手，
+用 A 确认成功、B 放弃，然后由 Isaac Lab RecorderManager 保存可回放的数据。Mimic 数据
+生成是下一阶段；若届时 8 GB 显存不足，再根据实测调整运行方式。
 
-> RM75 + OmniPicker 当前装配教程、远端启动方式及 Docker 路径见 [PROJECT_SETUP.md](PROJECT_SETUP.md) 和
-> [GUI 装配教程](docs/tutorials/rm75_omnipicker_gui_assembly.md)。
-> 项目维护先读 [AGENTS.md](AGENTS.md) 与 [核心记忆](docs/cache/kernel.md)，按 [上下文索引](docs/cache/context_index.md) 选择任务模式；问题复盘见 [docs/problem_log.md](docs/problem_log.md)。
+## 当前软件与任务基线
 
-## 当前主线与核心文档
+- GPU：RTX 4060 Ti 8 GB；唯一运行仓库：`/storage1t/isaac_sim`。
+- 容器：`fasim-isaac:5.1.0-rm75-lab232`。
+- Isaac Sim 5.1.0、Isaac Lab 2.3.2、Mimic 1.0.16、Robomimic 0.4.0。
+- 场景：固定 Scout、RM75、OmniPicker、D405、原尺寸冰壶、地面和灯光。
+- 第一阶段：只夹住并稳定保持冰壶把手，不推动、不抬起、不控制底盘。
+- 相机：场景 RGB `720×640`，腕部 RGB `225×225`。
+- 控制：Quest → `isaac_vr` → Mink → ROS 2 仿真接口 → PhysX。
+- 数据：20 Hz 的 7D relative action；60 Hz physics；第一批 state-only。
 
-第一阶段只做“闭合夹爪抓住冰壶把手并稳定保持”，不推动、不抬起冰壶。核心文档必须
-按编号阅读，入口为 [docs/core/README.md](docs/core/README.md)：
+单环境 state-only headless manager 的采样峰值约 4,617 MiB。该数字不代表 WebRTC、双相机
+和 Recorder 已在 8 GB 下通过，测试时会逐级测量。
 
-1. [任务范围](docs/core/01_task_scope.md)
+## 文档阅读顺序
+
+0. [项目总计划](docs/core/00_project_plan.md)
+1. [第一阶段任务](docs/core/01_task_scope.md)
 2. [场景与规划模型契约](docs/core/02_scene_contract.md)
-3. [VR 实测准备](docs/core/03_vr_teleop_readiness.md)
-4. [官方 Mimic 实现路线](docs/core/04_mimic_official_pipeline.md)
-5. [实施与验收顺序](docs/core/05_acceptance_sequence.md)
+3. [本机 VR 实测步骤](docs/core/03_vr_teleop_readiness.md)
+4. [采集状态机与数据格式](docs/core/04_collection_state_and_dataset.md)
+5. [官方 Mimic 接入路线](docs/core/05_mimic_official_pipeline.md)
+6. [实施与验收顺序](docs/core/06_acceptance_sequence.md)
 
-当前默认场景为 `outputs/gui_assembly/RM75_scout_curling_scene_v003.usd`（可再生产物，
-不进入 Git）。它冻结 `work_ready`，并提供 `720×640` 场景相机与 `225×225` D405 腕部
-相机；路径、构建和采集命令见 [v003 双相机契约](docs/reference/rm75_scout_curling_v003_cameras.md)。
+完整目录见 [docs/README.md](docs/README.md)。稳定路径、参数和命令见
+[PROJECT_SETUP.md](PROJECT_SETUP.md)。从空 Stage 重新组装模型时读
+[GUI 装配教程](docs/tutorials/rm75_omnipicker_gui_assembly.md)。
 
-## 快速开始
+## 本机快速启动
 
-### 0. 进入核心开发服务器
-
-本机已配置 SSH 别名；也可以通过 NoMachine 连接服务器 TCP 4000 后打开终端：
+先确认镜像和 GPU：
 
 ```bash
-ssh isaac4090-manba
-cd /home/manba/lyj/isaac_sim
+cd /storage1t/isaac_sim
+git pull --ff-only origin main
+docker image inspect fasim-isaac:5.1.0-rm75-lab232 >/dev/null
+nvidia-smi
+python3 scripts/validate_isaac_vr.py
+python3 scripts/validate_rm75_image.py
 ```
 
-不要在本机 4060 Ti 上启动 Isaac Sim GUI。两端代码只通过 `origin/main` 同步；禁止
-用 SCP、rsync 或手工覆盖仓库。服务器代码仓库唯一位置是
-`/home/manba/lyj/isaac_sim`。
-
-### 1. 获取主仓库（首次部署时）
+查询本机局域网地址，把下文 `<HOST_LAN_IP>` 替换为 Quest 可访问的地址。启动 Isaac：
 
 ```bash
-git clone git@github.com:fiveages-sim/FaSim-Isaac.git
-cd FaSim-Isaac
-```
-
-### 2. 初始化资产（仓库尚未完整同步时）
-
-`init_repo.sh` 会依赖仓库权限和网络拉取子模块；Docker/Isaac Sim 启动前先确认
-`robots/` 与 `environment/fiveages_env/` 已存在。网络不稳定时在本机下载后传到
-服务器，不要在代码仓库内保存 Docker 镜像归档。
-
-```bash
-./init_repo.sh
-```
-
-脚本运行后首先选择操作类型：
-
-#### 操作 1：初始化仓库（拉取子模块并切换到目标分支）
-
-提供三种初始化模式：
-
-- **模式 1（默认）**：仅拉取 public 资产，适用于外部用户，无需内部仓库访问权限
-- **模式 2**：拉取全部资产（含 private），需要内部仓库访问权限
-- **模式 3（W2）**：顶层子模块全部拉取，`robots` 目录使用稀疏检出只保留 W2 相关目录（FiveAges_W2、Marvin、Dual_Stand1、sensors、grippers、dexhands），并仅初始化对应的 private 嵌套子模块
-
-脚本会自动完成子模块初始化、分支切换并更新到最新提交。
-
-#### 操作 2：配置环境
-
-- **Isaac ROS2 Jazzy Workspace（历史可选项）**：会下载 ROS workspace 并写入
-  `isaac_jazzy_ws/` 与 `~/.bashrc`。当前 RM75 项目不把它作为默认运行环境；ROS 2
-  description、Isaac Sim 和控制节点优先使用 `fasim-isaac:5.1.0` 内嵌 runtime，
-  不要为了当前路线额外建立 DDS 容器或宿主机 ROS 2 工作区。
-
-### 3. 启动当前 Isaac Sim GUI 入口
-
-```bash
+cd /storage1t/isaac_sim
 export ACCEPT_EULA=Y
+export FASIM_IMAGE=fasim-isaac:5.1.0-rm75-lab232
+export ISAACSIM_HOST=<HOST_LAN_IP>
 ./scripts/run_isaac_gui.sh
 ```
 
-该入口在 `fasim-isaac:5.1.0` 容器中启动空 Stage WebRTC GUI，不自动加载任务场景。
-进入 GUI 后执行 `File > New Stage`，再按 [GUI 装配教程](docs/tutorials/rm75_omnipicker_gui_assembly.md)
-添加 RM75、D405 末端外观和 OmniPicker。旧的 `run.sh` 仅作历史启动脚本，不是当前
-项目入口。
+另开终端，在同一个容器启动 ROS 2/VR 栈：
 
----
-
-## 文件结构
-
-```
-FaSim-Isaac/
-├── init_repo.sh                  # 一键初始化脚本
-├── run.sh                        # 历史 Isaac Sim 启动脚本（不作为当前入口）
-├── submodules_visibility.conf    # 嵌套子模块 public / private 配置
-├── robots/                       # 机器人 USD 资产（Git 子模块）
-├── environment/
-│   ├── fiveages_env/             # 场景 USD 资产（Git 子模块）
-│   └── fa-project-usd/           # Fa Project USD 资产（Git 子模块，private）
-└── isaac_jazzy_ws/               # 历史可选工作空间（当前路线默认不生成）
+```bash
+cd /storage1t/isaac_sim
+./scripts/start_isaac_vr_stack.sh
 ```
 
-`robots` 内按类型分子目录：人形（humanoid）、机械臂（manipulators）、夹爪（grippers）、灵巧手（dexhands）、传感器（sensors）、支架（stands）等；`environment` 下为场景与项目相关 USD。具体机型与文件名可直接在对应目录中查看。
+Quest Browser 打开 `http://<HOST_LAN_IP>:8080`，页面 WebSocket 填
+`ws-direct://<HOST_LAN_IP>:8443`。Isaac GUI 打开容器内的
+`/workspace/FaSim-Isaac/outputs/gui_assembly/RM75_scout_curling_scene_v003.usd`，按 Play 后
+严格执行 [VR live 验收清单](docs/core/03_vr_teleop_readiness.md)。项目沿用参考实现的 HTTP，
+不生成 TLS 证书。
 
----
+## 目录
+
+```text
+control/                         Mink 与控制节点
+models/rm75_scout_planning/      简化 URDF 和碰撞规划模型
+ros2_ws/src/isaac_vr/            Quest/VR ROS 2 包
+ros2_ws/src/rm75_*/              仿真控制接口与后端
+source/rm75_curling_mimic/        Isaac Lab 环境和采集契约
+scripts/                         场景构建、校验和启动入口
+docs/core/                       编号主计划
+docs/architecture/               架构理由与边界
+docs/reference/                  稳定接口和官方资料索引
+outputs/                         可再生成场景、截图和数据，不进 Git
+```
+
+## 当前完成与下一步
+
+已完成 v003 场景、规划模型、两路相机样图、VR A/B 离线协议、采集状态机、HDF5 schema
+测试和单环境 manager bootstrap。下一步是本机 Quest live，然后接 RecorderManager：先录
+1 条、落盘重开并回放，再累计 10 条成功示教；未完成回放前不启动 Mimic 生成。
+
+官方版本资料：
+
+- [Isaac Sim 5.1 文档](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/index.html)
+- [Isaac Sim 5.1 ROS 2](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/ros2_tutorials/index.html)
+- [Isaac Lab 2.3.2 Teleoperation and Mimic](https://isaac-sim.github.io/IsaacLab/v2.3.2/source/overview/imitation-learning/teleop_imitation.html)
+
+维护者从 [AGENTS.md](AGENTS.md)、[kernel.md](docs/cache/kernel.md) 和
+[context_index.md](docs/cache/context_index.md) 恢复上下文。

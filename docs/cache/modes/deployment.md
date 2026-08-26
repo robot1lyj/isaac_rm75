@@ -1,40 +1,35 @@
-# 模式：核心开发服务器部署与启动
+# 模式：本机部署与启动
 
-用于 Docker、Isaac Sim 镜像、GPU、端口、cache 和持续运行容器。
+用于 RTX 4060 Ti 上的 Docker、Isaac Sim 镜像、GPU、端口、cache 和容器运行。
 
 ## 默认环境
 
-- 默认执行主机仍为 `isaac4090-manba`；当前 4060 交付阶段按用户要求临时在本机 `/storage1t/isaac_sim` 验证，4090 派生镜像暂停部署。
-- 镜像：`fasim-isaac:5.1.0`。
-- 本机交付门禁镜像：`fasim-isaac:5.1.0-rm75-lab232`；不得写成已部署到 4090。
+- 仓库：`/storage1t/isaac_sim`。
+- 镜像：`fasim-isaac:5.1.0-rm75-lab232`；基础镜像不因场景变化重建。
 - 容器用户：`ubuntu`，`HOME=/home/ubuntu`。
-- 项目只读挂载到 `/workspace/FaSim-Isaac`。
-- cache/data/logs 分别挂载到 `/isaac-sim/kit/{cache,data,logs}`。
-- 空 Stage GUI 启动命令由 `scripts/run_isaac_gui.sh` 和 `PROJECT_SETUP.md` 负责。
+- 项目只读挂载到 `/workspace/FaSim-Isaac`；GUI 组合输出目录单独可写。
+- cache/data/logs 显式挂载到 `/isaac-sim/kit/{cache,data,logs}`。
+- GUI/WebRTC 入口：`scripts/run_isaac_gui.sh`。
+- 同容器 ROS/VR 入口：`scripts/start_isaac_vr_stack.sh`。
 
-## 4090 核心开发服务器
+## 本机启动
 
-- SSH 别名：`isaac4090-manba`；主机 `172.31.7.235`，用户 `manba`。
-- Isaac Sim、ROS 2、USD、传感器和 MimicGen 默认在该服务器运行；本机只作同步和备用检查。
-- 代码根：`/home/manba/lyj/isaac_sim`；不要在 `/home/manba` 其他目录建仓库。
-- Docker 与 NVIDIA Container Toolkit 已就绪，远端镜像为 `fasim-isaac:5.1.0`。
-- WebRTC 无头流使用服务器 IP `172.31.7.235`，信令 TCP 49100、媒体 UDP 47998；
-  NoMachine 监听 TCP 4000，SSH 监听 TCP 22。Docker Registry 超时时从本机下载并
-  通过 SSH 传输，镜像加载前必须校验哈希。
-- 代码同步远程固定为
-  `ssh://git@172.31.10.10:2222/lyj/isaac-sim-rm75.git`；本机和 4090 都使用
-  `origin/main`。提交后按“推送 → 另一端 `pull --ff-only` → 校验哈希”的顺序同步，
-  不用 SCP/rsync 复制代码。SCP 仅可用于镜像、依赖或明确排除在 Git 外的部署产物。
+```bash
+cd /storage1t/isaac_sim
+export ACCEPT_EULA=Y
+export FASIM_IMAGE=fasim-isaac:5.1.0-rm75-lab232
+export ISAACSIM_HOST=<本机局域网IP>
+./scripts/run_isaac_gui.sh
+```
 
-## 验证
+另开终端运行 `./scripts/start_isaac_vr_stack.sh`。Quest 使用同一 `<本机局域网IP>` 访问
+HTTP `8080` 和 WebSocket `8443`；Isaac Streaming Client 使用同一 IP。
 
-- 启动前确认镜像存在、GPU 可用、EULA 已接受，并让 `outputs/gui_assembly/` 可写。
-- 修改场景后先做 headless 加载和短步进，再恢复长期运行容器。
-- 端口冲突或已有同名容器时先只读检查状态，不直接删除。
+## 验证与边界
 
-## 边界
-
-- 不因场景改动重建镜像。
-- 不把宿主工作区整体设为容器可写。
-- 生成文件只写入显式输出/cache 挂载。
-- 未经用户明确要求不删除容器或 cache。
+- 启动前确认镜像、GPU、EULA、输出目录和端口；`nvidia-smi` 记录显存基线。
+- 修改场景后先做 headless 加载和短步进，再启动 GUI/Quest 联调。
+- 端口冲突或同名容器先只读检查，不直接删除。
+- 8 GB 显存下逐级开启：state-only → GUI/WebRTC → 单相机 → 双相机 → Recorder。
+- 不把宿主仓库整体设为容器可写；生成文件只写显式 output/cache 挂载。
+- 未经明确要求不删除容器、cache 或镜像。

@@ -1,0 +1,80 @@
+# 04 VR 采集状态机与数据格式
+
+状态机与 HDF5 校验代码位于
+`source/rm75_curling_mimic/rm75_curling_mimic/collection.py`。正式数据集只允许 Isaac Lab
+2.3.2 `RecorderManager` 写入，ROS 2 节点只交付动作和人工事件。
+
+## 输入与 episode 边界
+
+| Quest 输入 | 语义 | ROS 2 事件 |
+| --- | --- | --- |
+| 第一次右 Grip | 建 VR 锚并开始 episode | runtime `start` |
+| 松开右 Grip | 停止运动并清锚；不结束、不 reset | 无 |
+| Trigger | 控制夹爪 | `/rm75/gripper_target` |
+| 右 A | 人工确认成功 | `/isaac_vr/collection/commit_success` |
+| 右 B | 放弃、丢弃并 reset | `/isaac_vr/collection/abort` |
+
+A/B 是 VRP1 右手块 `+33/+34` 的 `uint8` 按下沿序号。接收端首帧建基线、长按不重复、
+支持 `255→0`；同一步 A/B 冲突时 B 优先。抓持连续 10 步只作为质量指标和 Mimic signal，
+不自动结束任务。
+
+## 状态机
+
+```text
+RESETTING → READY → RECORDING → FINALIZING → RESETTING
+                 \-- B/fault --> discard --/
+FINALIZING -- write failed --> SAVE_ERROR -- retry --> FINALIZING
+```
+
+- 第一次 Grip 才创建 active episode；松 Grip 可暂停操作但保留 buffer。
+- A 只请求 finalize。只有 export、flush、重开和字段校验全部成功后才 reset。
+- 写盘失败保留场景和 buffer，允许重试；不得自动清场。
+- B 在活动 episode 中丢弃 buffer；在 READY 中只执行一次干净 reset/randomize。
+
+## 正式 HDF5 契约
+
+```text
+data/                                      # attrs: total, env_args(JSON)
+  demo_0/                                  # attrs: num_samples, seed, success
+    initial_state/...
+    states/...
+    actions                                # (T, 7), float
+    processed_actions                      # (T, 7), optional
+    obs/policy/eef_pos                     # (T, 3)
+    obs/policy/eef_quat                    # (T, 4), wxyz
+    obs/datagen_info/eef_pose/rm75         # (T, 4, 4), annotated
+    obs/datagen_info/object_pose/curling_handle
+                                             # (T, 4, 4), annotated
+    obs/datagen_info/target_eef_pose/rm75  # (T, 4, 4), annotated
+```
+
+成功源数据均为 `success=true`；`num_samples` 必须与逐步字段第一维一致，seed 必须存在，
+所有浮点数 finite。action 是 `20 Hz` 的 7D relative pose + gripper，每个 action 严格对应
+三个 `60 Hz` PhysX step。操作原因和写盘错误写运行日志，不向官方 demo group 私加字段。
+
+双相机扩展仍写在同一步 observation：
+
+```text
+obs/policy/scene_rgb   (T, 720, 640, 3), uint8
+obs/policy/wrist_rgb   (T, 225, 225, 3), uint8
+```
+
+第一批先录 state-only 并通过回放；再启用双 RGB，不改变动作或 episode 语义。
+
+## 一条示教的严格流程
+
+1. reset 机器人、夹爪、冰壶、速度、IK/VR/Recorder，settle 后进入 READY。
+2. Grip 建锚：保存 initial state、创建 buffer，进入 RECORDING。
+3. 每周期取最新 7D action，只调用一次同步 `env.step(action)`，再记录该步 observation。
+4. 操作者确认抓取质量后按 A；完成当前 step 后 export、flush、重开校验。
+5. 校验成功才 reset 回 READY；B/timeout/fault 丢弃当前 buffer 后 reset。
+6. 每条成功示教立即用官方回放工具验证；累计至少 10 条全部通过才进入 Mimic。
+
+当前已完成离线 A/B 协议、latch、状态机、schema 和临时 HDF5 重开单测；待完成 ROS event
+到 runtime callback、RecorderManager adapter、正式 HDF5 回放和 Quest live。
+
+官方依据：
+
+- [Isaac Lab 2.3.2 Teleoperation and Mimic](https://isaac-sim.github.io/IsaacLab/v2.3.2/source/overview/imitation-learning/teleop_imitation.html)
+- [Isaac Lab 2.3.2 record_demos.py](https://github.com/isaac-sim/IsaacLab/blob/v2.3.2/scripts/tools/record_demos.py)
+- [HDF5DatasetFileHandler](https://github.com/isaac-sim/IsaacLab/blob/v2.3.2/source/isaaclab/isaaclab/utils/datasets/hdf5_dataset_file_handler.py)

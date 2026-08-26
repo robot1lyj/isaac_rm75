@@ -8,7 +8,6 @@ v003 只增加稳定工作准备位和视觉采集层。
 
 ```text
 本机：outputs/gui_assembly/RM75_scout_curling_scene_v003.usd
-服务器生成后：/home/manba/lyj/isaac_sim/outputs/gui_assembly/RM75_scout_curling_scene_v003.usd
 容器：/workspace/FaSim-Isaac/outputs/gui_assembly/RM75_scout_curling_scene_v003.usd
 ```
 

@@ -45,12 +45,12 @@ RecorderManager adapter、真实 HDF5 导出和回放也未实现。录制、生
 同步 `env.step(action)`；ROS 2 只把 VR 操作者的目标送到示教入口，不能充当 Mimic 每一步
 的内部数据总线。
 
-采集状态机和 HDF5 字段见 `docs/core/06_collection_state_and_dataset.md`。当前 84-byte
+采集状态机和 HDF5 字段见 `docs/core/04_collection_state_and_dataset.md`。当前 84-byte
 VRP1 已在右手块 `+33/+34` 携带 A/B 按下沿，C++ 发布成功/放弃 ROS 请求；
 Quest live 与 RecorderManager runtime callback 仍未验收。
 
 本机 `fasim-isaac:5.1.0-rm75-lab232` 已验证官方 Mimic/Recorder/Dataset/DataGenerator
-接口、空场景物理步和上述 v003 manager 闭环；4090 镜像仍待部署。
+接口、空场景物理步和上述 v003 manager 闭环。Quest、Recorder 和真实抓持仍待 live 验收。
 
 ## 本地门禁
 

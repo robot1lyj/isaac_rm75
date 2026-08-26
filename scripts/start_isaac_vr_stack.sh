@@ -5,7 +5,7 @@ CONTAINER_NAME="${FASIM_CONTAINER_NAME:-rm75-isaac-sim}"
 
 if ! docker inspect --format '{{.State.Running}}' "$CONTAINER_NAME" 2>/dev/null | grep -qx true; then
     echo "Isaac 容器未运行: $CONTAINER_NAME" >&2
-    echo "先执行 ACCEPT_EULA=Y ISAACSIM_HOST=<服务器IP> ./scripts/run_isaac_gui.sh" >&2
+    echo "先执行 ACCEPT_EULA=Y ISAACSIM_HOST=<本机局域网IP> ./scripts/run_isaac_gui.sh" >&2
     exit 3
 fi
 

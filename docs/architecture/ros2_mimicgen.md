@@ -4,14 +4,14 @@
 
 - 产品只运行在 Isaac Sim，不开发或验收真机驱动、硬件接口和 sim/real 切换。
 - 当前唯一任务是固定 Scout Mini 上的 RM75 + OmniPicker 操作冰壶手柄。
-- Isaac Sim 固定为 5.1.0；本机派生镜像已固定并验证 Isaac Lab 2.3.2，不跟随 6.0 的
-  `develop/main` API；4090 部署仍待恢复后完成。
+- Isaac Sim 固定为 5.1.0；本机 4060 Ti 派生镜像已固定并验证 Isaac Lab 2.3.2，不跟随
+  6.0 的 `develop/main` API。
 - VR、Mink 和 ROS 2 控制代码继续保留；旧水果任务入口已从当前工作树移除。
 - 第一阶段已冻结为闭合夹爪抓住把手并稳定保持，不推动、不抬起冰壶；Mimic 开始按
   官方接口落地。
 
 详细方案比较、理由和待确认项见
-[`04_mimic_official_pipeline.md`](../core/04_mimic_official_pipeline.md)，
+[`05_mimic_official_pipeline.md`](../core/05_mimic_official_pipeline.md)，
 VR 当前链路见 [`vr_teleop.md`](vr_teleop.md)。
 
 ## 当前代码架构核查

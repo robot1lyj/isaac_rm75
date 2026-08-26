@@ -17,6 +17,7 @@
 
 ## 冷层真相
 
+- 文档总目录与分层：`docs/README.md`。
 - 场景资产、相机路径、运行与验证命令：`PROJECT_SETUP.md`。
 - v003 继承的 v002 物理/ROS 2 契约与 v003 相机契约：`docs/reference/rm75_scout_curling_v002_ros2.md`、
   `docs/reference/rm75_scout_curling_v003_cameras.md`。
@@ -31,7 +32,7 @@
   `control/rm75_mink_ik.py`、`control/rm75_mink_ik_node.py`。
 - 当前重启架构：`docs/architecture/ros2_mimicgen.md`。
 - RM75 冰壶 Mimic S3/S4 前置门禁与采集契约：`source/rm75_curling_mimic/README.md`、
-  `docs/core/06_collection_state_and_dataset.md`。
+  `docs/core/04_collection_state_and_dataset.md`。
 - 编号核心文档与当前阶段门禁：`docs/core/README.md`。
 - RM75 冰壶 VR 链路、`isaac_vr` 包、语义与门禁：`docs/architecture/vr_teleop.md`。
 - GUI 从空 Stage 装配 RM75、D405 和 OmniPicker：

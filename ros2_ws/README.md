@@ -4,7 +4,7 @@
 
 当前包：
 
-- `rm75_control_msgs`：仿真和真机共用的中性关节目标消息。
+- `rm75_control_msgs`：仿真控制链内部使用的中性关节目标消息。
 - `rm75_ros2_control`：正式 `ros2_control` bringup 契约；使用标准
   `joint_trajectory_controller` 加官方 Jazzy topic hardware，把控制接口映射到
   Isaac 的 `/joint_command` 与 `/joint_states`；同时安装目标合并器，把 Mink 臂部
@@ -19,7 +19,7 @@
 
 构建需要完整的 ROS 2/`colcon` 环境。基础 FASIM 只有 bridge runtime；派生 Dockerfile
 因此用 Jazzy 多阶段构建 workspace，再把 `/opt/ros/jazzy` 与 overlay 装入唯一的最终
-FASIM 容器。当前代码已准备，仍需在 4090 重建后执行 C++ 和全链 live 门禁。
+FASIM 容器。本机派生镜像已包含构建结果，仍需在 4060 Ti 上执行 Quest/C++ 全链 live 门禁。
 
 正式配置入口：`src/rm75_ros2_control/config/rm75_controllers.yaml` 和
 `src/rm75_ros2_control/description/rm75_ros2_control.xacro`。本阶段只完成源包和静态

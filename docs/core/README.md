@@ -1,18 +1,16 @@
 # 核心文档阅读顺序
 
-以下编号是项目当前唯一的主线阅读顺序。详细实现仍写在各自唯一归属文档中，核心文档
-只冻结范围、接口和验收顺序，避免把同一参数复制到多处。
-
-1. [`01_task_scope.md`](01_task_scope.md)：第一阶段任务和明确不做的内容。
-2. [`02_scene_contract.md`](02_scene_contract.md)：最终 USD、规划模型和 5 cm 安装偏移。
-3. [`03_vr_teleop_readiness.md`](03_vr_teleop_readiness.md)：VR 数据流与明日实测清单。
-4. [`04_mimic_official_pipeline.md`](04_mimic_official_pipeline.md)：从 Isaac Lab 官方 Mimic
-   接口开始的实现路线。
-5. [`05_acceptance_sequence.md`](05_acceptance_sequence.md)：按顺序执行的阶段门禁。
-6. [`06_collection_state_and_dataset.md`](06_collection_state_and_dataset.md)：VR 示教的
-   episode 状态机、reset/保存/丢弃语义和 Isaac Lab HDF5 数据契约。
-
-维护规则与恢复入口是仓库根目录的 [`AGENTS.md`](../../AGENTS.md)、
-[`docs/cache/kernel.md`](../cache/kernel.md) 和
-[`docs/cache/context_index.md`](../cache/context_index.md)。稳定场景路径、运行命令和参数只在
+以下编号是项目当前唯一主线；核心层只冻结目标、接口和验收，稳定命令由
 [`PROJECT_SETUP.md`](../../PROJECT_SETUP.md) 维护。
+
+0. [`00_project_plan.md`](00_project_plan.md)：4060 Ti 优先的总计划、架构和阶段状态。
+1. [`01_task_scope.md`](01_task_scope.md)：第一阶段任务和明确不做的内容。
+2. [`02_scene_contract.md`](02_scene_contract.md)：USD、规划模型、相机和 5 cm 安装偏移。
+3. [`03_vr_teleop_readiness.md`](03_vr_teleop_readiness.md)：本机 Quest/ROS/Isaac 实测流程。
+4. [`04_collection_state_and_dataset.md`](04_collection_state_and_dataset.md)：episode 状态机、
+   reset、保存和 HDF5 数据契约。
+5. [`05_mimic_official_pipeline.md`](05_mimic_official_pipeline.md)：官方 Mimic 接入和扩展顺序。
+6. [`06_acceptance_sequence.md`](06_acceptance_sequence.md)：不可跳过的阶段验收门禁。
+
+维护恢复入口是 [`AGENTS.md`](../../AGENTS.md)、[`kernel.md`](../cache/kernel.md) 和
+[`context_index.md`](../cache/context_index.md)。历史事实不属于当前入口，以 Git 历史追溯。

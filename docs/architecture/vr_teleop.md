@@ -1,6 +1,6 @@
 # RM75 冰壶 VR 遥操作架构
 
-状态：代码已落地，等待新派生镜像构建和 Quest → Isaac live 验收。
+状态：代码和本机派生镜像已就绪，等待 4060 Ti 上 Quest → Isaac live 验收。
 
 ## 决策
 
@@ -18,8 +18,8 @@
 ## 运行数据流
 
 ```text
-Quest Browser: http://172.31.7.235:8080
-  │ ws-direct://172.31.7.235:8443，VRP1 pose/grip/trigger/A-seq/B-seq
+Quest Browser: http://<HOST_LAN_IP>:8080
+  │ ws-direct://<HOST_LAN_IP>:8443，VRP1 pose/grip/trigger/A-seq/B-seq
   ▼
 isaac_vr_control_node（C++，90 Hz，最新帧）
   ├─ /isaac_vr/right_vr_pose       原始 Quest 位姿

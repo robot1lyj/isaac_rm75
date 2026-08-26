@@ -1,65 +1,68 @@
-# 03 VR 遥操作实测准备
+# 03 本机 VR 遥操作实测
 
-详细架构见 [`docs/architecture/vr_teleop.md`](../architecture/vr_teleop.md)。当前代码已准备，
-4090 恢复后仍须构建新派生镜像并做真实 Quest/PhysX/像素验收。
+详细节点边界见 [`vr_teleop.md`](../architecture/vr_teleop.md)。本阶段目标是在 RTX 4060 Ti
+上跑通 Quest → ROS 2 → Mink → PhysX，不把离线单测等同于 live 验收。
 
-## 0. 一次性前置门禁
+## 0. 启动前门禁
 
 ```bash
+cd /storage1t/isaac_sim
+git status --short
 python3 scripts/validate_isaac_vr.py
 python3 scripts/validate_rm75_image.py
+docker image inspect fasim-isaac:5.1.0-rm75-lab232 >/dev/null
+nvidia-smi
 ```
 
-Dockerfile 现在用完整 Jazzy 构建阶段编译 `isaac_vr`，最终运行仍是一个 FASIM 容器。
-不得只 COPY C++ 源码后声称包已安装。离线构建时 wheelhouse 需要同时准备 Python 3.11
-（Isaac）与 3.12（外部 Jazzy 节点）的 Mink 依赖。
+确认本机与 Quest 在同一局域网，并记录本机地址为 `<HOST_LAN_IP>`。ROS 2 与 Isaac 在同一
+容器中运行，`ROS_LOCALHOST_ONLY=1`；Quest 只连接 Web 页面/WebSocket，不参与 DDS。
 
-## 1. 启动同一个 Isaac 容器
+## 1. 启动 Isaac Sim
 
 ```bash
-cd /home/manba/lyj/isaac_sim
+cd /storage1t/isaac_sim
 export ACCEPT_EULA=Y
-export ISAACSIM_HOST=172.31.7.235
+export FASIM_IMAGE=fasim-isaac:5.1.0-rm75-lab232
+export ISAACSIM_HOST=<HOST_LAN_IP>
 ./scripts/run_isaac_gui.sh
 ```
 
-默认容器名是 `rm75-isaac-sim`，项目只读挂载，WebRTC 保持开启。另开服务器终端，在
-同一个容器内启动整个 ROS 链：
+等待日志出现应用和 Streaming Server 已加载。默认容器名是 `rm75-isaac-sim`；不要再启动
+第二个 Isaac 容器。GUI 中打开容器路径
+`/workspace/FaSim-Isaac/outputs/gui_assembly/RM75_scout_curling_scene_v003.usd` 并按 Play。
+
+## 2. 启动同容器 ROS/VR 栈
+
+另开本机终端：
 
 ```bash
-cd /home/manba/lyj/isaac_sim
+cd /storage1t/isaac_sim
 ./scripts/start_isaac_vr_stack.sh
 ```
 
-这个 launch 同时启动 HTTP `:8080`、直接 WebSocket `:8443`、`isaac_vr`、Mink、mux、
-target adapter 和 compatibility trajectory backend；没有第二个 ROS/DDS 容器。
+该 launch 启动 HTTP `8080`、直接 WebSocket `8443`、`isaac_vr`、Mink、mux、target
+adapter 和 trajectory backend。项目沿用参考实现的 HTTP，不生成证书；若 Quest 浏览器
+拒绝 WebXR，只对精确的本机 HTTP origin 设置浏览器可信例外。
 
-## 2. Quest 页面
+## 3. Quest 连接
 
-1. Quest Browser 打开 `http://172.31.7.235:8080`。
-2. 页面地址填 `ws-direct://172.31.7.235:8443`；上游默认旧 IP 不代表服务器地址。
-3. 保持参考项目的 HTTP 用法；若 WebXR 被安全上下文限制，在 Quest Chromium flags 中
-   将这个精确 HTTP origin 标为可信，不在项目里生成证书。
-4. 点击连接、开启手柄追踪，选择“单臂（右）”。
+1. Quest Browser 打开 `http://<HOST_LAN_IP>:8080`。
+2. 页面地址填写 `ws-direct://<HOST_LAN_IP>:8443`。
+3. 点击连接并开启右手柄，模式选择“单臂（右）”。
+4. 不先碰冰壶：完成 Grip 锚定、1 cm 平移、小角度旋转、松 Grip 停止和 Trigger 开合。
 
-## 3. 严格验收顺序
+## 4. 严格验收清单
 
-1. Isaac Play 后确认 `/clock`、`/joint_states` 连续更新。
-2. 确认 `/rm75/ee_pose` 的 frame 是 `base_footprint` 且年龄小于 `0.25 s`。
-3. 观察 `/isaac_vr/input_state`：WebSocket 会话数为 1、接收/消费帧持续增加。
-4. 机械臂静止时按 grip；首个 mapper pose 必须等于当前 `/rm75/ee_pose`，不得跳变。
-5. 只做约 `1 cm` 平移，再做小角度旋转；确认松 grip 后机械臂停止。
-6. 断开页面超过 `0.25 s`，确认锚点清除且旧动作不会重放。
-7. 单独测试 trigger 全开/闭合，确认夹爪消息不能续命过期臂目标。
-8. 不开启正式 Recorder 时按右 A 一次，确认
-   `/isaac_vr/collection/commit_success` 只增加一个 `UInt8` 事件；长按不重复。
-9. 按右 B 一次，确认 `/isaac_vr/collection/abort` 只增加一次；重载页面后
-   序号回零不能触发幽灵事件。
-10. 最后才靠近冰壶把手；用真实腕部像素和全局视角交叉检查夹爪、把手、冰壶和底盘。
+1. `/clock`、`/joint_states` 和 `/rm75/ee_pose` 连续；EEF frame 是 `base_footprint`。
+2. `/isaac_vr/input_state` 只有一个会话，接收/消费帧递增，无持续超时。
+3. 静止时首次 Grip 的 mapper 输出等于当前 EEF，不发生跳变。
+4. 松 Grip 后清锚且不 reset；断流超过 `0.25 s` 后旧目标不重放。
+5. Trigger 只控制夹爪，不让过期机械臂目标续命。
+6. 右 A/B 各按一次时，相应 `UInt8` 事件只增加一次；长按、回绕和页面重载无幽灵事件。
+7. 腕部 `225×225` 与场景 `720×640` 真实像素同时检查；全局图确认物体身份和碰撞关系。
+8. 每增加 WebRTC、相机和 Recorder 一级功能，记录显存峰值与控制周期。
 
-上述 live 门禁未完成前，只能称“代码/静态门禁通过”，不能称 VR 链路已经验证成功。
+未完成上述 live 清单前，只能称“代码和离线门禁通过”。官方依据：
 
-HTTP origin 的 Quest Chromium 设置参考 NVIDIA 的
-[CloudXR Web Client Setup](https://docs.nvidia.com/cloudxr-sdk/latest/usr_guide/cloudxr_js/client_setup.html)；
-Isaac/ROS 进程边界参考
-[Isaac Sim 5.1 ROS 2 Reference Architecture](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/ros2_tutorials/ros2_reference_architecture.html)。
+- [Isaac Sim 5.1 ROS 2 Reference Architecture](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/ros2_tutorials/ros2_reference_architecture.html)
+- [Isaac Sim 5.1 Livestream Clients](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/installation/manual_livestream_clients.html)
