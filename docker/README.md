@@ -34,29 +34,29 @@ docker run --rm --gpus all --network host \
   /opt/rm75/scripts/test_rm75_isaaclab_runtime.py
 ```
 
-当前标签不重建时，下午可把代码仓库只读挂载并直接运行最新 manager gate；Dockerfile 已
-包含同一脚本和任务包，下一次明确重建派生镜像后可改用 `/opt/rm75/scripts/`：
+当前标签已经包含最新任务包和 manager gate；项目只读挂载只用于提供不进镜像的 v003
+场景资产，执行脚本来自 `/opt/rm75/scripts/`：
 
 ```bash
 docker run --rm --gpus all --network host \
   --user ubuntu --env HOME=/home/ubuntu --env PYTHONUNBUFFERED=1 \
   --env ACCEPT_EULA=Y --env PRIVACY_CONSENT=Y \
-  --env PYTHONPATH=/workspace/FaSim-Isaac/source/rm75_curling_mimic:/workspace/FaSim-Isaac \
   --volume "$PWD:/workspace/FaSim-Isaac:ro" \
   --volume "$PWD/.cache/isaaclab-runtime/kit-cache:/isaac-sim/kit/cache" \
   --volume "$PWD/.cache/isaaclab-runtime/kit-logs:/isaac-sim/kit/logs" \
   --volume "$PWD/.cache/isaaclab-runtime/kit-data:/isaac-sim/kit/data" \
   --entrypoint /isaac-sim/python.sh \
   fasim-isaac:5.1.0-rm75-lab232 \
-  /workspace/FaSim-Isaac/scripts/test_rm75_curling_manager_env.py \
+  /opt/rm75/scripts/test_rm75_curling_manager_env.py \
   --scene /workspace/FaSim-Isaac/outputs/gui_assembly/RM75_scout_curling_scene_v003.usd \
-  --steps 2
+  --resets 100 --steps 2
 ```
 
 2026-08-26 本机验收镜像为
-`sha256:8e66c09751b5eb8b8bd17365905899de91849ab2e8274fb392fa8d0dd1865d54`
-（17,944,306,036 bytes）。门禁会真实创建 `SimulationContext`、reset 并推进一个物理步；
-4090 尚未同步或重建，因此服务器默认标签仍是 `fasim-isaac:5.1.0`。
+`sha256:f5de919c6ef72776c22559bf5efbaa18ebc15d959e5dc5d973e3e7494df383b6`
+（17,944,411,365 bytes）。镜像内安装版本已在 RTX 4060 Ti 上通过 v003 Gym/manager、
+100 reset 和 2 step；采样显存峰值约 4,617 MiB、剩余约 3,178 MiB。4090 按当前交付
+决定暂停派生镜像部署，服务器默认标签仍是 `fasim-isaac:5.1.0`。
 
 4090 网络受限时可使用 Docker 内置旧式 Dockerfile 解析器，避免拉取外部
 `docker/dockerfile` 前端：
@@ -88,9 +88,9 @@ FASIM_IMAGE=fasim-isaac:5.1.0-rm75 \
 ```
 
 当前 Dockerfile 不把派生镜像覆盖回 `fasim-isaac:5.1.0`。本机派生镜像已通过 C++
-overlay、Mink 和 Isaac Lab/Robomimic 空场景门禁，并用只读源码挂载通过 v003 Gym/
-manager reset、step、观测和双指过滤接触张量门禁；当前镜像 ID 未因本次源码修改而重建。
-4090 仍未重建，Quest live、禁止碰撞和 RecorderManager 尚未验收。第一阶段 launch 仍
+overlay、Mink、Isaac Lab/Robomimic 与镜像内安装版 v003 manager 门禁。该显存结论只覆盖
+单环境 state-only headless，不代表 GUI、WebRTC 或双相机同步渲染也一定满足 8 GB。
+4090 未部署派生镜像，Quest live、禁止碰撞和 RecorderManager 尚未验收。第一阶段 launch 仍
 使用已验证的 compatibility trajectory backend，不冒充正式 Controller Manager。
 
 依赖版本依据 Mink 官方 `pyproject.toml`：

@@ -2,6 +2,20 @@
 
 本文件只记录有意义的完成结果。精确提交历史、作者和时间以 Git 为准。
 
+## 2026-08-26（RTX 4060 Ti 本地交付基准）
+
+- 最新派生镜像 `fasim-isaac:5.1.0-rm75-lab232` 为
+  `sha256:f5de919c6ef72776c22559bf5efbaa18ebc15d959e5dc5d973e3e7494df383b6`，
+  大小 17,944,411,365 bytes；任务包和 manager gate 已安装在 `/opt/rm75`。
+- 镜像内安装版本加载 v003，完成 100 次同 seed reset 和 2 次 step；EEF/把手/关节最大
+  reset 回差均为 0，双指过滤接触张量 shape 均为 `(1, 1, 1, 3)`，业务标记
+  `RM75_MANAGER_MIMIC_ENV_OK`。
+- RTX 4060 Ti 8,188 MiB 上，单环境 state-only headless 采样峰值约 4,617 MiB，峰值
+  剩余约 3,178 MiB。该结果不包含 GUI/WebRTC 或两路相机同步写盘，视觉采集显存仍需
+  单独测量。
+- 4090 仓库已通过 Git 快进到 `4c0c0b2`，远端 v003 已从同哈希输入重新生成并通过静态
+  validator；按用户决定停止派生镜像传输，远端目标 tag 不存在，当前交付转回本机。
+
 ## 2026-08-26（v003 Mimic manager bootstrap）
 
 - 注册 `Isaac-RM75-Curling-Handle-Grasp-IK-Rel-Mimic-v0`，以 Isaac Lab 2.3.2

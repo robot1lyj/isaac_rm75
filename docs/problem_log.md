@@ -2,6 +2,18 @@
 
 本文件是问题、根因、最终修复和防复发检查项的唯一归属。按问题追加，避免记录长终端输出。
 
+## DEP-20260826-02 4090 Docker 死代理阻断派生镜像构建
+
+- 状态：按用户决定暂停 4090 派生镜像部署；代码已通过 Git 快进，远端不存在
+  `fasim-isaac:5.1.0-rm75-lab232` 标签。
+- 现象：远端 PyPI/GitHub 可达，但 BuildKit 解析固定 ROS builder digest 时访问
+  `docker.1ms.run`，尝试连接宿主 `127.0.0.1:20171` 代理并被拒绝。随后启动的本机镜像
+  SSH 流式加载在用户切换到 4060 本地交付后主动停止。
+- 根因：4090 Docker daemon/BuildKit 的 registry mirror 依赖一个未运行的本机代理；
+  不是 Dockerfile、ROS digest 或项目依赖解析错误。
+- 防复发：恢复远端部署前先检查 Docker mirror/代理，再决定直接构建或传递已校验镜像；
+  中断 `docker load` 后必须核对目标 tag，不能因存在部分 layer 就宣称镜像已部署。
+
 ## SIM-20260826-01 本机 Kit 在 viewport 初始化阶段一次性原生崩溃
 
 - 状态：同命令立即复跑通过，暂未复现；保留为本机启动稳定性观察项。

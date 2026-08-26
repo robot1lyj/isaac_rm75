@@ -11,10 +11,11 @@ RM75 Mink 的派生镜像定义在 `docker/Dockerfile.fasim-isaac-rm75`，标签
 ROS 1 Noetic，不作为 ROS 2 运行环境。ROS 2-first 重建路线见
 `docs/reference/isaac_sim_5_1_ros2_first.md`。
 
-2026-08-26 本机备用环境已构建 `fasim-isaac:5.1.0-rm75-lab232`：固定 Isaac Lab
-v2.3.2 提交、Isaac Lab Mimic 1.0.16 和 Robomimic 0.4.0，并通过空场景
-`SimulationContext reset + 1 physics step` 运行门禁。该标签尚未部署到 4090；核心
-服务器默认运行镜像仍是 `fasim-isaac:5.1.0`。
+2026-08-26 当前交付先以本机 RTX 4060 Ti 为基准。本机
+`fasim-isaac:5.1.0-rm75-lab232` 固定 Isaac Lab v2.3.2、Mimic 1.0.16 和
+Robomimic 0.4.0；镜像内安装版本已通过 v003 manager 100 reset + 2 step，采样显存峰值
+约 4,617 MiB。该结论只覆盖单环境 state-only headless。派生标签未部署到 4090；服务器
+默认运行镜像仍是 `fasim-isaac:5.1.0`。
 
 ## 4090 远端部署
 
