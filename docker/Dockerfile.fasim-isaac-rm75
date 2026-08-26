@@ -6,7 +6,9 @@
 # and the copied ROS 2 source packages auditable.
 
 ARG BASE_IMAGE=fasim-isaac:5.1.0
-ARG ROS_BUILDER_IMAGE=ros:jazzy-ros-base
+ARG ROS_BUILDER_IMAGE=ros:jazzy-ros-base@sha256:2589a8fba5257307857890173c069852c2abf913a0be7970f172478baecb09e4
+ARG ISAACLAB_REPOSITORY=https://github.com/isaac-sim/IsaacLab.git
+ARG ISAACLAB_COMMIT=37ddf626871758333d6ed89cf64ad702aef127d0
 
 # FASIM ships the Jazzy runtime used by the bridge, but not the rclcpp headers
 # or ament development prefix.  Build the overlay separately, then copy it
@@ -15,12 +17,25 @@ ARG ROS_BUILDER_IMAGE=ros:jazzy-ros-base
 FROM ${ROS_BUILDER_IMAGE} AS rm75_ros_builder
 
 USER root
+ARG ISAACLAB_REPOSITORY
+ARG ISAACLAB_COMMIT
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         libeigen3-dev \
         libboost-dev \
         libssl-dev \
+        git \
     && rm -rf /var/lib/apt/lists/*
+
+# Fetch the exact Isaac Lab 2.3.2 source once in the builder.  The detached
+# commit gate prevents a moved tag or branch from changing the runtime image.
+RUN git init /opt/IsaacLab \
+    && git -C /opt/IsaacLab remote add origin ${ISAACLAB_REPOSITORY} \
+    && git -C /opt/IsaacLab fetch --depth 1 origin ${ISAACLAB_COMMIT} \
+    && git -C /opt/IsaacLab checkout --detach FETCH_HEAD \
+    && test "$(git -C /opt/IsaacLab rev-parse HEAD)" = "${ISAACLAB_COMMIT}" \
+    && printf '%s\n' "${ISAACLAB_COMMIT}" > /opt/IsaacLab/.rm75-source-commit \
+    && rm -rf /opt/IsaacLab/.git
 
 WORKDIR /rm75_project
 COPY control /rm75_project/control
@@ -38,13 +53,58 @@ USER root
 
 ARG RM75_ROOT=/opt/rm75
 ARG RM75_PYTHON=/isaac-sim/python.sh
+ARG ISAACLAB_ROOT=/opt/IsaacLab
+ARG ISAACLAB_COMMIT
 ARG RM75_OFFLINE=0
 
 ENV RM75_ROOT=${RM75_ROOT} \
+    ISAACLAB_PATH=${ISAACLAB_ROOT} \
     PYTHONPATH=${RM75_ROOT}
 
 COPY --from=rm75_ros_builder /opt/ros/jazzy /opt/ros/jazzy
 COPY --from=rm75_ros_builder /rm75_overlay ${RM75_ROOT}/ros2_ws/install
+COPY --from=rm75_ros_builder /opt/IsaacLab ${ISAACLAB_ROOT}
+COPY docker/constraints.isaaclab-2.3.2.txt /tmp/constraints.isaaclab-2.3.2.txt
+
+# Isaac Lab 2.3.2 runs on the existing Isaac Sim 5.1 Python 3.11 runtime.
+# Install the same extension set as `isaaclab.sh --install robomimic`, but keep
+# each dependency family in its own cacheable layer.  This avoids downloading
+# the large base wheels again when a later Git dependency or network call fails.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        build-essential \
+        cmake \
+        git \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN ln -s /isaac-sim ${ISAACLAB_ROOT}/_isaac_sim \
+    && ${RM75_PYTHON} -m pip install \
+        --no-cache-dir \
+        --no-build-isolation \
+        --constraint /tmp/constraints.isaaclab-2.3.2.txt \
+        flatdict==4.0.1 \
+        fastapi==0.121.0 \
+        starlette==0.49.1
+
+RUN PIP_CONSTRAINT=/tmp/constraints.isaaclab-2.3.2.txt \
+    ${RM75_PYTHON} -m pip install --no-cache-dir --editable ${ISAACLAB_ROOT}/source/isaaclab
+
+RUN PIP_CONSTRAINT=/tmp/constraints.isaaclab-2.3.2.txt \
+    ${RM75_PYTHON} -m pip install --no-cache-dir \
+        --editable ${ISAACLAB_ROOT}/source/isaaclab_assets \
+        --editable ${ISAACLAB_ROOT}/source/isaaclab_contrib
+
+RUN PIP_CONSTRAINT=/tmp/constraints.isaaclab-2.3.2.txt \
+    ${RM75_PYTHON} -m pip install --no-cache-dir \
+        --editable ${ISAACLAB_ROOT}/source/isaaclab_rl \
+        --editable ${ISAACLAB_ROOT}/source/isaaclab_tasks
+
+RUN PIP_CONSTRAINT=/tmp/constraints.isaaclab-2.3.2.txt \
+    ${RM75_PYTHON} -m pip install --no-cache-dir \
+        --editable "${ISAACLAB_ROOT}/source/isaaclab_mimic[robomimic]"
+
+RUN test "$(cat ${ISAACLAB_ROOT}/.rm75-source-commit)" = "${ISAACLAB_COMMIT}" \
+    && ${RM75_PYTHON} -c "from importlib.metadata import version; assert version('isaaclab') == '0.54.2'; assert version('isaaclab_mimic') == '1.0.16'; assert version('robomimic') == '0.4.0'; assert version('fastapi') == '0.121.0'; assert version('starlette') == '0.49.1'; assert version('ml-dtypes') == '0.5.4'"
 
 # Mink 1.1 is the first pinned release we use here.  Its upstream metadata
 # requires MuJoCo >= 3.3.6; keep the MuJoCo wheel separate from Isaac Sim's
@@ -93,11 +153,13 @@ COPY --chown=ubuntu:ubuntu scripts/test_rm75_mink_runtime.py ${RM75_ROOT}/script
 COPY --chown=ubuntu:ubuntu scripts/test_rm75_target_pipeline_v002.py ${RM75_ROOT}/scripts/test_rm75_target_pipeline_v002.py
 COPY --chown=ubuntu:ubuntu scripts/validate_isaac_vr.py ${RM75_ROOT}/scripts/validate_isaac_vr.py
 COPY --chown=ubuntu:ubuntu scripts/validate_rm75_curling_mimic.py ${RM75_ROOT}/scripts/validate_rm75_curling_mimic.py
+COPY --chown=ubuntu:ubuntu scripts/test_rm75_isaaclab_runtime.py ${RM75_ROOT}/scripts/test_rm75_isaaclab_runtime.py
 
-# Install only the framework-light package shell here.  Isaac Lab 2.3.2 and
-# the concrete S4 task will be added behind their own runtime gate.
+# Install the project task package after the pinned Isaac Lab runtime.
 RUN ${RM75_PYTHON} -m pip install \
         --no-cache-dir \
+        --no-build-isolation \
+        --disable-pip-version-check \
         --no-deps \
         ${RM75_ROOT}/source/rm75_curling_mimic
 
@@ -118,6 +180,8 @@ RUN test -f ${RM75_ROOT}/control/rm75_mink_ik.py \
     && test -f ${RM75_ROOT}/scripts/validate_isaac_vr.py \
     && test -f ${RM75_ROOT}/source/rm75_curling_mimic/rm75_curling_mimic/contract.py \
     && test -f ${RM75_ROOT}/scripts/validate_rm75_curling_mimic.py \
+    && test -f ${RM75_ROOT}/scripts/test_rm75_isaaclab_runtime.py \
+    && test "$(cat ${ISAACLAB_ROOT}/.rm75-source-commit)" = "${ISAACLAB_COMMIT}" \
     && ${RM75_PYTHON} -c "import rm75_curling_mimic; assert rm75_curling_mimic.CONTRACT.action_dim == 7; assert rm75_curling_mimic.SynchronizedSingleEnvLifecycle; assert rm75_curling_mimic.CollectionStateMachine; assert rm75_curling_mimic.OperatorEventLatch; assert rm75_curling_mimic.validate_episode_data; assert rm75_curling_mimic.validate_episode_hdf5_attributes" \
     && ${RM75_PYTHON} ${RM75_ROOT}/scripts/validate_isaac_vr.py \
     && ${RM75_PYTHON} ${RM75_ROOT}/scripts/validate_rm75_curling_mimic.py \

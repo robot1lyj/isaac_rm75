@@ -6,6 +6,7 @@
 
 - 默认执行主机：`isaac4090-manba`；本机 `/storage1t/isaac_sim` 只作代码同步和备用检查。
 - 镜像：`fasim-isaac:5.1.0`。
+- 本机备用门禁镜像：`fasim-isaac:5.1.0-rm75-lab232`；不得写成已部署到 4090。
 - 容器用户：`ubuntu`，`HOME=/home/ubuntu`。
 - 项目只读挂载到 `/workspace/FaSim-Isaac`。
 - cache/data/logs 分别挂载到 `/isaac-sim/kit/{cache,data,logs}`。

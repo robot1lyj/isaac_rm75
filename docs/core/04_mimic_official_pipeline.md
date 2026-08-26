@@ -47,9 +47,10 @@ subtask_terms/grasp_handle        (N,), bool
 B 放弃、保存失败保留、reset 以及官方 HDF5 raw/annotated shape。具体按键、字段和图像扩展见
 [`06_collection_state_and_dataset.md`](06_collection_state_and_dataset.md)。
 
-这仍只是 S4 前置门禁：当前基础镜像没有 Isaac Lab 2.3.2，尚未实现接触/碰撞/timeout/
-接触质量 manager，也没有 Gym 注册、RecorderManager 真实 HDF5 和回放。因此不能把这组
-测试称为“可运行 Mimic 环境”或跳过 VR live 门禁。
+这仍只是 S4 前置门禁：本机派生镜像已经安装并运行验证 Isaac Lab 2.3.2、Mimic 和
+Robomimic，但尚未实现接触/碰撞/timeout/接触质量 manager，也没有 Gym 注册、
+RecorderManager 真实 HDF5 和回放。因此不能把依赖门禁称为“可运行 Mimic 环境”或跳过
+VR live 门禁；4090 部署也仍待恢复后完成。
 
 ## 第一版 action 和对象
 

@@ -7,4 +7,4 @@ daqp==0.7.2
 numpy==1.26.0
 scipy==1.15.3
 fsspec==2024.6.1
-typing_extensions==4.12.2
+typing_extensions==4.16.0

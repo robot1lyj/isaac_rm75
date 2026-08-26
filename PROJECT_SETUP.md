@@ -11,6 +11,11 @@ RM75 Mink 的派生镜像定义在 `docker/Dockerfile.fasim-isaac-rm75`，标签
 ROS 1 Noetic，不作为 ROS 2 运行环境。ROS 2-first 重建路线见
 `docs/reference/isaac_sim_5_1_ros2_first.md`。
 
+2026-08-26 本机备用环境已构建 `fasim-isaac:5.1.0-rm75-lab232`：固定 Isaac Lab
+v2.3.2 提交、Isaac Lab Mimic 1.0.16 和 Robomimic 0.4.0，并通过空场景
+`SimulationContext reset + 1 physics step` 运行门禁。该标签尚未部署到 4090；核心
+服务器默认运行镜像仍是 `fasim-isaac:5.1.0`。
+
 ## 4090 远端部署
 
 项目核心开发服务器为 `manba@172.31.7.235`（Ubuntu 22.04.5、RTX 4090 D
@@ -111,7 +116,8 @@ Mink 消费 mapper pose 后输出 `/rm75/joint_target`，再由 mux 合并夹爪
 都不写 `/joint_command`，断流或松手会清锚。
 
 派生 Dockerfile 已改为 Jazzy 多阶段构建，并把完整 overlay 装入唯一 FASIM 容器；
-4090 恢复后仍须重建新镜像并完成 Quest/PhysX/真实像素门禁。统一入口是
+本机 `fasim-isaac:5.1.0-rm75-lab232` 已通过 overlay、Mink 与 Isaac Lab 空场景门禁；
+4090 恢复后仍须通过 Git 同步代码、在服务器重建并完成 Quest/PhysX/真实像素门禁。统一入口是
 `scripts/start_isaac_vr_stack.sh`，详情见 `docs/core/03_vr_teleop_readiness.md`。
 
 ### Mimic 环境层（S3 + S4 前置门禁）
@@ -122,6 +128,8 @@ Isaac Lab 2.3.2 的任务壳位于 `source/rm75_curling_mimic/`，环境 ID 固�
 episode 状态机和 HDF5 shape/attributes 契约；派生 Dockerfile 会安装这个轻量包。本机 v003 已通过 100 次
 同 seed direct-PhysX reset 和 `20 Hz action / 60 Hz physics` 前置门禁。它尚未包含具体
 manager-based 场景/接触/termination/Recorder 配置，也未注册 Gym task，不能独立启动。
+本机派生镜像已经能够导入 `ManagerBasedRLMimicEnv`、`RecorderManager`、
+`HDF5DatasetFileHandler` 和 `DataGenerator`；这只解除运行时依赖阻塞，不等于 S4 任务完成。
 详细字段和门禁见 `source/rm75_curling_mimic/README.md` 与
 `docs/core/06_collection_state_and_dataset.md`。
 

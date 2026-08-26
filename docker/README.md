@@ -2,16 +2,42 @@
 
 `fasim-isaac:5.1.0` 是 NVIDIA/FaSim 的固定基础镜像，不在仓库里重建。这里的
 `Dockerfile.fasim-isaac-rm75` 只生成一个派生标签，把 RM75 控制核心、规划 URDF、ROS 2
-源包（含 C++ `isaac_vr`）和 Mink 运行依赖放进镜像。完整 Jazzy 只用于多阶段编译，
-最终仍是单个 FASIM 运行容器：
+源包（含 C++ `isaac_vr`）、Mink、固定提交的 Isaac Lab 2.3.2、Isaac Lab Mimic 和
+Robomimic 0.4.0 放进镜像。完整 Jazzy 只用于多阶段编译，最终仍是单个 FASIM 运行容器：
 
 ```bash
 export ACCEPT_EULA=Y
-docker build \
+docker buildx build --builder default --load --pull=false --network host --progress plain \
   --build-arg BASE_IMAGE=fasim-isaac:5.1.0 \
+  --build-arg ROS_BUILDER_IMAGE=ros:jazzy-ros-base@sha256:2589a8fba5257307857890173c069852c2abf913a0be7970f172478baecb09e4 \
   -f docker/Dockerfile.fasim-isaac-rm75 \
-  -t fasim-isaac:5.1.0-rm75 .
+  -t fasim-isaac:5.1.0-rm75-lab232 .
 ```
+
+Isaac Lab 固定为提交 `37ddf626871758333d6ed89cf64ad702aef127d0`（tag `v2.3.2`）。
+Dockerfile 安装与官方 `./isaaclab.sh --install robomimic` 相同的基础扩展、Mimic 和
+Robomimic，但拆成可缓存构建层，也不额外安装 SB3、RSL-RL、SKRL 或 rl_games。运行时门禁：
+
+`constraints.isaaclab-2.3.2.txt` 固定了已在 Isaac Sim 5.1 上验证的 Pinocchio/CMeel
+依赖链，防止 v2.3.2 的宽松下限在未来解析到要求 NumPy 2 的新版本。
+
+```bash
+mkdir -p .cache/isaaclab-runtime/{kit-cache,kit-logs,kit-data}
+docker run --rm --gpus all --network host \
+  --user ubuntu --env HOME=/home/ubuntu --env PYTHONUNBUFFERED=1 \
+  --env ACCEPT_EULA=Y --env PRIVACY_CONSENT=Y \
+  --volume "$PWD/.cache/isaaclab-runtime/kit-cache:/isaac-sim/kit/cache" \
+  --volume "$PWD/.cache/isaaclab-runtime/kit-logs:/isaac-sim/kit/logs" \
+  --volume "$PWD/.cache/isaaclab-runtime/kit-data:/isaac-sim/kit/data" \
+  --entrypoint /isaac-sim/python.sh \
+  fasim-isaac:5.1.0-rm75-lab232 \
+  /opt/rm75/scripts/test_rm75_isaaclab_runtime.py
+```
+
+2026-08-26 本机验收镜像为
+`sha256:8e66c09751b5eb8b8bd17365905899de91849ab2e8274fb392fa8d0dd1865d54`
+（17,944,306,036 bytes）。门禁会真实创建 `SimulationContext`、reset 并推进一个物理步；
+4090 尚未同步或重建，因此服务器默认标签仍是 `fasim-isaac:5.1.0`。
 
 4090 网络受限时可使用 Docker 内置旧式 Dockerfile 解析器，避免拉取外部
 `docker/dockerfile` 前端：
@@ -42,10 +68,10 @@ FASIM_IMAGE=fasim-isaac:5.1.0-rm75 \
   ./scripts/run_isaac_gui.sh
 ```
 
-当前 Dockerfile 不把派生镜像覆盖回 `fasim-isaac:5.1.0`。旧派生镜像曾通过 Mink
-runtime，但加入 `isaac_vr` 多阶段 overlay 后尚未在 4090 重建；在新镜像构建、C++ 测试
-和 Quest live 门禁完成前，不把 `isaac_vr` 写成已部署。第一阶段 launch 仍使用已验证的
-compatibility trajectory backend，不冒充正式 Controller Manager。
+当前 Dockerfile 不把派生镜像覆盖回 `fasim-isaac:5.1.0`。本机派生镜像已通过 C++
+overlay、Mink 和 Isaac Lab/Robomimic 空场景运行门禁；4090 仍未重建，Quest live 与
+正式任务 manager 也尚未验收。第一阶段 launch 仍使用已验证的 compatibility trajectory
+backend，不冒充正式 Controller Manager。
 
 依赖版本依据 Mink 官方 `pyproject.toml`：
 [Mink 1.1.0 metadata](https://raw.githubusercontent.com/kevinzakka/mink/v1.1.0/pyproject.toml)。

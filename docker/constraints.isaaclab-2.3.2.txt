@@ -1,0 +1,17 @@
+# Compatibility pins observed in the working Isaac Sim 5.1 / Isaac Lab 2.3.2
+# image.  Upstream uses broad lower bounds for the Pinocchio stack; releases
+# after v2.3.2 can otherwise force NumPy 2 and cause unbounded resolver
+# backtracking against Isaac Sim's bundled NumPy 1.26.
+flatdict==4.0.1
+fastapi==0.121.0
+starlette==0.49.1
+ml-dtypes==0.5.4
+pin==2.7.0
+cmeel==0.60.1
+cmeel-boost==1.83.0
+cmeel-urdfdom==3.1.1.1
+pytransform3d==3.16.0
+qpsolvers==4.8.2
+quadprog==0.1.13
+protobuf==7.35.1
+warp-lang==1.15.0

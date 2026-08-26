@@ -2,6 +2,22 @@
 
 本文件只记录有意义的完成结果。精确提交历史、作者和时间以 Git 为准。
 
+## 2026-08-26（本机 Isaac Lab 2.3.2 + Mimic/Robomimic 运行栈）
+
+- 基于 `fasim-isaac:5.1.0` 构建本机备用镜像
+  `fasim-isaac:5.1.0-rm75-lab232`，镜像 ID
+  `sha256:8e66c09751b5eb8b8bd17365905899de91849ab2e8274fb392fa8d0dd1865d54`，
+  大小 17,944,306,036 bytes；4090 尚未部署或切换默认镜像。
+- Isaac Lab 固定 tag v2.3.2 对应提交
+  `37ddf626871758333d6ed89cf64ad702aef127d0`；实际包版本为 Isaac Lab 0.54.2、
+  Isaac Lab Mimic 1.0.16、Robomimic 0.4.0、h5py 3.16.0、Mink 1.1.0、MuJoCo 3.3.6。
+- 镜像构建门禁通过 C++ `isaac_vr` overlay、Mimic S3/HDF5 静态契约和 Mink runtime；
+  独立运行门禁成功导入 `ManagerBasedRLMimicEnv`、Recorder、Dataset、DataGenerator，
+  创建 `SimulationContext`，执行 reset 和一个真实物理步后以 exit 0 正常退出。
+- `pip check` 只剩基础 FASIM 已有的 docstring-parser/usd-core/pyjwt 缺 metadata 与
+  lxml 版本声明冲突；未安装 pip `usd-core` 覆盖 Isaac Sim 内置 `pxr`。正式 S4
+  manager/Gym/RecorderManager 场景任务仍未实现，本轮不宣称 Mimic 环境已经可录制。
+
 ## 2026-08-25（Quest A/B 人工 episode 边界与 HDF5 门禁）
 
 - 参考 `/home/lyj/orin_VR` 的按下沿序号，保持 VRP1 总长 84 bytes：Quest 右 A/B

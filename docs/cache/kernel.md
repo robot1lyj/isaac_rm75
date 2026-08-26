@@ -25,7 +25,7 @@
 - 旧入口、旧脚本和旧 USD 只作 legacy 对照，不是当前默认产品入口。
 - 第一阶段边界：Scout Mini 只作为固定底座，不启用轮驱动、`cmd_vel` 或底盘 articulation 控制；RM75 安装基座沿世界 `+X` 前移 `0.05 m`，USD 与规划 URDF 必须同步。
 - 当前产物：v003 继承 v002 碰撞/材料/ROS 2 契约，新增 `work_ready`、`720×640` 场景相机和 `225×225` 固定外参腕部相机；两张真实 RGB 已人工验收。最终 root `/World/RM75Mount/RM75/root_joint` 为单一 15-DOF articulation；阶段 E 轨迹后端已接通 `/rm75_joint_trajectory_controller/joint_trajectory` → `/joint_command`。
-- 4090 旧派生镜像已通过 Mink/轨迹门禁，Dockerfile 已含 C++ `isaac_vr` overlay；本地 v003 已过 100 次 reset、20/60 Hz 同步、EEF/把手 observation、Quest A=人工成功/B=放弃的 84-byte VRP1 与 HDF5 契约门禁；正式 Isaac Lab manager/Recorder adapter/Quest live 仍未完成。
+- 本机 `fasim-isaac:5.1.0-rm75-lab232` 已过 C++ overlay、Mink、Isaac Lab 2.3.2/Mimic/Robomimic 空场景物理门禁；4090 尚未部署。v003 已过 100 次 reset、20/60 Hz 同步、EEF/把手 observation、Quest A=人工成功/B=放弃与 HDF5 契约；正式 manager/Recorder adapter/Quest live 仍未完成。
 - 旧内容的边界清单见 `docs/legacy/README.md`；迁移完成前不直接删除历史资产。
 - 稳定技术细节与完整命令由 `PROJECT_SETUP.md` 唯一负责。
 

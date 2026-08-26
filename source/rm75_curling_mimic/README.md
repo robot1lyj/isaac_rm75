@@ -41,12 +41,26 @@ RecorderManager adapter。录制、生成、回放必须直接调用同步 `env.
 VRP1 已在右手块 `+33/+34` 携带 A/B 按下沿，C++ 发布成功/放弃 ROS 请求；
 Quest live 与 RecorderManager runtime callback 仍未验收。
 
+本机 `fasim-isaac:5.1.0-rm75-lab232` 已验证可以导入官方 Mimic/Recorder/Dataset/
+DataGenerator 接口，并完成空场景 `SimulationContext reset + 1 physics step`。这只证明
+运行栈可用，不改变上述 S4 边界；4090 镜像仍待部署。
+
 ## 本地门禁
 
 ```bash
 PYTHONPATH=source/rm75_curling_mimic:. \
   python3 -m unittest discover -s tests -v
 python3 scripts/validate_rm75_curling_mimic.py
+
+mkdir -p .cache/isaaclab-runtime/{kit-cache,kit-logs,kit-data}
+docker run --rm --gpus all --network host --user ubuntu \
+  --env HOME=/home/ubuntu --env PYTHONUNBUFFERED=1 \
+  --env ACCEPT_EULA=Y --env PRIVACY_CONSENT=Y \
+  --volume "$PWD/.cache/isaaclab-runtime/kit-cache:/isaac-sim/kit/cache" \
+  --volume "$PWD/.cache/isaaclab-runtime/kit-logs:/isaac-sim/kit/logs" \
+  --volume "$PWD/.cache/isaaclab-runtime/kit-data:/isaac-sim/kit/data" \
+  --entrypoint /isaac-sim/python.sh fasim-isaac:5.1.0-rm75-lab232 \
+  /opt/rm75/scripts/test_rm75_isaaclab_runtime.py
 
 docker run --rm --gpus all --network host --user ubuntu \
   --env HOME=/home/ubuntu --env ACCEPT_EULA=Y --env PRIVACY_CONSENT=Y \
@@ -56,8 +70,9 @@ docker run --rm --gpus all --network host --user ubuntu \
   --scene /workspace/FaSim-Isaac/outputs/gui_assembly/RM75_scout_curling_scene_v003.usd
 ```
 
-前两项不依赖 Isaac Lab；第三项证明 v003 direct-PhysX 生命周期可重复，但仍不能证明
-正式 Isaac Lab task 已实例化。只有完整 manager/Gym/RecorderManager 测试通过后才算 S4。
+前两项不依赖 Isaac Lab；第三项证明官方运行栈和一个物理步可用；第四项证明 v003
+direct-PhysX 生命周期可重复，但都不能证明正式 Isaac Lab task 已实例化。只有完整
+manager/Gym/RecorderManager 测试通过后才算 S4。
 
 ## 官方基准
 

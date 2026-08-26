@@ -4,8 +4,8 @@
 
 - 产品只运行在 Isaac Sim，不开发或验收真机驱动、硬件接口和 sim/real 切换。
 - 当前唯一任务是固定 Scout Mini 上的 RM75 + OmniPicker 操作冰壶手柄。
-- Isaac Sim 固定为 5.1.0；计划接入与其匹配的 Isaac Lab 2.3.2，不跟随 6.0 的
-  `develop/main` API。
+- Isaac Sim 固定为 5.1.0；本机派生镜像已固定并验证 Isaac Lab 2.3.2，不跟随 6.0 的
+  `develop/main` API；4090 部署仍待恢复后完成。
 - VR、Mink 和 ROS 2 控制代码继续保留；旧水果任务入口已从当前工作树移除。
 - 第一阶段已冻结为闭合夹爪抓住把手并稳定保持，不推动、不抬起冰壶；Mimic 开始按
   官方接口落地。
@@ -24,7 +24,7 @@ VR 当前链路见 [`vr_teleop.md`](vr_teleop.md)。
 | IK | `rm75_mink_ik` + `control/rm75_mink_ik*` | 离线模型与派生镜像门禁通过 |
 | 目标合并 | `rm75_target_mux` | 防止夹爪消息续命过期臂目标，单元门禁通过 |
 | 连续目标 | target adapter + trajectory compatibility backend | v002 joint1/夹爪 live 门禁通过 |
-| Mimic 环境 | `source/rm75_curling_mimic/` | S3 接口壳和 S4 reset/step 前置门禁已实现；正式场景 manager/接触 termination/Gym 尚未实现 |
+| Mimic 环境 | `source/rm75_curling_mimic/` | 本机 Isaac Lab/Mimic/Robomimic runtime 已过 1 步物理门禁；S3 壳与 S4 前置门禁已实现，正式 manager/接触 termination/Gym 尚未实现 |
 | 数据录制 | 人工边界状态机 + 官方 HDF5 契约 | A commit/B abort、写盘失败保留、raw/annotated shape 和临时 HDF5 重开已测；RecorderManager/live 回放待接 |
 
 ## 当前可用控制链

@@ -2,6 +2,26 @@
 
 本文件是问题、根因、最终修复和防复发检查项的唯一归属。按问题追加，避免记录长终端输出。
 
+## DEP-20260826-01 Isaac Lab 2.3.2 派生镜像依赖漂移与运行门禁退出阻塞
+
+- 状态：已修复；本机镜像完成固定版本构建、空场景 reset/单步物理和正常退出门禁；
+  4090 部署仍待服务器恢复。
+- 现象：`flatdict` 隔离构建缺 `pkg_resources`；宽松依赖解析到 Pin 4/NumPy 2；Isaac Lab
+  要求 Starlette 0.49.1 而基础镜像 FastAPI 0.115.7 不兼容；Mink 固定的
+  `typing_extensions` 又低于 ONNX 要求。Docker Hub 的 ROS manifest 偶发 EOF，容器内
+  `ubuntu` 无权写默认 Kit cache；空场景完成一步后调用 `SimulationContext.stop()` 会
+  在本机持续高 CPU 阻塞。
+- 根因：官方包的宽松下限与已有 Isaac Sim Python 环境共同解析时会随时间漂移；基础镜像
+  还包含不完整的 pip metadata。`stop()` 会触发 timeline 停止路径，本空场景测试无需它。
+- 修复：固定 Isaac Lab v2.3.2 提交和兼容约束，预装 flatdict，FastAPI/Starlette 固定为
+  `0.121.0/0.49.1`、`ml-dtypes=0.5.4`、`typing-extensions=4.16.0`；ROS builder 固定
+  digest 并 `--pull=false`；Kit cache/log/data 显式挂载给 uid 1000。运行门禁在 reset 和
+  一步 physics 后清 callbacks/instance，再关闭 App，不调用会阻塞的 `stop()`。
+- 防复发：镜像构建必须核验源提交、包版本、`SimulationContext` 真实物理步和干净退出；
+  不以 import-only 或 Docker 管道退出码代替业务成功标记。`pip check` 当前只剩基础镜像
+  既有的 docstring-parser/usd-core/pyjwt/lxml metadata 问题；不得为了补 `usd-core`
+  metadata 覆盖 Isaac Sim 内置 `pxr`。
+
 ## VR-20260825-02 将未使用的 VRP1 预留字节误判为“协议无 A 键”
 
 - 状态：已修正；Quest A/B 人工 episode 边界的本地协议/状态机/HDF5 门禁通过。
