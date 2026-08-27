@@ -1,0 +1,39 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    documentation = "Runtime overlay: replace RM75 link4 mesh collider with a conservative capsule."
+)
+
+def Xform "World" (
+    prepend references = @../outputs/gui_assembly/RM75_scout_curling_scene_v003.usd@</World>
+)
+{
+    over "RM75Mount"
+    {
+        over "RM75"
+        {
+            over "link4"
+            {
+                over "collisions" (
+                    active = false
+                )
+                {
+                }
+
+                def Capsule "runtime_collision_proxy" (
+                    prepend apiSchemas = ["PhysicsCollisionAPI"]
+                )
+                {
+                    token axis = "Z"
+                    float3[] extent = [(-0.012, -0.012, -0.017), (0.012, 0.012, 0.017)]
+                    double height = 0.01
+                    bool physics:collisionEnabled = 1
+                    double radius = 0.012
+                    token visibility = "invisible"
+                    double3 xformOp:translate = (0.00325, 0.008, 0.0443)
+                    uniform token[] xformOpOrder = ["xformOp:translate"]
+                }
+            }
+        }
+    }
+}
