@@ -30,8 +30,7 @@ from .posture_ik_action import PostureDifferentialInverseKinematicsActionCfg
 
 
 DEFAULT_SCENE_USD = (
-    "/workspace/FaSim-Isaac/outputs/gui_assembly/"
-    "RM75_scout_curling_scene_v003.usd"
+    "/workspace/FaSim-Isaac/scenes/rm75_curling_runtime.usda"
 )
 
 
@@ -59,6 +58,12 @@ WORK_READY_RAD = {
     "wide3_joint": 0.0,
 }
 
+# The source USD's 600000/60000 gains saturated the physical 10--60 Nm effort
+# limits in the live downward gate.  This local runtime override was measured
+# on the 4060 Ti scene; the USD and its effort limits remain unchanged.
+ARM_CONTROL_STIFFNESS = 4000.0
+ARM_CONTROL_DAMPING = 40.0
+
 
 @configclass
 class Rm75CurlingSceneCfg(InteractiveSceneCfg):
@@ -84,8 +89,8 @@ class Rm75CurlingSceneCfg(InteractiveSceneCfg):
         actuators={
             "arm": ImplicitActuatorCfg(
                 joint_names_expr=["joint[1-7]"],
-                stiffness=None,
-                damping=None,
+                stiffness=ARM_CONTROL_STIFFNESS,
+                damping=ARM_CONTROL_DAMPING,
             ),
             "gripper_drive": ImplicitActuatorCfg(
                 joint_names_expr=["gripper_joint"],
@@ -138,6 +143,11 @@ class Rm75CurlingSceneCfg(InteractiveSceneCfg):
         filter_prim_paths_expr=[
             "{ENV_REGEX_NS}/Task/CurlingStonePlacement/Stone"
         ],
+    )
+    arm_contact = ContactSensorCfg(
+        prim_path="{ENV_REGEX_NS}/Task/RM75Mount/RM75/link[1-7]",
+        update_period=0.0,
+        history_length=1,
     )
 
 

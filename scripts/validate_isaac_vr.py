@@ -181,8 +181,41 @@ def main() -> int:
             "except BaseException",
             "os._exit(1)",
             "RM75_VR_IDLE_HOLD_OK",
+            "RM75_VR_NO_AUTO_RESET_OK",
+            "cfg.terminations.time_out = None",
+            "cfg.terminations.stone_below_ground = None",
+            "RM75_VR_INPUT_STALE_HOLD state=paused reset=false",
+            '"arm_joint_pos_rad": arm_joint_positions',
+            '"arm_joint_target_rad": arm_joint_targets',
+            '"arm_joint_effort_nm": arm_joint_efforts',
+            '"arm_contact_force_n": arm_contact_forces',
+            '"jacobian_min_singular"',
             "pose_target_action(hold_target",
         ),
+    )
+    require_tokens(
+        ROOT / "scripts/test_rm75_vr_live_ros.py",
+        (
+            "RM75_VR_LIVE_ROS_OK",
+            'target.header.frame_id = "base_footprint"',
+            'node.status.get("state") != "paused"',
+            "node.abort_pub.publish(abort)",
+            "minimum_downward_m = max(0.01, args.down_m - 0.005)",
+        ),
+    )
+    require_tokens(
+        ROOT / "scenes/rm75_curling_runtime.usda",
+        (
+            "RM75_scout_curling_scene_v003.usd",
+            'over "collisions"',
+            "active = false",
+            'def Capsule "runtime_collision_proxy"',
+            "double radius = 0.012",
+        ),
+    )
+    require_tokens(
+        ROOT / "scripts/run_rm75_vr_reset_runtime.sh",
+        ("scenes/rm75_curling_runtime.usda",),
     )
     dockerfile = ROOT / "docker/Dockerfile.fasim-isaac-rm75"
     if dockerfile.is_file():
@@ -203,6 +236,11 @@ def main() -> int:
         py_compile.compile(
             str(ROOT / "scripts/run_rm75_vr_reset_runtime.py"),
             cfile=str(Path(directory) / "run_rm75_vr_reset_runtime.pyc"),
+            doraise=True,
+        )
+        py_compile.compile(
+            str(ROOT / "scripts/test_rm75_vr_live_ros.py"),
+            cfile=str(Path(directory) / "test_rm75_vr_live_ros.pyc"),
             doraise=True,
         )
     print(

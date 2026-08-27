@@ -23,7 +23,14 @@ Scout、冰壶和地面不跟随移动。固定关节继续连接 Scout `base_li
 子树并随 link7 运动；不得按冰壶位置动态 look-at。两路相机必须同时通过真实像素检查，
 静态 Prim 路径、位姿或非空数组都不能单独作为构图验收。
 
+正式运行入口是受 Git 管理的 `scenes/rm75_curling_runtime.usda`。它引用 outputs 中的 v003，
+停用 link4 原 mesh collider，并用半径 `0.012 m`、柱段高度 `0.01 m` 的 Capsule 代理替换。
+原因是原 collider 在无视觉接触时仍对 link4 产生约 `380 N` 阻力，导致关节 effort 饱和且
+末端无法下降；代理层下 15 cm ROS 下行实测无接触力、末端误差 `0.52 mm`。视觉 mesh、
+关节、质量和源 USD 均不修改；后续底盘避障仍以 planning URDF 的 primitive 几何为准。
+
 官方装配原则与本项目静态/播放门禁见：
 
 - [Isaac Sim 5.1 Robot Assembler](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/robot_setup/assemble_robots.html)
 - [Isaac Sim 5.1 Physics Simulation Fundamentals](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/physics/simulation_fundamentals.html)
+- [Isaac Sim 5.1 Contact Sensor](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/sensors/isaacsim_sensors_physics_contact.html)

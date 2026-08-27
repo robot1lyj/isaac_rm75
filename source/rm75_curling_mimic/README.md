@@ -22,7 +22,8 @@ episode 的终点，不需要人为添加一个用于切段的尾部信号；环
 ## S4 当前状态
 
 环境已注册为 Gym task，并以 Isaac Lab 2.3.2 的 `ManagerBasedRLMimicEnv` 实际加载
-v003。当前 manager 已包含单环境 scene、带 `work_ready` 零空间姿态正则的 7D relative
+受 Git 管理的 runtime layer（引用 v003 并替换错误的 link4 collider）。当前 manager 已包含
+单环境 scene、带 `work_ready` 零空间姿态正则的 7D relative
 D-IK + binary gripper action、
 reset、timeout、state observation 和冰壶掉落 termination。双指 ContactSensor 分别绑定
 `narrow3_Link`、`wide3_Link`，只过滤冰壶 Stone；抓持质量信号要求双指接触、闭合、
@@ -48,7 +49,8 @@ RecorderManager adapter、真实 HDF5 导出和回放也未实现。录制、生
 
 采集状态机和 HDF5 字段见 `docs/core/04_collection_state_and_dataset.md`。当前 84-byte
 VRP1 已在右手块 `+33/+34` 携带 A/B 按下沿，C++ 发布成功/放弃 ROS 请求；
-Quest live 与 RecorderManager runtime callback 仍未验收。
+15 cm 下行、断流无限持位及重复序号 B 已通过 ROS live；Quest 按键与 RecorderManager
+runtime callback 仍未验收。
 
 本机 `fasim-isaac:5.1.0-rm75-lab232` 已验证官方 Mimic/Recorder/Dataset/DataGenerator
 接口、空场景物理步和上述 v003 manager 闭环。Quest、Recorder 和真实抓持仍待 live 验收。

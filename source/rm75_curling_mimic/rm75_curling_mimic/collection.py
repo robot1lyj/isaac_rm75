@@ -68,24 +68,21 @@ class OperatorEpisodeEvent:
 class OperatorEventLatch:
     """Bridge asynchronous ROS A/B events into one synchronous env-step event.
 
-    Repeated sequence numbers are ignored.  If A and B arrive before the next
-    environment step, abort wins so an operator can always prevent a bad demo
-    from being exported.  The runtime calls ``pop()`` only at a completed
+    Every ROS message is a new button edge.  Sequence values are diagnostic
+    uint8 counters only: a browser or mapper restart may legitimately begin at
+    the same value used by an earlier session.  If A and B arrive before the
+    next environment step, abort wins so an operator can always prevent a bad
+    demo from being exported.  The runtime calls ``pop()`` only at a completed
     ``env.step`` boundary.
     """
 
     def __init__(self) -> None:
-        self._last_commit_sequence: int | None = None
-        self._last_abort_sequence: int | None = None
         self._pending: OperatorEpisodeEvent | None = None
         self._lock = Lock()
 
     def push_commit(self, sequence: int) -> bool:
         value = self._sequence(sequence)
         with self._lock:
-            if value == self._last_commit_sequence:
-                return False
-            self._last_commit_sequence = value
             if self._pending is None:
                 self._pending = OperatorEpisodeEvent(CollectionEvent.COMMIT_SUCCESS, value)
             return True
@@ -93,9 +90,6 @@ class OperatorEventLatch:
     def push_abort(self, sequence: int) -> bool:
         value = self._sequence(sequence)
         with self._lock:
-            if value == self._last_abort_sequence:
-                return False
-            self._last_abort_sequence = value
             self._pending = OperatorEpisodeEvent(CollectionEvent.ABORT, value)
             return True
 

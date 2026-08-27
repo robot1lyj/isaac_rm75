@@ -1,6 +1,7 @@
 # RM75 冰壶 VR 遥操作架构
 
-状态：Quest 方向、Trigger、静止保持与低延迟手感已通过；1:1 scale 和 B reset 待操作者复测。
+状态：Quest 方向、Trigger、静止保持与低延迟手感已通过；15 cm 下行、断流无限持位和 B
+reset 已通过 ROS live 门禁，Quest 按键仍需操作者复测。
 
 ## 决策
 
@@ -90,12 +91,16 @@ C++ IK 或 ROS 2 composition；当前 Python Mink 不能直接做 C++ intra-proc
   向右对应机器人 `-Y`，向上对应机器人 `+Z`。只消除 yaw，不把头部俯仰/侧倾带入机器人。
 - 第一次按 grip 时用最新 `/rm75/ee_pose` 建锚，第一帧等于当前末端位姿，不跳变。
 - 松 grip 或输入超过 `0.25 s` 后清锚；末端 FK 超过 `0.25 s` 不允许建锚。
+- 采集 runtime 对 stale 输入只 PAUSE 并锁存末端目标，关闭自动 episode termination；等待
+  任意时长都不 reset，只有新的 B 事件会 reset。
 - trigger 只更新夹爪目标，不能单独刷新臂部 watchdog。
 - 夹爪单独目标立即穿过 mux；机械臂或夹爪目标超时后，控制器保持最后一次已发送位置，
   不再用受重力/接触影响的测量值反写目标，避免位置驱动目标逐步漂移。
 - 只消费最新帧，不在网络恢复后重放积压动作。
 - 右 A/B 只在 `未按→按下` 时增加 `uint8` 序号；首帧只建基线，长按不重复，
   `255→0` 可观测，浏览器重载序号回零不会触发幽灵事件。
+- runtime 不跨会话按数值去重序号；mapper 已保证一条 ROS 消息对应一个按下沿，因此重连
+  后即使第一个 B 恰好复用旧序号也必须生效。
 - A/B 只发布中性采集请求；VR 包不 reset USD、不判断任务成功、不写 HDF5。
 - B 发布后 mapper 立即清锚；必须观察到新的 Grip release，下一次 press 才能重新建锚。
 - Grip 第一次有效按下由 runtime 开始 episode；松开只停运动/清锚，不自动 reset。

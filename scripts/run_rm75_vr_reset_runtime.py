@@ -57,6 +57,7 @@ INPUT_TIMEOUT_S = 0.25
 MAX_POSITION_ACTION_M = 0.03
 MAX_ROTATION_ACTION_RAD = 0.20
 IDLE_HOLD_STEPS = 200
+NO_AUTO_RESET_STEPS = 700
 IDLE_EEF_DRIFT_LIMIT_M = 5.0e-4
 IDLE_JOINT_DRIFT_LIMIT_RAD = 2.0e-3
 RESET_ERROR_LIMITS = {
@@ -384,9 +385,10 @@ def main() -> int:
     cfg = Rm75CurlingHandleGraspMimicEnvCfg()
     cfg.scene.num_envs = 1
     cfg.sim.device = "cuda:0"
-    # READY time must not expire while the operator is putting on the Quest.
-    # Recorder mode will own its explicit per-episode duration separately.
-    cfg.episode_length_s = 3600.0
+    # Manual teleoperation has no automatic episode boundary. Only the
+    # operator B event resets this reset-only runtime; transport loss holds.
+    cfg.terminations.time_out = None
+    cfg.terminations.stone_below_ground = None
     cfg.viewer.eye = (1.25, 1.10, 0.95)
     cfg.viewer.lookat = (0.42, 0.0, 0.28)
     cfg.viewer.resolution = (ARGS.width, ARGS.height)
@@ -395,6 +397,10 @@ def main() -> int:
     gate = GripRearmGate()
     audit = ResetAudit()
     robot = env.scene["robot"]
+    from isaacsim.sensors.physics import _sensor
+
+    contact_sensor_interface = _sensor.acquire_contact_sensor_interface()
+    link4_path = "/World/envs/env_0/Task/RM75Mount/RM75/link4"
     reset_count = 0
     gripper_barrier = 0
     observation = None
@@ -520,6 +526,75 @@ def main() -> int:
             if not gate.observe(grip_active=True, sequence=snapshot.grip_sequence):
                 raise RuntimeError("Grip gate did not re-arm after release and re-press")
 
+            # Prove that the arm can move downward, then hold that lower pose
+            # for longer than the task config's former 30 s episode limit.
+            machine.dispatch(CollectionEvent.START)
+            before_down = env.get_robot_eef_pose(CONTRACT.eef_name).clone()
+            down = torch.zeros((1, CONTRACT.action_dim), device=env.device)
+            down[:, 2] = -0.005
+            down[:, -1] = 1.0
+            for _ in range(10):
+                observation, _, terminated, truncated, _ = env.step(down)
+                if bool(torch.any(terminated)) or bool(torch.any(truncated)):
+                    raise RuntimeError("teleop environment terminated during downward audit")
+            after_down = env.get_robot_eef_pose(CONTRACT.eef_name).clone()
+            downward_motion = float(
+                (before_down[:, 2, 3] - after_down[:, 2, 3]).max()
+            )
+            if downward_motion < 0.02:
+                raise RuntimeError(
+                    f"downward EEF audit failed: moved={downward_motion:.9g} m"
+                )
+            machine.dispatch(CollectionEvent.STOP)
+            reset_before_hold = reset_count
+            hold_target = after_down.detach().clone()
+            for _ in range(20):
+                observation, _, terminated, truncated, _ = env.step(
+                    pose_target_action(hold_target, open_gripper)
+                )
+                if bool(torch.any(terminated)) or bool(torch.any(truncated)):
+                    raise RuntimeError("teleop environment terminated while settling")
+            lower_pose_reference = env.get_robot_eef_pose(CONTRACT.eef_name).clone()
+            settled_downward_motion = float(
+                (before_down[:, 2, 3] - lower_pose_reference[:, 2, 3]).max()
+            )
+            if settled_downward_motion < 0.02:
+                raise RuntimeError(
+                    "downward EEF pose did not survive settling: "
+                    f"moved={settled_downward_motion:.9g} m"
+                )
+            lower_pose_max_drift = 0.0
+            for _ in range(NO_AUTO_RESET_STEPS):
+                observation, _, terminated, truncated, _ = env.step(
+                    pose_target_action(hold_target, open_gripper)
+                )
+                if bool(torch.any(terminated)) or bool(torch.any(truncated)):
+                    raise RuntimeError("teleop environment has an automatic episode boundary")
+                lower_pose_max_drift = max(
+                    lower_pose_max_drift,
+                    float(
+                        torch.linalg.vector_norm(
+                            env.get_robot_eef_pose(CONTRACT.eef_name)[:, :3, 3]
+                            - lower_pose_reference[:, :3, 3],
+                            dim=-1,
+                        ).max()
+                    ),
+                )
+            if reset_count != reset_before_hold:
+                raise RuntimeError("teleop transport pause caused an automatic reset")
+            if lower_pose_max_drift > IDLE_EEF_DRIFT_LIMIT_M:
+                raise RuntimeError(
+                    f"lower pose hold drifted: {lower_pose_max_drift:.9g} m"
+                )
+            print(
+                "RM75_VR_NO_AUTO_RESET_OK "
+                f"simulated_s={NO_AUTO_RESET_STEPS * STEP_PERIOD_S:.1f} "
+                f"downward_m={settled_downward_motion:.9g} "
+                f"hold_max_m={lower_pose_max_drift:.9g} "
+                f"reset_count={reset_count} state={machine.state.value}",
+                flush=True,
+            )
+
             for sequence in range(1, ARGS.auto_reset_count + 1):
                 move = torch.zeros((1, CONTRACT.action_dim), device=env.device)
                 move[:, 0] = 0.01
@@ -537,7 +612,9 @@ def main() -> int:
                 if moved < 1.0e-5:
                     raise RuntimeError("pre-reset IK action did not move the EEF")
                 message = UInt8()
-                message.data = sequence % 256
+                # Re-use one value deliberately: a Quest/browser reconnect may
+                # restart its diagnostic uint8 counter at a previous value.
+                message.data = 1
                 bridge.test_abort_pub.publish(message)
                 deadline = time.monotonic() + 2.0
                 operator_event = None
@@ -556,6 +633,9 @@ def main() -> int:
                 "auto_play": env.sim.is_playing(),
                 "fixed_seed": FIXED_SEED,
                 "grip_rearm_gate": True,
+                "automatic_reset": False,
+                "downward_motion_m": settled_downward_motion,
+                "no_auto_reset_simulated_s": NO_AUTO_RESET_STEPS * STEP_PERIOD_S,
                 "idle_hold_steps": IDLE_HOLD_STEPS,
                 "idle_hold_max_error": {
                     "eef_m": idle_eef_max,
@@ -620,14 +700,12 @@ def main() -> int:
                 and machine.state is CollectionState.RECORDING
             ):
                 machine.dispatch(CollectionEvent.STOP)
-            elif not grip_fresh and machine.state in (
-                CollectionState.RECORDING,
-                CollectionState.PAUSED,
-            ):
-                machine.dispatch(CollectionEvent.TIMEOUT)
-                perform_reset()
-                next_tick = time.monotonic()
-                continue
+            elif not grip_fresh and machine.state is CollectionState.RECORDING:
+                machine.dispatch(CollectionEvent.STOP)
+                print(
+                    "RM75_VR_INPUT_STALE_HOLD state=paused reset=false",
+                    flush=True,
+                )
 
             action, hold_target = live_action(
                 snapshot,
@@ -639,13 +717,9 @@ def main() -> int:
             observation, _, terminated, truncated, _ = env.step(action)
             bridge.publish_eef(observation)
             if bool(torch.any(terminated)) or bool(torch.any(truncated)):
-                if machine.state in (CollectionState.RECORDING, CollectionState.PAUSED):
-                    machine.dispatch(CollectionEvent.TIMEOUT)
-                else:
-                    machine.dispatch(CollectionEvent.RESET)
-                perform_reset()
-                next_tick = time.monotonic()
-                continue
+                raise RuntimeError(
+                    "unexpected termination in no-auto-reset teleoperation runtime"
+                )
 
             if now >= next_writer_check:
                 writers = forbidden_writers(bridge)
@@ -655,6 +729,58 @@ def main() -> int:
                     )
                 next_writer_check = now + 1.0
             if now - last_status >= 0.5:
+                arm_joint_positions = {
+                    name: float(robot.data.joint_pos[0, index])
+                    for index, name in enumerate(robot.joint_names)
+                    if name.startswith("joint") and name[5:].isdigit()
+                }
+                arm_action_term = env.action_manager.get_term("arm_action")
+                arm_joint_targets = {
+                    name: float(arm_action_term.last_joint_pos_des[0, index])
+                    for index, name in enumerate(arm_action_term._joint_names)
+                }
+                arm_joint_efforts = {
+                    name: float(robot.data.applied_torque[0, joint_id])
+                    for name, joint_id in zip(
+                        arm_action_term._joint_names, arm_action_term._joint_ids
+                    )
+                }
+                arm_contact = env.scene["arm_contact"]
+                arm_contact_forces = {
+                    name: float(force)
+                    for name, force in zip(
+                        arm_contact.body_names,
+                        torch.linalg.vector_norm(
+                            arm_contact.data.net_forces_w[0], dim=-1
+                        ),
+                    )
+                }
+                link4_raw_contacts = contact_sensor_interface.get_rigid_body_raw_data(
+                    link4_path
+                )
+                link4_contact_pairs = sorted(
+                    {
+                        "{} <-> {}".format(
+                            contact_sensor_interface.decode_body_name(
+                                int(contact["body0"])
+                            ),
+                            contact_sensor_interface.decode_body_name(
+                                int(contact["body1"])
+                            ),
+                        )
+                        for contact in link4_raw_contacts
+                    }
+                )
+                jacobian_singular_values = torch.linalg.svdvals(
+                    arm_action_term._compute_frame_jacobian()
+                )[0]
+                target_error_m = float(
+                    torch.linalg.vector_norm(
+                        hold_target[:, :3, 3]
+                        - env.get_robot_eef_pose(CONTRACT.eef_name)[:, :3, 3],
+                        dim=-1,
+                    ).max()
+                )
                 bridge.publish_status(
                     {
                         "state": machine.state.value,
@@ -663,6 +789,16 @@ def main() -> int:
                         "grip_active": snapshot.grip_active if grip_fresh else False,
                         "sole_articulation_writer": True,
                         "recorder_enabled": False,
+                        "automatic_reset": False,
+                        "arm_joint_pos_rad": arm_joint_positions,
+                        "arm_joint_target_rad": arm_joint_targets,
+                        "arm_joint_effort_nm": arm_joint_efforts,
+                        "arm_contact_force_n": arm_contact_forces,
+                        "link4_contact_pairs": sorted(link4_contact_pairs),
+                        "eef_target_error_m": target_error_m,
+                        "jacobian_min_singular": float(
+                            jacobian_singular_values.min()
+                        ),
                     }
                 )
                 last_status = now

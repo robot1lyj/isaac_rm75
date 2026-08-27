@@ -25,14 +25,16 @@
 第一阶段产品为固定 Scout Mini + RM75 七轴机械臂 + OmniPicker + D405 + 原尺寸冰壶。
 Scout 只作底座，不启用轮驱动；任务只闭合夹爪抓住把手并保持，不推动或抬起冰壶。
 
-当前场景：
+源场景与正式运行层：
 
 ```text
-宿主机：/storage1t/isaac_sim/outputs/gui_assembly/RM75_scout_curling_scene_v003.usd
-容器内：/workspace/FaSim-Isaac/outputs/gui_assembly/RM75_scout_curling_scene_v003.usd
+源场景：/storage1t/isaac_sim/outputs/gui_assembly/RM75_scout_curling_scene_v003.usd
+运行层：/storage1t/isaac_sim/scenes/rm75_curling_runtime.usda
+容器运行层：/workspace/FaSim-Isaac/scenes/rm75_curling_runtime.usda
 ```
 
-`outputs/` 不进 Git。场景必须由当前提交的脚本生成，生成后执行：
+`outputs/` 不进 Git。v003 必须由当前提交的脚本生成；受 Git 管理的运行层引用 v003，停用
+错误阻挡下行的 link4 mesh collider，并换成小型 Capsule 代理。生成源场景后执行：
 
 ```bash
 python3 scripts/validate_rm75_scout_curling_scene_v002.py \
@@ -47,6 +49,8 @@ python3 scripts/validate_rm75_scout_curling_scene_v002.py \
 - `joint7` 仿真校准值 `0.115 m`；
 - Scout 与机械臂由 fixed joint 连接；冰壶与地面是独立物理对象；
 - OmniPicker 与 D405 支架属于末端组件，不能创建第二个 articulation root。
+- 采集 runtime 把七轴 position drive 覆盖为 stiffness/damping `4000/40`，保留 USD 的
+  `10~60 N·m` effort limits；源 USD 仍是 `600000/60000`，不要在 GUI 中回写该覆盖值。
 
 规划模型位于 `models/rm75_scout_planning/`。USD、URDF 的
 `scout_to_rm75_mount` 和 `planning_scene.json` 必须同步表达 `+0.05 m`；底盘/支架使用
@@ -141,7 +145,7 @@ origin 配置 Quest 浏览器可信例外。
 - Trigger：开合 OmniPicker。
 - 坐标：进入 VR 时面对机器人 `+X`；向前/向右/向上分别映射为机器人
   `+X/-Y/+Z`。退出再进入 VR 会重新标定 yaw。
-- 超时/未连接：锁存最后末端目标，不用测量值连续反写目标；七轴 D-IK 的冗余自由度通过
+- 超时/未连接：锁存最后末端目标并进入 PAUSED，不 reset；不用测量值连续反写目标。七轴 D-IK 的冗余自由度通过
   Jacobian 零空间姿态正则趋向 `work_ready`，不能用相对零动作代替持位。
 - 响应：mapper `translation_scale=1.0`，即手柄平移与目标平移 1:1；安全单步位移/旋转仍在
   runtime 中限制为 `0.03 m / 0.20 rad`。
@@ -149,9 +153,9 @@ origin 配置 Quest 浏览器可信例外。
 - 右 B：丢弃当前 episode 并 reset。
 - 每次 reset：清除 mapper 锚点并锁住动作；只有收到 reset 之后的新 Grip 松开帧，再重新
   按下 Grip，才允许机械臂和夹爪继续动作。
-- 同一步 A/B 冲突：B 优先；连接超时 `0.25 s` 后旧目标不得重放。
-- reset-only 的 READY 上限为 `3600 s`，避免操作者佩戴 Quest 时被默认 30 s timeout 清场；
-  正式 Recorder 的每条 episode 时限后续独立配置。
+- 同一步 A/B 冲突：B 优先；连接超时 `0.25 s` 后旧目标不得重放，也不得自动 reset。
+- reset-only runtime 已关闭 `time_out` 和石体掉落自动 termination，没有 READY 或 episode
+  时限。只有 B 能丢弃并 reset；A 在 Recorder 接通前仍明确忽略。
 
 动作是 `base_footprint` 下的相对末端 6D + 1D gripper；20 Hz action，每个 action 对应
 3 个 60 Hz PhysX step。正式 HDF5 由 RecorderManager 写入，具体字段见
@@ -190,7 +194,15 @@ ACCEPT_EULA=Y ISAACSIM_GUI_MODE=headless RM75_AUTO_RESET_COUNT=10 \
 ```
 
 放行标志是 `RM75_VR_RESET_RUNTIME_OK`；当前基线为 10 个 B reset、累计 11 次 reset audit，
-EEF、冰壶和 15 个关节的最大误差均为 0。
+EEF、冰壶和 15 个关节的最大误差均为 0；另包含下行后 35 s 仿真保持且不自动 reset。
+
+local runtime 运行后，可在同一容器用真实 ROS 话题验证 15 cm 下行、断流保持和重复 B：
+
+```bash
+docker exec rm75-isaac-sim bash -lc \
+  'source /opt/ros/jazzy/setup.bash && ROS_LOCALHOST_ONLY=1 python3 \
+  /workspace/FaSim-Isaac/scripts/test_rm75_vr_live_ros.py --down-m 0.15 --drive-s 5.0'
+```
 
 单进程 ROS Bridge → PhysX 执行端门禁（脚本会在需要时用 Isaac 内置 Jazzy 环境自重启；
 不要手工 source 系统 `/opt/ros/jazzy`）：

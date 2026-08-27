@@ -46,7 +46,8 @@ python3 scripts/validate_isaac_vr.py
 python3 scripts/validate_rm75_image.py
 ```
 
-当前采集/reset-only 入口会自己加载 v003、启动 timeline 并进入固定 `work_ready`，禁止再
+当前采集/reset-only 入口会自己加载受 Git 管理的 runtime layer（引用 v003）、启动 timeline
+并进入固定 `work_ready`，禁止再
 手工打开 USD 或点 Play：
 
 ```bash
@@ -68,6 +69,7 @@ Quest Browser 打开 `http://<HOST_LAN_IP>:8080`，页面 WebSocket 填
 `ws-direct://<HOST_LAN_IP>:8443`，严格执行
 [VR live 验收清单](docs/core/03_vr_teleop_readiness.md)。项目沿用参考实现的 HTTP，不生成
 TLS 证书。每次 reset 后必须先松开一次右 Grip，再重新按下；右 B 执行真实环境 reset。
+松 Grip、断流和等待任意时长都只会持位，不会自动跳回，当前没有 episode 时限。
 
 `run_rm75_vr_reset_runtime.sh` 默认 local `1280×720`。通用空 Stage 入口
 `run_isaac_gui.sh` 仍保留 WebRTC 模式，供远程装配/诊断使用，但不作为数据采集入口：
@@ -98,7 +100,8 @@ outputs/                         可再生成场景、截图和数据，不进 G
 ## 当前完成与下一步
 
 已完成 v003、双相机样图、VR 遥操作、状态机/HDF5 schema、单环境 manager，以及
-reset-only runtime 的自动加载、自动 Play、10 次 ROS B 重置和 Grip 重武装门禁。下一步是
+reset-only runtime 的自动加载、自动 Play、15 cm 下行、无时限断流持位、重复序号 B 重置
+和 Grip 重武装门禁。下一步是
 本机 Quest 验收 B/reset，再接 RecorderManager：先录 1 条、落盘重开并回放，再累计 10 条
 成功示教；未完成回放前不启动 Mimic 生成。
 

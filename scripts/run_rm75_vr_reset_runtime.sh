@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# 唯一正式 VR reset-only 入口：自动加载 v003、自动 Play，并由 Isaac Lab 独占机器人。
+# 唯一正式 VR reset-only 入口：自动加载 runtime layer、自动 Play，并由 Isaac Lab 独占机器人。
 # 本脚本不启动 Quest mapper；运行后在另一个终端执行 start_rm75_vr_reset_stack.sh。
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -9,8 +9,16 @@ IMAGE="${FASIM_IMAGE:-fasim-isaac:5.1.0-rm75-lab232}"
 CONTAINER_NAME="${FASIM_CONTAINER_NAME:-rm75-isaac-sim}"
 CACHE_ROOT="$REPO_ROOT/.cache/isaac-sim"
 OUTPUT_ROOT="$REPO_ROOT/outputs/gui_assembly"
-SCENE_HOST="$OUTPUT_ROOT/RM75_scout_curling_scene_v003.usd"
-SCENE_CONTAINER="/workspace/FaSim-Isaac/outputs/gui_assembly/RM75_scout_curling_scene_v003.usd"
+SCENE_HOST="${RM75_SCENE_HOST:-$REPO_ROOT/scenes/rm75_curling_runtime.usda}"
+case "$SCENE_HOST" in
+    "$REPO_ROOT"/*)
+        SCENE_CONTAINER="/workspace/FaSim-Isaac/${SCENE_HOST#"$REPO_ROOT"/}"
+        ;;
+    *)
+        echo "RM75_SCENE_HOST 必须位于仓库内: $SCENE_HOST" >&2
+        exit 3
+        ;;
+esac
 MODE="${ISAACSIM_GUI_MODE:-local}"
 WIDTH="${ISAACSIM_GUI_WIDTH:-1280}"
 HEIGHT="${ISAACSIM_GUI_HEIGHT:-720}"
@@ -24,7 +32,7 @@ usage() {
     ./scripts/run_rm75_vr_reset_runtime.sh
 
 说明：
-  local（默认）自动加载 v003、自动 Play、固定 work_ready reset，不手工打开 USD。
+  local（默认）自动加载 runtime layer、自动 Play、固定 work_ready reset，不手工打开 USD。
   headless 用于自动化 reset 门禁；RM75_AUTO_RESET_COUNT>0 时完成后自动退出。
   live 运行后，另开终端执行 ./scripts/start_rm75_vr_reset_stack.sh。
   采集模式禁止运行 start_isaac_vr_stack.sh 的默认 Mink/trajectory 控制链。
@@ -54,7 +62,7 @@ if [ "${ACCEPT_EULA:-}" != "Y" ]; then
     exit 2
 fi
 if [ ! -f "$SCENE_HOST" ]; then
-    echo "缺少 v003 场景: $SCENE_HOST" >&2
+    echo "缺少运行场景层: $SCENE_HOST" >&2
     exit 3
 fi
 if ! docker image inspect "$IMAGE" >/dev/null 2>&1; then

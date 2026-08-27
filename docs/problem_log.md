@@ -2,6 +2,23 @@
 
 本文只保留会影响 4060 Ti VR 采集和后续 Mimic 的问题。旧环境事故由 Git 历史追溯。
 
+## VR-20260827-05 下行受阻、断流自动复位和重连首个 B 丢失
+
+- 状态：已修复并通过 ROS live；Quest 手柄待操作者复测。
+- 症状：末端难以下降；停动一段时间自行回 `work_ready`；浏览器/mapper 重连后的第一次 B
+  可能无反应。
+- 证据：旧 link4 mesh collider 在无可见接触时产生约 `380 N` 接触力，关节 2 达到
+  `60 N·m` effort 上限；日志中的自动 reset 与 `VR input timed out` 同时发生；测试进程先用
+  `seq=1` 后，重启的 Quest 第一次 B 也发 `seq=1`，被跨会话数值去重。
+- 根因：link4 碰撞网格过大/错误；runtime 把 `0.25 s` 输入 stale 当作 TIMEOUT reset；A/B
+  latch 错把 uint8 诊断序号当成全局唯一事件 ID。
+- 修复：新增 `scenes/rm75_curling_runtime.usda`，以小型 Capsule 替换 link4 collider；手动
+  runtime 关闭 `time_out`/掉落 termination，stale 只 PAUSE 并锁存目标；每条 mapper ROS
+  A/B 消息都视为一个新按下沿，序号只作诊断。
+- 防复发：ROS live 必须请求下降 `0.15 m`、允许误差 `5 mm`，停发 2 s 不 reset 且漂移
+  `<2 mm`；随后用相同 `seq=1` 连续两次 B，两次 reset 都必须完成。等待时长不能作为 reset
+  条件。
+
 ## VR-20260827-04 无 VR 输入时七轴姿态下坠
 
 - 状态：已修复并通过无头门禁；Quest GUI 待操作者复测。

@@ -2,6 +2,21 @@
 
 当前文件只保留本机 4060 Ti 主线的有效验证。旧阶段的精确记录由 Git 历史追溯。
 
+## 2026-08-27：VR 下行、无时限持位与 B 重连修复
+
+- 从用户日志定位到 stale 输入每约 30 s 触发 TIMEOUT reset；同时复现浏览器重连后的
+  `seq=1` 与旧会话重复，导致第一次 B 被 latch 吞掉。runtime 现关闭所有自动 termination，
+  stale 只进入 PAUSED；ROS A/B 每条消息独立消费。
+- 原 link4 mesh collider 下行时接触力约 `380 N`；半径 `0.022 m` Capsule 仍有约 `237 N`，
+  只能下降 `0.137671 m`。最终 runtime layer 使用半径 `0.012 m`、柱段高 `0.01 m` Capsule。
+- 最终进程间 ROS live 请求下降 `0.15 m`，实测 `0.150481 m`，末端目标误差
+  `0.000522 m`，link1..7 接触力均为 0，Jacobian 最小奇异值 `0.1240`；停发输入 2 s 后
+  漂移 `0.0000043 m`、状态 PAUSED、reset_count 不变。
+- 同一 live 测试随后两次发送完全相同的 B `seq=1`，reset_count 从 1 到 3，两次均生效。
+- 自动门禁另保持下移姿态 35 s 仿真时间，确认没有 episode 时限或隐式 reset。
+- 派生镜像重建为 `sha256:7ce1095a89cb...`；镜像内场景层、VR/Mimic validator、ROS Jazzy
+  import/launch 和 Mink 1.1.0 runtime 全部通过。
+
 ## 2026-08-27：reset-only 七轴静止保持修复
 
 - 原 runtime 无 VR 输入静置 10 s 时末端漂移 `0.180 mm`，但冗余关节最大漂移

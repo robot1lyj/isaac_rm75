@@ -13,6 +13,8 @@ docs
 tests
 *.usd
 *.usda
+!scenes/
+!scenes/rm75_curling_runtime.usda
 *.h5
 *.mp4
 *.zip

@@ -69,15 +69,18 @@ mux、target adapter 或 trajectory backend。项目沿用参考实现的 HTTP�
 3. 静止时首次 Grip 的 mapper 输出等于当前 EEF，不发生跳变。
 4. 未连接 Quest/未按 Grip 时先静置 10 s；末端漂移不得超过 `0.5 mm`，任一臂关节不得超过
    `0.002 rad`，且 ROS 图中不得存在 `/joint_command`。
-5. 松 Grip 后清锚且不 reset；录制中断流超过 `0.25 s` 后丢弃并固定 reset，旧目标不重放。
+5. 松 Grip 或中断流超过 `0.25 s` 后清锚并进入 PAUSED；末端保持、不 reset、旧目标不重放。
 6. 完成一次 post-reset 松开→按下后，Trigger 可在松 Grip 时继续保持/开合夹爪；重武装前
    强制保持打开。
-7. 右 B 按一次只 reset 一次；长按、回绕和页面重载无幽灵事件。A 当前只验证事件，
+7. 右 B 每次按下都 reset 一次；浏览器/mapper 重连后即使序号从旧值重新开始，第一次 B 也
+   必须有效。长按、回绕和页面重载无幽灵事件。A 当前只验证事件，
    reset-only 阶段明确忽略，不伪造成功文件。
 8. 腕部 `225×225` 与场景 `720×640` 真实像素同时检查；全局图确认物体身份和碰撞关系。
 9. 每增加场景、相机和 Recorder 一级功能，记录显存峰值与控制周期；WebRTC 另测。
 10. `ros2 node list` 只能看到 `/isaac_vr_control_node` 和 `/rm75_vr_reset_runtime`；出现
     Mink、target adapter、trajectory backend 或 `/joint_command` 即停止测试。
+11. 向下请求 `0.15 m` 时实际下降不少于 `0.145 m`；停发输入 2 s 漂移不超过 `2 mm`，
+    等待任意时长都不能自动回 `work_ready`。只有 B 允许 reset。
 
 未完成上述 live 清单前，只能称“代码和离线门禁通过”。官方依据：
 

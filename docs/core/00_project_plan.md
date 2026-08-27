@@ -31,7 +31,7 @@ ROS 2 适合承载实时遥操作与仿真控制接口；Recorder 和 Mimic 必�
 | S0.5 | 场景相机 720×640、腕部 225×225 | 已完成人工样图 | 两张真实像素与全局视角交叉确认 |
 | S1 | VRP1、Grip/Trigger、A/B、超时保护 | 离线完成 | 协议和节点测试全过 |
 | S2 | 本机 Quest 遥操作 | 方向/夹爪已实测，scale 已改 1:1 | reset-only 路径复测小位移与 Trigger |
-| S3 | 单环境 manager + B reset | 自动门禁完成，Quest B 待实测 | 自动 Play、单 writer、B reset、Grip 重武装 |
+| S3 | 单环境 manager + B reset | ROS live 完成，Quest B 待复测 | 自动 Play、单 writer、无时限持位、B reset、Grip 重武装 |
 | S4 | Recorder 采集闭环 | 待实现 | A 成功落盘、B 丢弃、失败不清场、HDF5 可回放 |
 | S5 | 源示教 | 待采集 | 至少 10 条成功、逐条确定性回放 |
 | S6 | Mimic 小批生成 | 待开始 | 1 条可视 + 10 条小集均可回放 |
@@ -57,7 +57,7 @@ WebRTC 保留为可选远程显示能力，单独测量，不纳入本机采集�
 ## 进入测试阶段的执行顺序
 
 1. 按 `03_vr_teleop_readiness.md` 启动自动加载/自动 Play 的 reset-only runtime。
-2. 空载验证 `/clock`、关节、末端、A/B、断流和显存。
+2. 空载验证 `/clock`、关节、末端、A/B、断流无限持位和显存。
 3. 低速完成小幅平移/旋转和夹爪开合，不靠近冰壶。
 4. 检查两路真实图像，再进行把手抓取。
 5. Quest 实测 B reset 和 reset 后 Grip release→re-press，再接 Recorder adapter。

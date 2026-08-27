@@ -120,6 +120,9 @@ def main() -> int:
         "PostureDifferentialInverseKinematicsActionCfg(",
         "BinaryJointPositionActionCfg(",
         "replicate_physics=False",
+        "ARM_CONTROL_STIFFNESS = 4000.0",
+        "ARM_CONTROL_DAMPING = 40.0",
+        'prim_path="{ENV_REGEX_NS}/Task/RM75Mount/RM75/link[1-7]"',
         "reset_scene_to_default",
         "gripper_joint\": 0.85",
     ):

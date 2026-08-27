@@ -114,15 +114,16 @@ class CollectionStateMachineTest(unittest.TestCase):
 
 
 class OperatorEventLatchTest(unittest.TestCase):
-    def test_deduplicates_sequences_and_abort_wins_same_step(self):
+    def test_repeated_sequence_after_reconnect_is_accepted_and_abort_wins(self):
         latch = OperatorEventLatch()
         self.assertTrue(latch.push_commit(1))
-        self.assertFalse(latch.push_commit(1))
-        self.assertTrue(latch.push_abort(2))
+        self.assertEqual(latch.pop().event, CollectionEvent.COMMIT_SUCCESS)
+        self.assertTrue(latch.push_commit(1))
+        self.assertTrue(latch.push_abort(1))
         pending = latch.pop()
         self.assertIsNotNone(pending)
         self.assertEqual(pending.event, CollectionEvent.ABORT)
-        self.assertEqual(pending.sequence, 2)
+        self.assertEqual(pending.sequence, 1)
         self.assertIsNone(latch.pop())
 
     def test_accepts_uint8_wrap_and_rejects_out_of_range(self):

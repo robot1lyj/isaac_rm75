@@ -5,8 +5,9 @@
 3. **S1 VR 离线**（完成）：协议、Grip 锚定、Trigger、A/B、WebSocket 和断流保护测试通过。
 4. **S2 VR live**（基本通过）：方向、Trigger 和低延迟 profile 已实测；1:1 scale 待随 reset
    路径复测。
-5. **S3 manager/reset**（自动门禁完成，下一步 Quest）：自动加载/Play、单 writer、10 个 ROS B
-   reset、固定状态和 Grip 重武装已通过；再实测 Quest B，之后补抓持/禁止碰撞校准。
+5. **S3 manager/reset**（ROS live 完成，下一步 Quest）：自动加载/Play、单 writer、10 个 ROS B
+   reset、15 cm 下行、断流无限持位、重连首个 B 和 Grip 重武装已通过；再实测 Quest B，
+   之后补抓持/禁止碰撞校准。
 6. **S4 Recorder**：接通 A 成功写盘、B 放弃、保存失败保留；正式 HDF5 重开并回放。
 7. **S5 源示教**：至少 10 条成功抓持，全部可确定性回放。
 8. **S6 Mimic 小批**：1 条可视生成，再生成 10 条，逐条回放并报告成功率。

@@ -7,7 +7,8 @@
 - 产品：纯虚拟的固定 Scout Mini + RM75 + OmniPicker + D405 冰壶手柄操作环境，最终接入
   Isaac Lab Mimic；不开发真机或硬件后端。
 - 第一阶段：夹住冰壶把手并稳定保持；不推动、不抬起、不驱动 Scout。
-- 当前阶段：reset-only 采集 runtime 自动门禁已过，下一步 Quest 实测 B reset，再接
+- 当前阶段：reset-only 的 15 cm ROS 下行、断流无限持位和重复序号 B 已过，下一步 Quest
+  实测 B/reset，再接
   RecorderManager；未完成正式 HDF5 回放前不开展 Mimic 生成。
 - 唯一运行基准：RTX 4060 Ti 8 GB，本机仓库 `/storage1t/isaac_sim`，镜像
   `fasim-isaac:5.1.0-rm75-lab232`。
@@ -17,8 +18,8 @@
   显式 `webrtc` 模式。Quest HTTP/WS 与 Isaac Streaming 是两条独立链。
 - 运行时：Isaac Sim 5.1.0 + Isaac Lab 2.3.2；ROS 2 Jazzy 与 Isaac 位于同一容器，
   `ROS_LOCALHOST_ONLY=1`，不增加 DDS 容器。
-- 当前场景：`outputs/gui_assembly/RM75_scout_curling_scene_v003.usd`；产物不入 Git，需由
-  当前提交中的脚本本地生成和验证。
+- 源场景：`outputs/gui_assembly/RM75_scout_curling_scene_v003.usd`；正式入口为受 Git 管理的
+  `scenes/rm75_curling_runtime.usda`，它替换错误阻挡下行的 link4 collider。
 - v003：固定 Scout，RM75 基座沿世界 `+X` 前移 `0.05 m`，单一 15-DOF articulation，
   `work_ready`，场景相机 `720×640`，腕部相机 `225×225`。
 - 规划：`models/rm75_scout_planning/` 表达固定底盘、机械臂、夹爪/相机和 primitive
@@ -29,15 +30,17 @@
   `+X/-Y/+Z`。Trigger 可独立控制夹爪；控制超时保持最后指令，不追随测量值漂移。
 - VR 响应参数由 `isaac_vr/config/rm75_teleop_control.yaml` 单独覆盖；不修改通用控制默认值，
   不用加 stiffness 掩盖 mapper/轨迹整形延迟。
-- VR 平移比例已固定 `1.0`；B 触发固定 reset，reset 后必须新 Grip release→press 才能动作。
+- VR 平移比例已固定 `1.0`；只有 B 触发固定 reset，松手/断流/等待无时限只 PAUSE 持位；
+  reset 后必须新 Grip release→press 才能动作，重连复用旧 uint8 序号也不能吞首个 B。
 - 采集 D-IK 锁存最后末端目标，并在 Jacobian 零空间趋向 `work_ready`；无 Quest 输入 10 s
   门禁为末端 `<0.5 mm`、任一臂关节 `<0.002 rad`，禁止相对零动作跟随重力漂移。
 - 采集：第一次右 Grip 开始；松 Grip 只停止运动；Trigger 控夹爪；右 B 放弃并 reset。
   Recorder 未启用前 A 明确忽略；启用后只有写盘、flush、重开校验完成才自动 reset。
 - 数据：第一批 state-only，7D relative action、20 Hz action/60 Hz physics；正式文件由
   Isaac Lab RecorderManager 写入。双 RGB 在 state-only 回放通过后启用。
-- 已完成：v003 manager 100 reset + 2 step、观测/接触、reset-only 自动加载/Play、10 个
-  ROS B reset、11 次零漂移 audit、Grip 重武装和单 writer 门禁；Recorder 当前关闭。
+- 已完成：v003 manager 100 reset + 2 step、观测/接触、reset-only 自动加载/Play、15 cm
+  下行、35 s 下位持位、10 个 ROS B reset、重复序号 B、Grip 重武装和单 writer 门禁；
+  Recorder 当前关闭。
 - 待完成：Quest B live、真实抓持阈值和连续 10 步校准、底盘/地面禁止碰撞、
   RecorderManager adapter、正式 HDF5 回放，以及双相机采集显存门禁。
 

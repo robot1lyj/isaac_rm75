@@ -29,6 +29,13 @@ class PostureDifferentialInverseKinematicsAction(
         self._posture_target = self._asset.data.default_joint_pos[
             :, self._joint_ids
         ].clone()
+        self._last_joint_pos_des = self._posture_target.clone()
+
+    @property
+    def last_joint_pos_des(self) -> torch.Tensor:
+        """Latest seven-axis drive target for runtime diagnostics."""
+
+        return self._last_joint_pos_des
 
     def reset(self, env_ids: Sequence[int] | None = None) -> None:
         super().reset(env_ids)
@@ -58,6 +65,7 @@ class PostureDifferentialInverseKinematicsAction(
             )
         else:
             joint_pos_des = self._posture_target.clone()
+        self._last_joint_pos_des = joint_pos_des.detach().clone()
         self._asset.set_joint_position_target(joint_pos_des, self._joint_ids)
 
 

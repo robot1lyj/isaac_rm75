@@ -14,8 +14,9 @@
 | 右 A | 人工确认成功 | `/isaac_vr/collection/commit_success` |
 | 右 B | 放弃、丢弃并 reset | `/isaac_vr/collection/abort` |
 
-A/B 是 VRP1 右手块 `+33/+34` 的 `uint8` 按下沿序号。接收端首帧建基线、长按不重复、
-支持 `255→0`；同一步 A/B 冲突时 B 优先。抓持连续 10 步只作为质量指标和 Mimic signal，
+A/B 是 VRP1 右手块 `+33/+34` 的 `uint8` 按下沿序号。mapper 负责首帧建基线、长按不重复和
+`255→0`；runtime 把每条 ROS 消息当成一个新按下沿，序号只作诊断，因此重连后复用旧序号
+不会吞掉第一个 B。同一步 A/B 冲突时 B 优先。抓持连续 10 步只作为质量指标和 Mimic signal，
 不自动结束任务。
 
 ## 状态机
@@ -42,6 +43,8 @@ RecorderManager 尚未启用；B 已接到真实 `env.reset(seed=20260826)`。
 
 自动门禁已连续发布 10 个 ROS B 事件，完成累计 11 次 reset audit；EEF、冰壶和关节状态
 最大误差均为 0，Grip release→re-press 门禁通过。该结果不代替 Quest 按键 live 验收。
+reset-only runtime 关闭所有自动 termination：松 Grip/断流只 PAUSE 并无限期持位，只有 B
+触发 reset。15 cm ROS 下行、2 s 断流持位和相同序号的两次 B 已通过进程间 live 门禁。
 
 ## 正式 HDF5 契约
 
@@ -79,7 +82,8 @@ obs/policy/wrist_rgb   (T, 225, 225, 3), uint8
 2. Grip 建锚：保存 initial state、创建 buffer，进入 RECORDING。
 3. 每周期取最新 7D action，只调用一次同步 `env.step(action)`，再记录该步 observation。
 4. 操作者确认抓取质量后按 A；完成当前 step 后 export、flush、重开校验。
-5. 校验成功才 reset 回 READY；B/timeout/fault 丢弃当前 buffer 后 reset。
+5. 校验成功才 reset 回 READY；B 丢弃当前 buffer 后 reset。Grip release、断流或等待时间
+   只暂停，不结束、不丢弃、也不 reset；故障进入可审计错误路径，不能伪装成超时清场。
 6. 每条成功示教立即用官方回放工具验证；累计至少 10 条全部通过才进入 Mimic。
 
 当前已完成 A/B 协议、latch、状态机、B→runtime reset、固定 reset 审计、schema 和临时
