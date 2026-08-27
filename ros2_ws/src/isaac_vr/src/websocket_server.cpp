@@ -264,13 +264,14 @@ void DirectWebSocketSession::report(const std::string& message) {
 
 DirectWebSocketInputServer::DirectWebSocketInputServer(
     std::string host, std::uint16_t port, FrameCallback frame_callback,
-    StatusCallback status_callback)
+    StatusCallback status_callback, SessionCallback session_callback)
     : ioc_(1),
       acceptor_(ioc_),
       host_(std::move(host)),
       port_(port),
       frame_callback_(std::move(frame_callback)),
-      status_callback_(std::move(status_callback)) {}
+      status_callback_(std::move(status_callback)),
+      session_callback_(std::move(session_callback)) {}
 
 DirectWebSocketInputServer::~DirectWebSocketInputServer() { stop(); }
 
@@ -309,6 +310,10 @@ std::uint32_t DirectWebSocketInputServer::session_count() const {
   return count > 0 ? static_cast<std::uint32_t>(count) : 0u;
 }
 
+std::uint64_t DirectWebSocketInputServer::active_session_id() const {
+  return active_session_id_.load();
+}
+
 void DirectWebSocketInputServer::do_accept() {
   acceptor_.async_accept(net::make_strand(ioc_), [this](beast::error_code error,
                                                         tcp::socket socket) {
@@ -316,15 +321,31 @@ void DirectWebSocketInputServer::do_accept() {
     if (!error) {
       if (session_count_.load() >= kMaxSessions) {
         report("connection rejected: session limit reached");
-        return;
+        beast::error_code close_error;
+        socket.shutdown(tcp::socket::shutdown_both, close_error);
+        socket.close(close_error);
+      } else {
+        const auto session_id = next_session_id_.fetch_add(1u) + 1u;
+        const auto previous_session = active_session_id_.exchange(session_id);
+        const int sessions = session_count_.fetch_add(1) + 1;
+        report("direct websocket control session activated; id=" +
+               std::to_string(session_id) + " previous=" +
+               std::to_string(previous_session) + " sessions=" +
+               std::to_string(sessions));
+        if (session_callback_) session_callback_(session_id);
+        auto session = std::make_shared<DirectWebSocketSession>(
+            std::move(socket),
+            [this, session_id](std::vector<std::uint8_t> bytes) {
+              if (active_session_id_.load() == session_id)
+                frame_callback_(std::move(bytes));
+            },
+            status_callback_, [this, session_id] {
+              session_count_.fetch_sub(1);
+              auto expected = session_id;
+              active_session_id_.compare_exchange_strong(expected, 0u);
+            });
+        session->run();
       }
-      const int sessions = session_count_.fetch_add(1) + 1;
-      report("direct websocket client connected; sessions=" +
-             std::to_string(sessions));
-      auto session = std::make_shared<DirectWebSocketSession>(
-          std::move(socket), frame_callback_, status_callback_,
-          [this] { session_count_.fetch_sub(1); });
-      session->run();
     } else if (acceptor_.is_open())
       report("accept failed: " + error.message());
     if (acceptor_.is_open()) do_accept();

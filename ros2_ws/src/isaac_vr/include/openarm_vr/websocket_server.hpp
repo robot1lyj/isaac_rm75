@@ -73,14 +73,17 @@ class DirectWebSocketInputServer {
  public:
   using FrameCallback = DirectWebSocketSession::FrameCallback;
   using StatusCallback = DirectWebSocketSession::StatusCallback;
+  using SessionCallback = std::function<void(std::uint64_t)>;
 
   DirectWebSocketInputServer(std::string host, std::uint16_t port,
                              FrameCallback frame_callback,
-                             StatusCallback status_callback);
+                             StatusCallback status_callback,
+                             SessionCallback session_callback = {});
   ~DirectWebSocketInputServer();
   void start();
   void stop();
   std::uint32_t session_count() const;
+  std::uint64_t active_session_id() const;
 
  private:
   void do_accept();
@@ -92,12 +95,15 @@ class DirectWebSocketInputServer {
   tcp::acceptor acceptor_;
   std::thread thread_;
   std::atomic<int> session_count_{0};
-  static constexpr int kMaxSessions = 4;  // 防止连接耗尽
+  std::atomic<std::uint64_t> next_session_id_{0u};
+  std::atomic<std::uint64_t> active_session_id_{0u};
+  static constexpr int kMaxSessions = 4;  // 只允许最新会话写控制帧
   std::atomic_bool running_{false};
   std::string host_;
   std::uint16_t port_{0u};
   FrameCallback frame_callback_;
   StatusCallback status_callback_;
+  SessionCallback session_callback_;
 };
 
 }  // namespace openarm_vr

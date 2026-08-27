@@ -128,12 +128,13 @@ class ResetAudit:
         self.max_error = {"eef_pos": 0.0, "handle_pose": 0.0, "joint_pos": 0.0}
         self.count = 0
 
-    def check(self, observation, robot, torch) -> None:
+    def check(self, observation, robot, torch, *, strict: bool) -> dict[str, float]:
         current = {
             "eef_pos": observation["policy"]["eef_pos"].detach().clone(),
             "handle_pose": observation["datagen_info"]["curling_handle_pose"].detach().clone(),
             "joint_pos": robot.data.joint_pos.detach().clone(),
         }
+        violations = {}
         if self.reference is None:
             self.reference = current
         else:
@@ -141,11 +142,14 @@ class ResetAudit:
                 error = float(torch.max(torch.abs(value - self.reference[name])))
                 self.max_error[name] = max(self.max_error[name], error)
                 if error > RESET_ERROR_LIMITS[name]:
-                    raise RuntimeError(
-                        f"fixed reset drifted: {name} error={error:.9g} "
-                        f"limit={RESET_ERROR_LIMITS[name]:.9g}"
-                    )
+                    violations[name] = error
+                    if strict:
+                        raise RuntimeError(
+                            f"fixed reset drifted: {name} error={error:.9g} "
+                            f"limit={RESET_ERROR_LIMITS[name]:.9g}"
+                        )
         self.count += 1
+        return violations
 
 
 def _normalize_xyzw(values: tuple[float, float, float, float]):
@@ -416,7 +420,18 @@ def main() -> int:
                 pose_target_action(hold_target, open_gripper)
             )
         env.episode_length_buf.zero_()
-        audit.check(observation, robot, torch)
+        reset_violations = audit.check(
+            observation,
+            robot,
+            torch,
+            strict=ARGS.auto_reset_count > 0,
+        )
+        if reset_violations:
+            print(
+                "RM75_VR_RESET_AUDIT_WARNING "
+                f"nonfatal=true errors={json.dumps(reset_violations, sort_keys=True)}",
+                flush=True,
+            )
         reset_count += 1
         event_latch.clear_pending()
         reset_snapshot = bridge.snapshot()

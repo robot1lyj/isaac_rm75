@@ -65,7 +65,8 @@ mux、target adapter 或 trajectory backend。项目沿用参考实现的 HTTP�
 ## 4. 严格验收清单
 
 1. `/clock`、`/joint_states` 和 `/rm75/ee_pose` 连续；EEF frame 是 `base_footprint`。
-2. `/isaac_vr/input_state` 只有一个会话，接收/消费帧递增，无持续超时。
+2. `/isaac_vr/input_state` 的 `active_control_session` 只有一个；旧页面可暂时仍显示在
+   `websocket_sessions`，但其帧不能增加接收计数或覆盖最新会话。
 3. 静止时首次 Grip 的 mapper 输出等于当前 EEF，不发生跳变。
 4. 未连接 Quest/未按 Grip 时先静置 10 s；末端漂移不得超过 `0.5 mm`，任一臂关节不得超过
    `0.002 rad`，且 ROS 图中不得存在 `/joint_command`。

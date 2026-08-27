@@ -32,6 +32,8 @@
   不用加 stiffness 掩盖 mapper/轨迹整形延迟。
 - VR 平移比例已固定 `1.0`；只有 B 触发固定 reset，松手/断流/等待无时限只 PAUSE 持位；
   reset 后必须新 Grip release→press 才能动作，重连复用旧 uint8 序号也不能吞首个 B。
+- VR 只允许最新 WebSocket 会话写控制帧；切换会话清锚并要求 Grip release。D-IK 七轴目标
+  受 soft-limit 与 `0.08 rad/20 Hz step` 限幅；人工 reset 审计告警但不退出。
 - 采集 D-IK 锁存最后末端目标，并在 Jacobian 零空间趋向 `work_ready`；无 Quest 输入 10 s
   门禁为末端 `<0.5 mm`、任一臂关节 `<0.002 rad`，禁止相对零动作跟随重力漂移。
 - 采集：第一次右 Grip 开始；松 Grip 只停止运动；Trigger 控夹爪；右 B 放弃并 reset。
@@ -47,6 +49,7 @@
 ## 硬边界
 
 - 官方资料按需查看，不下载整站；Isaac 工作先核对 5.1.0 / Lab 2.3.2 官方页面。
+- 验证坚持最小必要：不做逐文件 SHA 锁定，不因普通源码修复重跑无关的全量依赖构建。
 - 不重建 Isaac Sim 基础镜像，除非用户明确要求；项目只读挂载，output/cache 单独可写。
 - `outputs/`、`.cache/`、数据集和权重不提交。
 - 腕部相机保持固定外参，不按冰壶动态 look-at；视觉验收必须看真实像素。

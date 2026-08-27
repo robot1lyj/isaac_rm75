@@ -6,6 +6,7 @@ The pure contract and action codec can be tested without Isaac Lab.  Import
 
 from .action_codec import actions_to_gripper_actions
 from .action_codec import action_to_target_pose
+from .action_codec import limit_joint_position_target
 from .action_codec import nullspace_posture_delta
 from .action_codec import target_pose_to_action
 from .contract import CONTRACT, GraspSuccessConfig, GraspSuccessTracker
@@ -40,6 +41,7 @@ __all__ = [
     "SynchronizedSingleEnvLifecycle",
     "action_to_target_pose",
     "actions_to_gripper_actions",
+    "limit_joint_position_target",
     "nullspace_posture_delta",
     "target_pose_to_action",
     "validate_episode_data",

@@ -58,6 +58,42 @@ def nullspace_posture_delta(
     return (nullspace @ posture_error.unsqueeze(-1)).squeeze(-1)
 
 
+def limit_joint_position_target(
+    candidate: torch.Tensor,
+    current: torch.Tensor,
+    soft_limits: torch.Tensor,
+    *,
+    max_step_rad: float,
+    limit_margin_rad: float,
+) -> torch.Tensor:
+    """Bound an IK target to finite, joint-safe, per-control-step motion."""
+
+    candidate = torch.as_tensor(candidate)
+    current = torch.as_tensor(
+        current, dtype=candidate.dtype, device=candidate.device
+    )
+    soft_limits = torch.as_tensor(
+        soft_limits, dtype=candidate.dtype, device=candidate.device
+    )
+    if candidate.shape != current.shape:
+        raise ValueError("candidate and current must have the same shape")
+    if soft_limits.shape != candidate.shape + (2,):
+        raise ValueError("soft_limits must have shape candidate.shape + (2,)")
+    if max_step_rad <= 0.0:
+        raise ValueError("max_step_rad must be positive")
+    if limit_margin_rad < 0.0:
+        raise ValueError("limit_margin_rad must be non-negative")
+    lower = soft_limits[..., 0] + limit_margin_rad
+    upper = soft_limits[..., 1] - limit_margin_rad
+    finite_candidate = torch.where(torch.isfinite(candidate), candidate, current)
+    bounded_candidate = torch.maximum(torch.minimum(finite_candidate, upper), lower)
+    return current + torch.clamp(
+        bounded_candidate - current,
+        min=-max_step_rad,
+        max=max_step_rad,
+    )
+
+
 def _skew(axis_angle: torch.Tensor) -> torch.Tensor:
     x, y, z = axis_angle.unbind(dim=-1)
     zero = torch.zeros_like(x)

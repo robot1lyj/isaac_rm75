@@ -9,7 +9,10 @@ PACKAGE_ROOT = Path(__file__).resolve().parents[1] / "source/rm75_curling_mimic"
 sys.path.insert(0, str(PACKAGE_ROOT))
 
 from rm75_curling_mimic import GripRearmGate  # noqa: E402
-from rm75_curling_mimic.action_codec import nullspace_posture_delta  # noqa: E402
+from rm75_curling_mimic.action_codec import (  # noqa: E402
+    limit_joint_position_target,
+    nullspace_posture_delta,
+)
 
 
 class GripRearmGateTest(unittest.TestCase):
@@ -72,6 +75,27 @@ class NullspacePostureTest(unittest.TestCase):
             nullspace_posture_delta(
                 jacobian, joints, joints, gain=0.0, max_step_rad=0.02
             )
+
+
+class JointPositionTargetLimiterTest(unittest.TestCase):
+    def test_limits_step_joint_range_and_non_finite_candidate(self):
+        current = torch.tensor([[0.0, 0.9, -0.2]])
+        candidate = torch.tensor([[2.0, -2.0, float("nan")]])
+        limits = torch.tensor(
+            [[[-1.0, 1.0], [-1.0, 1.0], [-0.5, 0.5]]]
+        )
+        limited = limit_joint_position_target(
+            candidate,
+            current,
+            limits,
+            max_step_rad=0.08,
+            limit_margin_rad=0.03,
+        )
+        self.assertTrue(torch.isfinite(limited).all())
+        self.assertTrue(torch.all(torch.abs(limited - current) <= 0.080001))
+        self.assertTrue(torch.all(limited <= limits[..., 1] - 0.03 + 1.0e-6))
+        self.assertTrue(torch.all(limited >= limits[..., 0] + 0.03 - 1.0e-6))
+        self.assertAlmostEqual(float(limited[0, 2]), -0.2, places=6)
 
 
 if __name__ == "__main__":

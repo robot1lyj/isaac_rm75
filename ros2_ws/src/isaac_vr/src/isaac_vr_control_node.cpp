@@ -223,6 +223,9 @@ class IsaacVrControlNode : public rclcpp::Node {
         },
         [this](const std::string& message) {
           RCLCPP_INFO(get_logger(), "%s", message.c_str());
+        },
+        [this](std::uint64_t session_id) {
+          pending_session_id_.store(session_id);
         });
     websocket_server_->start();
     RCLCPP_INFO(get_logger(),
@@ -331,6 +334,24 @@ class IsaacVrControlNode : public rclcpp::Node {
   }
 
   void process_latest() {
+    const auto pending_session = pending_session_id_.exchange(0u);
+    if (pending_session != 0u && pending_session != processed_session_id_) {
+      processor_->reset();
+      mapper_->reset();
+      button_observer_.reset();
+      {
+        std::scoped_lock lock(input_mutex_);
+        metadata_.clear();
+        input_timed_out_ = false;
+      }
+      processed_session_id_ = pending_session;
+      awaiting_grip_release_after_abort_ = true;
+      RCLCPP_WARN(get_logger(),
+                  "VR control moved to session=%lu; mapper cleared and Grip "
+                  "release required",
+                  static_cast<unsigned long>(pending_session));
+      return;
+    }
     maybe_reset_timeout();
     const auto frame = processor_->pop_ready_frame();
     if (!frame.has_value()) {
@@ -475,6 +496,8 @@ class IsaacVrControlNode : public rclcpp::Node {
     std::ostringstream stream;
     stream << std::fixed << std::setprecision(3)
            << "{\"websocket_sessions\":" << sessions
+           << ",\"active_control_session\":"
+           << (websocket_server_ ? websocket_server_->active_session_id() : 0u)
            << ",\"frames_received\":" << received
            << ",\"frames_processed\":" << processed
            << ",\"last_client_ts_ms\":" << client_ts
@@ -517,6 +540,8 @@ class IsaacVrControlNode : public rclcpp::Node {
   double max_pipeline_latency_ms_{-1.0};
   bool input_timed_out_{false};
   bool awaiting_grip_release_after_abort_{false};
+  std::atomic<std::uint64_t> pending_session_id_{0u};
+  std::uint64_t processed_session_id_{0u};
 
   std::mutex anchor_mutex_;
   std::optional<Eigen::Isometry3d> latest_robot_pose_;

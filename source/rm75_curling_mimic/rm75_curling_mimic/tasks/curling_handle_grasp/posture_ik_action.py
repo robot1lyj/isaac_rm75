@@ -14,7 +14,7 @@ from isaaclab.envs.mdp.actions.task_space_actions import (
 )
 from isaaclab.utils import configclass
 
-from ...action_codec import nullspace_posture_delta
+from ...action_codec import limit_joint_position_target, nullspace_posture_delta
 
 
 class PostureDifferentialInverseKinematicsAction(
@@ -65,6 +65,13 @@ class PostureDifferentialInverseKinematicsAction(
             )
         else:
             joint_pos_des = self._posture_target.clone()
+        joint_pos_des = limit_joint_position_target(
+            joint_pos_des,
+            joint_pos,
+            self._asset.data.soft_joint_pos_limits[:, self._joint_ids],
+            max_step_rad=self.cfg.joint_target_max_step_rad,
+            limit_margin_rad=self.cfg.joint_limit_margin_rad,
+        )
         self._last_joint_pos_des = joint_pos_des.detach().clone()
         self._asset.set_joint_position_target(joint_pos_des, self._joint_ids)
 
@@ -78,3 +85,5 @@ class PostureDifferentialInverseKinematicsActionCfg(
     class_type: type = PostureDifferentialInverseKinematicsAction
     posture_gain: float = 0.5
     posture_max_step_rad: float = 0.02
+    joint_target_max_step_rad: float = 0.08
+    joint_limit_margin_rad: float = 0.03

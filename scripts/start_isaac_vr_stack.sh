@@ -27,7 +27,12 @@ exec docker exec "${tty_args[@]}" \
     --env "ISAAC_VR_LAUNCH_CONTROL_STACK=$LAUNCH_CONTROL_STACK" \
     "$CONTAINER_NAME" bash -lc '
     source /opt/ros/jazzy/setup.bash
-    source /opt/rm75/ros2_ws/install/setup.bash
+    project_overlay=/workspace/FaSim-Isaac/outputs/ros2_overlay
+    if [ -f "$project_overlay/setup.bash" ]; then
+        source "$project_overlay/setup.bash"
+    else
+        source /opt/rm75/ros2_ws/install/setup.bash
+    fi
     export ROS_DISTRO=jazzy
     export RMW_IMPLEMENTATION=rmw_fastrtps_cpp
     export ROS_LOCALHOST_ONLY=1
