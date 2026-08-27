@@ -28,6 +28,7 @@
 #include "rclcpp/rclcpp.hpp"
 #include "rm75_control_msgs/msg/joint_target.hpp"
 #include "std_msgs/msg/bool.hpp"
+#include "std_msgs/msg/float64.hpp"
 #include "std_msgs/msg/string.hpp"
 #include "std_msgs/msg/u_int8.hpp"
 
@@ -118,6 +119,8 @@ class IsaacVrControlNode : public rclcpp::Node {
                                    "/isaac_vr/right_grip_active");
     declare_parameter<std::string>("gripper_target_topic",
                                    "/rm75/gripper_target");
+    declare_parameter<std::string>("gripper_position_topic",
+                                   "/isaac_vr/right_gripper_position");
     declare_parameter<std::string>("input_state_topic",
                                    "/isaac_vr/input_state");
     declare_parameter<std::string>("commit_success_topic",
@@ -132,7 +135,7 @@ class IsaacVrControlNode : public rclcpp::Node {
     declare_parameter<double>("ee_pose_timeout_sec", 0.25);
     declare_parameter<std::vector<double>>("vr_to_world_rpy_deg",
                                            {90.0, 0.0, -90.0});
-    declare_parameter<double>("translation_scale", 0.8);
+    declare_parameter<double>("translation_scale", 1.0);
     declare_parameter<double>("gripper_closed_position", 0.0);
     declare_parameter<double>("gripper_open_position", 0.85);
     declare_parameter<double>("gripper_open_snap_trigger", 0.05);
@@ -195,6 +198,8 @@ class IsaacVrControlNode : public rclcpp::Node {
     gripper_target_pub_ =
         create_publisher<rm75_control_msgs::msg::JointTarget>(
             get_parameter("gripper_target_topic").as_string(), rclcpp::QoS(10));
+    gripper_position_pub_ = create_publisher<std_msgs::msg::Float64>(
+        get_parameter("gripper_position_topic").as_string(), rclcpp::QoS(10));
     input_state_pub_ = create_publisher<std_msgs::msg::String>(
         get_parameter("input_state_topic").as_string(), rclcpp::QoS(1));
     commit_success_pub_ = create_publisher<std_msgs::msg::UInt8>(
@@ -363,6 +368,8 @@ class IsaacVrControlNode : public rclcpp::Node {
       RCLCPP_INFO(get_logger(),
                   "Quest B: abort-and-reset request seq=%u",
                   static_cast<unsigned>(event.data));
+      mapper_->reset();
+      awaiting_grip_release_after_abort_ = true;
     }
 
     geometry_msgs::msg::PoseStamped raw;
@@ -380,6 +387,18 @@ class IsaacVrControlNode : public rclcpp::Node {
     std_msgs::msg::Bool grip;
     grip.data = sample.grip_active;
     grip_active_pub_->publish(grip);
+
+    // A reset must not reuse the Grip state that was active before Quest B.
+    // Wait for an actual released frame before allowing a new mapper anchor.
+    if (awaiting_grip_release_after_abort_) {
+      if (sample.grip_active) {
+        return;
+      }
+      awaiting_grip_release_after_abort_ = false;
+      mapper_->reset();
+      RCLCPP_INFO(get_logger(),
+                  "Grip released after abort; next press may create a new anchor");
+    }
 
     std::optional<Eigen::Isometry3d> anchor;
     if (mapper_->needs_robot_anchor(sample)) {
@@ -420,6 +439,9 @@ class IsaacVrControlNode : public rclcpp::Node {
       target.joint_names = {gripper_joint_name_};
       target.position = {command.gripper_position};
       gripper_target_pub_->publish(target);
+      std_msgs::msg::Float64 position;
+      position.data = command.gripper_position;
+      gripper_position_pub_->publish(position);
     }
   }
 
@@ -462,7 +484,10 @@ class IsaacVrControlNode : public rclcpp::Node {
            << ",\"last_pipeline_latency_ms\":" << last_latency_ms
            << ",\"max_pipeline_latency_ms\":" << max_latency_ms
            << ",\"ee_anchor_fresh\":"
-           << (anchor_fresh ? "true" : "false") << "}";
+           << (anchor_fresh ? "true" : "false")
+           << ",\"awaiting_grip_release_after_abort\":"
+           << (awaiting_grip_release_after_abort_ ? "true" : "false")
+           << "}";
     std_msgs::msg::String message;
     message.data = stream.str();
     input_state_pub_->publish(message);
@@ -491,6 +516,7 @@ class IsaacVrControlNode : public rclcpp::Node {
   double last_pipeline_latency_ms_{-1.0};
   double max_pipeline_latency_ms_{-1.0};
   bool input_timed_out_{false};
+  bool awaiting_grip_release_after_abort_{false};
 
   std::mutex anchor_mutex_;
   std::optional<Eigen::Isometry3d> latest_robot_pose_;
@@ -502,6 +528,7 @@ class IsaacVrControlNode : public rclcpp::Node {
   rclcpp::Publisher<std_msgs::msg::Bool>::SharedPtr grip_active_pub_;
   rclcpp::Publisher<rm75_control_msgs::msg::JointTarget>::SharedPtr
       gripper_target_pub_;
+  rclcpp::Publisher<std_msgs::msg::Float64>::SharedPtr gripper_position_pub_;
   rclcpp::Publisher<std_msgs::msg::String>::SharedPtr input_state_pub_;
   rclcpp::Publisher<std_msgs::msg::UInt8>::SharedPtr commit_success_pub_;
   rclcpp::Publisher<std_msgs::msg::UInt8>::SharedPtr abort_episode_pub_;

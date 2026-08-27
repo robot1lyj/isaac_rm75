@@ -13,7 +13,7 @@ Isaac Sim 场景。当前目标是先跑通 VR 示教采集：操作者用 Quest
 - 场景：固定 Scout、RM75、OmniPicker、D405、原尺寸冰壶、地面和灯光。
 - 第一阶段：只夹住并稳定保持冰壶把手，不推动、不抬起、不控制底盘。
 - 相机：场景 RGB `720×640`，腕部 RGB `225×225`。
-- 控制：Quest → `isaac_vr` → Mink → ROS 2 仿真接口 → PhysX。
+- 采集控制：Quest → `isaac_vr` mapper → Isaac Lab 7D action → PhysX；环境进程是唯一写入者。
 - 数据：20 Hz 的 7D relative action；60 Hz physics；第一批 state-only。
 
 单环境 state-only headless manager 的采样峰值约 4,617 MiB。当前测试默认使用本机 X11
@@ -46,30 +46,31 @@ python3 scripts/validate_isaac_vr.py
 python3 scripts/validate_rm75_image.py
 ```
 
-查询本机局域网地址，把下文 `<HOST_LAN_IP>` 替换为 Quest 可访问的地址。启动 Isaac：
+当前采集/reset-only 入口会自己加载 v003、启动 timeline 并进入固定 `work_ready`，禁止再
+手工打开 USD 或点 Play：
 
 ```bash
 cd /storage1t/isaac_sim
 export ACCEPT_EULA=Y
 export FASIM_IMAGE=fasim-isaac:5.1.0-rm75-lab232
-./scripts/run_isaac_gui.sh
+./scripts/run_rm75_vr_reset_runtime.sh
 ```
 
-另开终端，在同一个容器启动 ROS 2/VR 栈：
+另开终端，只启动 Quest 网页和 mapper；该模式不会启动 Mink、target adapter 或 trajectory
+backend：
 
 ```bash
 cd /storage1t/isaac_sim
-./scripts/start_isaac_vr_stack.sh
+./scripts/start_rm75_vr_reset_stack.sh
 ```
 
 Quest Browser 打开 `http://<HOST_LAN_IP>:8080`，页面 WebSocket 填
-`ws-direct://<HOST_LAN_IP>:8443`。Isaac GUI 打开容器内的
-`/workspace/FaSim-Isaac/outputs/gui_assembly/RM75_scout_curling_scene_v003.usd`，按 Play 后
-严格执行 [VR live 验收清单](docs/core/03_vr_teleop_readiness.md)。项目沿用参考实现的 HTTP，
-不生成 TLS 证书。
+`ws-direct://<HOST_LAN_IP>:8443`，严格执行
+[VR live 验收清单](docs/core/03_vr_teleop_readiness.md)。项目沿用参考实现的 HTTP，不生成
+TLS 证书。每次 reset 后必须先松开一次右 Grip，再重新按下；右 B 执行真实环境 reset。
 
-`run_isaac_gui.sh` 默认 `local`，窗口初始分辨率 `1280×720`。需要远程 Streaming Client
-时仍保留 WebRTC 模式，但不能和 local 模式同时启动：
+`run_rm75_vr_reset_runtime.sh` 默认 local `1280×720`。通用空 Stage 入口
+`run_isaac_gui.sh` 仍保留 WebRTC 模式，供远程装配/诊断使用，但不作为数据采集入口：
 
 ```bash
 ACCEPT_EULA=Y ISAACSIM_GUI_MODE=webrtc ISAACSIM_HOST=<客户端可访问IP> \
@@ -96,9 +97,10 @@ outputs/                         可再生成场景、截图和数据，不进 G
 
 ## 当前完成与下一步
 
-已完成 v003 场景、规划模型、两路相机样图、VR A/B 离线协议、采集状态机、HDF5 schema
-测试和单环境 manager bootstrap。下一步是本机 Quest live，然后接 RecorderManager：先录
-1 条、落盘重开并回放，再累计 10 条成功示教；未完成回放前不启动 Mimic 生成。
+已完成 v003、双相机样图、VR 遥操作、状态机/HDF5 schema、单环境 manager，以及
+reset-only runtime 的自动加载、自动 Play、10 次 ROS B 重置和 Grip 重武装门禁。下一步是
+本机 Quest 验收 B/reset，再接 RecorderManager：先录 1 条、落盘重开并回放，再累计 10 条
+成功示教；未完成回放前不启动 Mimic 生成。
 
 官方版本资料：
 

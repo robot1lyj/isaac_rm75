@@ -2,6 +2,26 @@
 
 本文只保留会影响 4060 Ti VR 采集和后续 Mimic 的问题。旧环境事故由 Git 历史追溯。
 
+## DATA-20260827-02 手工打开 USD/Play 会形成采集双写与错时风险
+
+- 状态：已通过新入口规避；Quest live 待验收。
+- 风险：手工 GUI 中的 ROS Action Graph/trajectory backend 与 Isaac Lab action manager 可能
+  同时修改 articulation；手工 Play/reset 也无法和 Recorder 的 step 边界严格对齐。
+- 修复：采集统一使用 `run_rm75_vr_reset_runtime.sh` 自动加载/Play；只配套
+  `start_rm75_vr_reset_stack.sh`，runtime 检测外部 target/trajectory/`/joint_command` writer
+  就失败关闭。10 个 ROS B reset 和 11 次固定状态 audit 已通过。
+- 防复发：数据采集文档不得要求打开 USD 或点 Play；默认 `start_isaac_vr_stack.sh` 只用于
+  普通控制诊断，不能和采集 runtime 同时使用。
+
+## IMG-20260827-01 镜像内 validator 不能写 `/opt/rm75` pycache
+
+- 状态：已修复。
+- 症状：构建时 root 门禁通过，但最终 `ubuntu` 用户运行 `validate_isaac_vr.py` 时因
+  `py_compile` 写 `/opt/rm75/scripts/__pycache__` 报 `PermissionError`。
+- 根因：门禁默认把 `.pyc` 写回只读安装树，构建阶段的 root 身份掩盖了交付身份权限。
+- 修复/防复发：所有镜像内源码编译检查写入 `TemporaryDirectory`；构建后必须再以镜像默认
+  `ubuntu` 用户独立运行 validator，不能只依赖 Dockerfile 的 root RUN。
+
 ## VR-20260827-02 朝向错误、关节漂移与 Trigger 无效
 
 - 状态：已修复；漂移、Trigger 和新坐标方向均完成操作者/Quest/PhysX live 验收。
@@ -27,7 +47,7 @@
 - 修复：VR 专用平滑改为 `6/8 ms`，Trigger 间隔 `30 ms`，轨迹时域 `10 ms`，七轴加速度
   提高到 `24~32 rad/s²`、夹爪 `48 rad/s²`；位置/速度限位、watchdog 和急停不变。
 - 防复发：先量输入年龄和逐段响应，再调 profile；静止保持通过时不改 stiffness。把
-  “时间落后”和 `0.8` 位移比例分别验收，Quest 复测通过前不宣称问题关闭。
+  “时间落后”和位移比例分别验收；当前比例已改为 `1.0`，仍需在 reset-only 链复测。
 
 ## ROS-20260827-01 派生镜像缺少 Jazzy 系统运行库
 

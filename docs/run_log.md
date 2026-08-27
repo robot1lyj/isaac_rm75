@@ -2,6 +2,19 @@
 
 当前文件只保留本机 4060 Ti 主线的有效验证。旧阶段的精确记录由 Git 历史追溯。
 
+## 2026-08-27：自动化采集 reset-only 门禁
+
+- 新入口自动加载 v003、自动启动 timeline 并固定 reset 到 `work_ready`，不需要手工打开 USD
+  或点 Play；采集 launch 只启动 Quest mapper，不启动 Mink/trajectory 控制链。
+- 无头测试经 ROS `/isaac_vr/collection/abort` 连续执行 10 个 B reset，累计 11 次 reset
+  audit；EEF、冰壶 pose 和 15-DOF joint position 最大误差均为 `0.0`。
+- reset 后 Grip release→re-press 门禁通过；旧 Grip 或一直按住的 Grip 不能继续动作。
+- runtime 的 Recorder active terms 为 0；ROS 图无 `/rm75/joint_target`、trajectory 和
+  `/joint_command` publisher，单 articulation writer 门禁通过。
+- 派生镜像 `sha256:ed91c4ccd8c7...` 重建成功；运行节点实读 `translation_scale=1.0` 和标准
+  `/isaac_vr/right_gripper_position`，reset-only 节点图只有 `isaac_vr_control_node` 与
+  `rm75_vr_reset_runtime`。Quest B 的真人按键与 GUI 画面仍待操作者验收。
+
 ## 2026-08-27：VR 控制修复与 v003 执行端门禁
 
 - 重建 `fasim-isaac:5.1.0-rm75-lab232` 成功；构建内实际通过系统 `rclpy` import、

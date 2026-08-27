@@ -64,19 +64,12 @@ primitive collision，视觉 mesh 不参与 Mink 求解。
 `outputs/screenshots/`，不进 Git。相机路径与构图契约见
 `docs/reference/rm75_scout_curling_v003_cameras.md`。
 
-## 4. ROS 2 与控制链
+## 4. ROS 2 与互斥控制链
 
-```text
-Quest HTTP/WS
-  → 会话 yaw 标定（进入 VR 时头部前方 = 机器人 +X）
-  → isaac_vr（右 Grip 锚定、Trigger 夹爪、A 成功、B 放弃）
-  → /isaac_vr/right_mapper_pose
-  → rm75_mink_ik
-  → trajectory mux / target adapter
-  → /rm75_joint_trajectory_controller/joint_trajectory
-  → /joint_command
-  → Isaac articulation / PhysX drive
-```
+存在两个互斥模式。普通控制诊断可使用 `isaac_vr → Mink → trajectory → /joint_command`；
+采集模式只使用 `isaac_vr mapper → reset runtime → Isaac Lab 7D action → PhysX`。采集时环境
+进程独占 articulation，检测到 `/rm75/joint_target`、trajectory 或 `/joint_command` publisher
+会立即失败关闭，不能同时运行两条链。
 
 关键观测和事件：
 
@@ -84,6 +77,7 @@ Quest HTTP/WS
 - `/joint_states`：关节位置/速度/力；控制、IK 和记录器的状态反馈。
 - `/rm75/ee_pose`：`base_footprint` 下的末端位姿。
 - `/rm75/gripper_target`：夹爪目标。
+- `/isaac_vr/right_gripper_position`：采集 runtime 使用的标准 `Float64` 夹爪位置。
 - `/isaac_vr/input_state`：会话、帧计数和超时诊断。
 - `/isaac_vr/collection/commit_success`：右 A 单次成功提交事件。
 - `/isaac_vr/collection/abort`：右 B 单次放弃事件。
@@ -98,37 +92,36 @@ VR 使用独立低延迟 profile `ros2_ws/src/isaac_vr/config/rm75_teleop_contro
 watchdog、soft-estop 和 PhysX position drive 仍然生效。需要调手感时只改该 profile，不用
 提高 stiffness 掩盖上层目标延迟。
 
-## 5. 本机 GUI 与可选 WebRTC
+## 5. 本机采集入口与可选 WebRTC
 
-默认从本机图形桌面终端启动 X11 GUI，不启用流媒体：
+正式采集/reset 验收从本机图形桌面终端启动；它自动加载 v003、自动启动 physics timeline、
+固定 reset 到 `work_ready`，不允许手工打开 USD 或点 Play：
 
 ```bash
 cd /storage1t/isaac_sim
 export ACCEPT_EULA=Y
 export FASIM_IMAGE=fasim-isaac:5.1.0-rm75-lab232
-./scripts/run_isaac_gui.sh
+./scripts/run_rm75_vr_reset_runtime.sh
 ```
 
-脚本启动空 Stage，并把项目只读挂载；只有
-`/workspace/FaSim-Isaac/outputs/gui_assembly/` 可保存组合 USD。local 模式复用宿主
-`DISPLAY`、Xauthority 和 X socket，不使用 `xhost +`。窗口默认 `1280×720`，可用
-`ISAACSIM_GUI_WIDTH/HEIGHT` 修改；这不会改数据相机分辨率。
+local 模式复用宿主 `DISPLAY`、Xauthority 和 X socket，不使用 `xhost +`。窗口默认
+`1280×720`，可用 `ISAACSIM_GUI_WIDTH/HEIGHT` 修改；这不会改数据相机分辨率。
 
-需要远程 Streaming Client 时使用同一脚本的可选模式：
+通用空 Stage 装配/诊断仍保留远程 Streaming Client 选项：
 
 ```bash
 ACCEPT_EULA=Y ISAACSIM_GUI_MODE=webrtc ISAACSIM_HOST=<客户端可访问IP> \
   ./scripts/run_isaac_gui.sh
 ```
 
-WebRTC 默认信令端口 `49100`。local 与 webrtc 共用容器名，只能二选一；本机 4060 Ti VR
+WebRTC 默认信令端口 `49100`。它和采集 runtime 共用容器名，不能同时运行；本机 4060 Ti
 采集默认使用 local。已有同名容器时先检查，不要直接删除。
 
 另开终端启动同容器 ROS 栈：
 
 ```bash
 cd /storage1t/isaac_sim
-./scripts/start_isaac_vr_stack.sh
+./scripts/start_rm75_vr_reset_stack.sh
 ```
 
 Quest Browser：
@@ -149,11 +142,15 @@ origin 配置 Quest 浏览器可信例外。
 - 坐标：进入 VR 时面对机器人 `+X`；向前/向右/向上分别映射为机器人
   `+X/-Y/+Z`。退出再进入 VR 会重新标定 yaw。
 - 超时：臂或夹爪保持最后发送的位置目标，不用测量值连续反写 drive target。
-- 响应：当前是 VR 低延迟 profile；若仍觉得位移幅度小，先区分 `translation_scale=0.8`
-  的比例感与真正的时间延迟，再决定是否改成 1:1，不同时改变安全限速。
-- 右 A：人工确认成功；完成 export、flush、重开校验后才自动 reset。
+- 响应：mapper `translation_scale=1.0`，即手柄平移与目标平移 1:1；安全单步位移/旋转仍在
+  runtime 中限制为 `0.03 m / 0.20 rad`。
+- 右 A：未来 Recorder 模式人工确认成功；当前 reset-only runtime 明确忽略，不导出、不 reset。
 - 右 B：丢弃当前 episode 并 reset。
+- 每次 reset：清除 mapper 锚点并锁住动作；只有收到 reset 之后的新 Grip 松开帧，再重新
+  按下 Grip，才允许机械臂和夹爪继续动作。
 - 同一步 A/B 冲突：B 优先；连接超时 `0.25 s` 后旧目标不得重放。
+- reset-only 的 READY 上限为 `3600 s`，避免操作者佩戴 Quest 时被默认 30 s timeout 清场；
+  正式 Recorder 的每条 episode 时限后续独立配置。
 
 动作是 `base_footprint` 下的相对末端 6D + 1D gripper；20 Hz action，每个 action 对应
 3 个 60 Hz PhysX step。正式 HDF5 由 RecorderManager 写入，具体字段见
@@ -183,6 +180,16 @@ docker run --rm --gpus all --network host --user ubuntu \
   --scene /workspace/FaSim-Isaac/outputs/gui_assembly/RM75_scout_curling_scene_v003.usd \
   --resets 100 --steps 2
 ```
+
+采集入口的自动加载/自动 Play、单写入者、ROS B reset 和 Grip 重武装门禁：
+
+```bash
+ACCEPT_EULA=Y ISAACSIM_GUI_MODE=headless RM75_AUTO_RESET_COUNT=10 \
+  ./scripts/run_rm75_vr_reset_runtime.sh
+```
+
+放行标志是 `RM75_VR_RESET_RUNTIME_OK`；当前基线为 10 个 B reset、累计 11 次 reset audit，
+EEF、冰壶和 15 个关节的最大误差均为 0。
 
 单进程 ROS Bridge → PhysX 执行端门禁（脚本会在需要时用 Isaac 内置 Jazzy 环境自重启；
 不要手工 source 系统 `/opt/ros/jazzy`）：

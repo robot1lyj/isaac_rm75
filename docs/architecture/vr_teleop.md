@@ -1,6 +1,6 @@
 # RM75 冰壶 VR 遥操作架构
 
-状态：Quest 方向、Trigger 与静止保持已通过；低延迟 profile 等待操作者复测手感。
+状态：Quest 方向、Trigger、静止保持与低延迟手感已通过；1:1 scale 和 B reset 待操作者复测。
 
 ## 决策
 
@@ -13,6 +13,8 @@
   `base_footprint` Z-up 的轴映射，不使用上一台设备的绝对朝向。
 - `teleop` 只有 trajectory backend 能写 `/joint_command`；Mimic 的
   `record/generate/replay` 后续改为环境 action term 单写，二者不并发。
+- 采集/reset-only launch 不启动 Mink/trajectory；Isaac Lab runtime 自动加载场景、自动 Play，
+  并把 mapped pose 转成同步 7D action。
 
 原样复用范围、来源提交和哈希门禁见
 `ros2_ws/src/isaac_vr/UPSTREAM.md` 与 `scripts/validate_isaac_vr.py`。
@@ -28,6 +30,7 @@ isaac_vr_control_node（C++，90 Hz，最新帧）
   ├─ /isaac_vr/right_grip_active   grip 状态
   ├─ /isaac_vr/right_mapper_pose   PoseStamped(base_footprint)
   ├─ /rm75/gripper_target          JointTarget(gripper_joint)
+  ├─ /isaac_vr/right_gripper_position Float64，采集 runtime 使用
   ├─ /isaac_vr/collection/commit_success  UInt8，A 成功提交
   ├─ /isaac_vr/collection/abort           UInt8，B 放弃重置
   └─ /isaac_vr/input_state         帧计数、年龄、局部耗时
@@ -49,6 +52,10 @@ isaac_vr_control_node（C++，90 Hz，最新帧）
                                                           │ /joint_states
                                                           └─ Mink FK → /rm75/ee_pose
 ```
+
+上图是普通控制诊断链。正式采集用
+`right_mapper_pose/right_gripper_position/A/B → rm75_vr_reset_runtime → Isaac Lab action`
+分支，不启动图中的 Mink、mux、adapter 和 trajectory backend。
 
 ## 为什么 IK 不塞进 `isaac_vr`
 
@@ -90,6 +97,7 @@ C++ IK 或 ROS 2 composition；当前 Python Mink 不能直接做 C++ intra-proc
 - 右 A/B 只在 `未按→按下` 时增加 `uint8` 序号；首帧只建基线，长按不重复，
   `255→0` 可观测，浏览器重载序号回零不会触发幽灵事件。
 - A/B 只发布中性采集请求；VR 包不 reset USD、不判断任务成功、不写 HDF5。
+- B 发布后 mapper 立即清锚；必须观察到新的 Grip release，下一次 press 才能重新建锚。
 - Grip 第一次有效按下由 runtime 开始 episode；松开只停运动/清锚，不自动 reset。
 - 接近冰壶前必须先完成静止、小位移、旋转、松手、断流和软急停门禁。
 

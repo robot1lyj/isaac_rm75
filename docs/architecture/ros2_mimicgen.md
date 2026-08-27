@@ -27,29 +27,30 @@ VR 当前链路见 [`vr_teleop.md`](vr_teleop.md)。
 | Mimic 环境 | `source/rm75_curling_mimic/` | Gym + 单环境 manager 已加载 v003 并通过 100 reset、step、观测/双指过滤接触张量；禁止碰撞和真实抓持 live 校准待做 |
 | 数据录制 | 人工边界状态机 + 官方 HDF5 契约 | A commit/B abort、写盘失败保留、raw/annotated shape 和临时 HDF5 重开已测；RecorderManager/live 回放待接 |
 
-## 当前可用控制链
+## 两条链必须互斥
+
+普通控制诊断保留原 ROS 2 链：`mapper → Mink → trajectory → /joint_command`。正式采集不用
+这条执行链，而是：
 
 ```text
 Quest/WebXR
-  → VRP1/WebSocket
-  → /isaac_vr/right_mapper_pose + /rm75/gripper_target
-  → Mink
-  → /rm75/joint_target
-  → target mux
-  → target adapter
-  → JointTrajectory compatibility backend
-  → /joint_command
-  → Isaac Articulation Controller / PhysX drive
-  ← /joint_states
+  → isaac_vr mapper（ROS 2 mapped pose / gripper / A/B）
+  → rm75_vr_reset_runtime（状态机、固定 reset、7D relative action）
+  → Isaac Lab action manager + D-IK action term
+  → PhysX articulation
+  → RecorderManager（下一阶段启用）
 ```
 
-这条链证明了 ROS 2 目标可以驱动仿真，S3/S4 manager bootstrap 又冻结了 Mimic 数据语义和采集
-边界，但还不能录制正式源示教，因为缺少：
+这样 ROS 2 仍负责遥操作输入，但 `env.step()`、reset、动作应用和 Recorder 的时间边界都在
+同一个 Isaac Lab 进程。采集 runtime 每秒检查 ROS 图；发现 Mink target、trajectory 或
+`/joint_command` publisher 就失败关闭，防止两个控制器同时写机器人。
 
-1. `/rm75/ee_pose` 的镜像 runtime 与完整 VR 实机门禁；
-2. manager 的 reset settle 与后续随机化；
-3. 底盘/地面禁止碰撞传感器，以及双指力阈值与连续 10 步真实抓持校准；
-4. 状态机到 Isaac Lab RecorderManager 的 adapter、双相机同步 HDF5 和回放门禁。
+普通链证明了 ROS 2 目标可以驱动仿真；reset-only 链已经证明自动加载/Play、ROS B reset、
+固定状态与单 writer。还不能录正式源示教，因为缺少：
+
+1. Quest B 与 reset 后 Grip 重武装实机门禁；
+2. 底盘/地面禁止碰撞传感器，以及双指力阈值与连续 10 步真实抓持校准；
+3. 状态机到 Isaac Lab RecorderManager 的 adapter、双相机同步 HDF5 和回放门禁。
 
 ## 为什么暂不把正式 Controller Manager 当成 Mimic 前置条件
 

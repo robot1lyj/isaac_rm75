@@ -10,7 +10,7 @@
 | --- | --- | --- |
 | 第一次右 Grip | 建 VR 锚并开始 episode | runtime `start` |
 | 松开右 Grip | 停止运动并清锚；不结束、不 reset | 无 |
-| Trigger | 控制夹爪 | `/rm75/gripper_target` |
+| Trigger | 控制夹爪 | `/isaac_vr/right_gripper_position` (`Float64`) |
 | 右 A | 人工确认成功 | `/isaac_vr/collection/commit_success` |
 | 右 B | 放弃、丢弃并 reset | `/isaac_vr/collection/abort` |
 
@@ -29,7 +29,19 @@ FINALIZING -- write failed --> SAVE_ERROR -- retry --> FINALIZING
 - 第一次 Grip 才创建 active episode；松 Grip 可暂停操作但保留 buffer。
 - A 只请求 finalize。只有 export、flush、重开和字段校验全部成功后才 reset。
 - 写盘失败保留场景和 buffer，允许重试；不得自动清场。
-- B 在活动 episode 中丢弃 buffer；在 READY 中只执行一次干净 reset/randomize。
+- B 在活动 episode 中丢弃 buffer；在 READY 中只执行一次干净 reset。当前阶段不随机化。
+- 当前第一阶段 reset 使用固定 seed 和固定状态，不做随机化。reset 后必须收到一帧新的
+  Grip release，再次 press 才能重新动作；旧输入或一直按住的 Grip 不能穿过 reset。
+
+## 当前 reset-only runtime
+
+`run_rm75_vr_reset_runtime.sh` 是采集链的唯一 Isaac 入口：自动加载 v003、自动 Play，环境
+action manager 独占 articulation。`start_rm75_vr_reset_stack.sh` 只启动 Quest mapper；若 ROS
+图出现 Mink/trajectory/`/joint_command` writer，runtime 失败关闭。当前 A 明确忽略，因为
+RecorderManager 尚未启用；B 已接到真实 `env.reset(seed=20260826)`。
+
+自动门禁已连续发布 10 个 ROS B 事件，完成累计 11 次 reset audit；EEF、冰壶和关节状态
+最大误差均为 0，Grip release→re-press 门禁通过。该结果不代替 Quest 按键 live 验收。
 
 ## 正式 HDF5 契约
 
@@ -70,8 +82,8 @@ obs/policy/wrist_rgb   (T, 225, 225, 3), uint8
 5. 校验成功才 reset 回 READY；B/timeout/fault 丢弃当前 buffer 后 reset。
 6. 每条成功示教立即用官方回放工具验证；累计至少 10 条全部通过才进入 Mimic。
 
-当前已完成离线 A/B 协议、latch、状态机、schema 和临时 HDF5 重开单测；待完成 ROS event
-到 runtime callback、RecorderManager adapter、正式 HDF5 回放和 Quest live。
+当前已完成 A/B 协议、latch、状态机、B→runtime reset、固定 reset 审计、schema 和临时
+HDF5 重开单测；待完成 Quest B live、RecorderManager adapter、正式 HDF5 回放。
 
 官方依据：
 

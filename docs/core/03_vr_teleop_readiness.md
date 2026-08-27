@@ -1,7 +1,8 @@
 # 03 本机 VR 遥操作实测
 
 详细节点边界见 [`vr_teleop.md`](../architecture/vr_teleop.md)。本阶段目标是在 RTX 4060 Ti
-上跑通 Quest → ROS 2 → Mink → PhysX，不把离线单测等同于 live 验收。
+上验收 Quest → ROS 2 mapper → Isaac Lab action → PhysX 的采集控制，不把自动门禁等同于
+Quest live 验收。
 
 ## 0. 启动前门禁
 
@@ -17,23 +18,23 @@ nvidia-smi
 确认本机与 Quest 在同一局域网；当前本机地址为 `172.31.1.196`。ROS 2 与 Isaac 在同一
 容器中运行，`ROS_LOCALHOST_ONLY=1`；Quest 只连接 Web 页面/WebSocket，不参与 DDS。
 
-## 1. 启动 Isaac Sim
+## 1. 启动自动化采集 runtime
 
 ```bash
 cd /storage1t/isaac_sim
 export ACCEPT_EULA=Y
 export FASIM_IMAGE=fasim-isaac:5.1.0-rm75-lab232
-./scripts/run_isaac_gui.sh
+./scripts/run_rm75_vr_reset_runtime.sh
 ```
 
-该命令默认使用本机 X11、初始 `1280×720`，不启动 WebRTC。等待窗口出现且日志到
-`app ready`。默认容器名是 `rm75-isaac-sim`；不要再启动第二个 Isaac 容器。GUI 中打开
-容器路径
-`/workspace/FaSim-Isaac/outputs/gui_assembly/RM75_scout_curling_scene_v003.usd` 并按 Play。
+该命令默认使用本机 X11、初始 `1280×720`，不启动 WebRTC。它会自己加载 v003、启动
+timeline、reset 到 `work_ready`；看到 `RM75_VR_RESET_RUNTIME_READY` 即可，不打开文件、
+不点 Play。默认容器名是 `rm75-isaac-sim`；不要再启动第二个 Isaac 容器。
 
 可用 `ISAACSIM_GUI_WIDTH/HEIGHT` 选择 `960×540`、`1280×720`、`1600×900` 或
 `1920×1080`。这只改变 UI，不改变相机数据。远程时仍可显式使用
-`ISAACSIM_GUI_MODE=webrtc ISAACSIM_HOST=<客户端可访问IP>`；当前本机测试不使用。
+`run_isaac_gui.sh` 的 `ISAACSIM_GUI_MODE=webrtc`；它只保留给空 Stage 远程装配，不用于本轮
+采集 reset 验收。
 
 ## 2. 启动同容器 ROS/VR 栈
 
@@ -41,12 +42,11 @@ export FASIM_IMAGE=fasim-isaac:5.1.0-rm75-lab232
 
 ```bash
 cd /storage1t/isaac_sim
-./scripts/start_isaac_vr_stack.sh
+./scripts/start_rm75_vr_reset_stack.sh
 ```
 
-该 launch 启动 HTTP `8080`、直接 WebSocket `8443`、`isaac_vr`、Mink、mux、target
-adapter 和 trajectory backend。项目沿用参考实现的 HTTP，不生成证书；若 Quest 浏览器
-拒绝 WebXR，只对精确的本机 HTTP origin 设置浏览器可信例外。
+该 launch 只启动 HTTP `8080`、直接 WebSocket `8443` 和 `isaac_vr` mapper，不启动 Mink、
+mux、target adapter 或 trajectory backend。项目沿用参考实现的 HTTP，不生成证书。
 
 ## 3. Quest 连接
 
@@ -54,25 +54,28 @@ adapter 和 trajectory backend。项目沿用参考实现的 HTTP，不生成证
 2. 页面地址填写 `ws-direct://172.31.1.196:8443`。
 3. 身体面对希望作为机器人 `+X`（机械臂向冰壶前伸）的方向，再点击连接并进入 VR；看到
    `已标定朝向：进入 VR 时的头部前方 = 机器人 +X`。每次退出并重新进入 VR 都会重标定。
-4. 模式选择“单臂（右）”。先不要按 Grip，扳 Trigger，确认夹爪可以独立开合。
+4. 模式选择“单臂（右）”。先完整松开一次右 Grip，再重新按住；这是 reset 后的安全重武装。
 5. 不先碰冰壶：按住 Grip，依次做 1 cm 向前、向右、向上和小角度旋转；确认机器人分别
    沿 `+X`、`-Y`、`+Z` 运动。松 Grip 后必须稳定保持，不继续漂移。
-6. 再做约 5 cm 的连续往返动作，主观确认末端能及时启停、不会落后手柄半秒；Trigger
-   从全开到全闭也不应出现约半秒的斜坡。该项必须在低延迟 profile 镜像中复测。
+6. Trigger 控制夹爪，再做约 5 cm 的连续往返动作；mapper 平移现在是 1:1。
+7. 按 B：机械臂、夹爪和冰壶必须回到固定初始状态。保持 Grip 不松时机器人不得立即续动；
+   松开一次再重新按下后才能建立新锚并开始下一轮。
 
 ## 4. 严格验收清单
 
 1. `/clock`、`/joint_states` 和 `/rm75/ee_pose` 连续；EEF frame 是 `base_footprint`。
 2. `/isaac_vr/input_state` 只有一个会话，接收/消费帧递增，无持续超时。
 3. 静止时首次 Grip 的 mapper 输出等于当前 EEF，不发生跳变。
-4. 未按 Grip 时先静置 10 s；七个臂关节不得随 `/joint_command` 逐步漂移。
-5. 松 Grip 后清锚且不 reset；断流超过 `0.25 s` 后旧目标不重放，驱动保持最后指令。
-6. Trigger 在未按 Grip 时也能独立控制夹爪，且不让过期机械臂目标续命。
-7. 右 A/B 各按一次时，相应 `UInt8` 事件只增加一次；长按、回绕和页面重载无幽灵事件。
+4. 未按 Grip 时先静置 10 s；七个臂关节不得漂移，且 ROS 图中不得存在 `/joint_command`。
+5. 松 Grip 后清锚且不 reset；录制中断流超过 `0.25 s` 后丢弃并固定 reset，旧目标不重放。
+6. 完成一次 post-reset 松开→按下后，Trigger 可在松 Grip 时继续保持/开合夹爪；重武装前
+   强制保持打开。
+7. 右 B 按一次只 reset 一次；长按、回绕和页面重载无幽灵事件。A 当前只验证事件，
+   reset-only 阶段明确忽略，不伪造成功文件。
 8. 腕部 `225×225` 与场景 `720×640` 真实像素同时检查；全局图确认物体身份和碰撞关系。
 9. 每增加场景、相机和 Recorder 一级功能，记录显存峰值与控制周期；WebRTC 另测。
-10. 响应验收时区分两件事：明显滞后是控制延迟；稳定只有手柄位移的约 `80%` 是当前
-    `translation_scale=0.8`。只有后者不属于控制器慢，确认安全工作空间后才能改 1:1。
+10. `ros2 node list` 只能看到 `/isaac_vr_control_node` 和 `/rm75_vr_reset_runtime`；出现
+    Mink、target adapter、trajectory backend 或 `/joint_command` 即停止测试。
 
 未完成上述 live 清单前，只能称“代码和离线门禁通过”。官方依据：
 

@@ -12,10 +12,9 @@ VR 完成“靠近、闭合夹爪、稳定抓住把手”的成功示教，不�
 ```text
 Quest 浏览器
   → isaac_vr（协议、锚定、A/B 人工边界）
-  → Mink IK + 连续目标整形
-  → Isaac ROS 2 接口
-  → PhysX articulation（唯一执行端）
-  → Isaac Lab Manager 环境
+  → ROS 2 mapped EEF / gripper / operator event
+  → Isaac Lab Manager（唯一 reset/step/action 写入者）
+  → 7D relative action + D-IK action term → PhysX
   → RecorderManager（同步 observation/action/HDF5）
   → 回放门禁
   → Mimic 标注、生成和回放
@@ -31,8 +30,8 @@ ROS 2 适合承载实时遥操作与仿真控制接口；Recorder 和 Mimic 必�
 | S0 | v003 场景、5 cm 基座偏移、规划模型 | 已完成 | 静态校验、关节/Prim 契约一致 |
 | S0.5 | 场景相机 720×640、腕部 225×225 | 已完成人工样图 | 两张真实像素与全局视角交叉确认 |
 | S1 | VRP1、Grip/Trigger、A/B、超时保护 | 离线完成 | 协议和节点测试全过 |
-| S2 | 本机 Quest → ROS 2 → IK → PhysX | 待实测 | 连续控制、松手停机、断流保护、夹爪可用 |
-| S3 | 单环境 manager | bootstrap 完成 | reset/step/观测/接触 live 校准 |
+| S2 | 本机 Quest 遥操作 | 方向/夹爪已实测，scale 已改 1:1 | reset-only 路径复测小位移与 Trigger |
+| S3 | 单环境 manager + B reset | 自动门禁完成，Quest B 待实测 | 自动 Play、单 writer、B reset、Grip 重武装 |
 | S4 | Recorder 采集闭环 | 待实现 | A 成功落盘、B 丢弃、失败不清场、HDF5 可回放 |
 | S5 | 源示教 | 待采集 | 至少 10 条成功、逐条确定性回放 |
 | S6 | Mimic 小批生成 | 待开始 | 1 条可视 + 10 条小集均可回放 |
@@ -57,11 +56,11 @@ WebRTC 保留为可选远程显示能力，单独测量，不纳入本机采集�
 
 ## 进入测试阶段的执行顺序
 
-1. 按 `03_vr_teleop_readiness.md` 启动本机 Isaac 与同容器 ROS 栈。
+1. 按 `03_vr_teleop_readiness.md` 启动自动加载/自动 Play 的 reset-only runtime。
 2. 空载验证 `/clock`、关节、末端、A/B、断流和显存。
 3. 低速完成小幅平移/旋转和夹爪开合，不靠近冰壶。
 4. 检查两路真实图像，再进行把手抓取。
-5. 接通 `04_collection_state_and_dataset.md` 的 Recorder adapter。
+5. Quest 实测 B reset 和 reset 后 Grip release→re-press，再接 Recorder adapter。
 6. 先录 1 条，flush、重开、回放；再录满 10 条成功示教。
 7. 依 `05_mimic_official_pipeline.md` 开展生成。
 

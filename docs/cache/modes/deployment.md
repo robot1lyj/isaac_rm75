@@ -6,10 +6,11 @@
 
 - 仓库 `/storage1t/isaac_sim`；镜像 `fasim-isaac:5.1.0-rm75-lab232`。
 - 容器用户 `ubuntu`，项目只读挂载；output 与 Kit cache/data/logs 单独可写。
-- GUI 入口 `scripts/run_isaac_gui.sh`，默认 `ISAACSIM_GUI_MODE=local`、`1280×720`。
+- 采集入口 `scripts/run_rm75_vr_reset_runtime.sh`，自动加载 v003/Play，默认 local `1280×720`。
+- 空 Stage 装配/诊断入口 `scripts/run_isaac_gui.sh`；保留显式 WebRTC 模式。
 - local 复用本机 `DISPLAY`、Xauthority 和 X socket，不使用 WebRTC 或 `xhost +`。
 - 可选 `ISAACSIM_GUI_MODE=webrtc` 保留远程 Streaming Client 能力。
-- ROS/VR 入口 `scripts/start_isaac_vr_stack.sh`，始终进入同一个 Isaac 容器。
+- 采集 VR 入口 `scripts/start_rm75_vr_reset_stack.sh`；默认 full stack 只用于普通控制诊断。
 
 ## 默认本机启动
 
@@ -17,10 +18,10 @@
 cd /storage1t/isaac_sim
 export ACCEPT_EULA=Y
 export FASIM_IMAGE=fasim-isaac:5.1.0-rm75-lab232
-./scripts/run_isaac_gui.sh
+./scripts/run_rm75_vr_reset_runtime.sh
 ```
 
-另开终端运行 `./scripts/start_isaac_vr_stack.sh`。Quest 用本机局域网 IP 访问 HTTP `8080`
+另开终端运行 `./scripts/start_rm75_vr_reset_stack.sh`。Quest 用本机局域网 IP 访问 HTTP `8080`
 和 WebSocket `8443`；这不是 Isaac WebRTC。
 
 ## 可选 WebRTC

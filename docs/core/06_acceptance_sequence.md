@@ -3,8 +3,10 @@
 1. **S0 场景**（完成）：v003、规划 URDF、5 cm 安装偏移和静态 validator 一致。
 2. **S0.5 相机**（完成样图）：场景 `720×640`、腕部 `225×225` 真实 RGB 与全局视角交叉验收。
 3. **S1 VR 离线**（完成）：协议、Grip 锚定、Trigger、A/B、WebSocket 和断流保护测试通过。
-4. **S2 VR live**（下一步）：本机 Quest → ROS 2 → Mink → PhysX 连续控制；记录显存和周期。
-5. **S3 manager**（bootstrap 完成）：补真实双指抓持 10 步校准和底盘/地面禁止碰撞。
+4. **S2 VR live**（基本通过）：方向、Trigger 和低延迟 profile 已实测；1:1 scale 待随 reset
+   路径复测。
+5. **S3 manager/reset**（自动门禁完成，下一步 Quest）：自动加载/Play、单 writer、10 个 ROS B
+   reset、固定状态和 Grip 重武装已通过；再实测 Quest B，之后补抓持/禁止碰撞校准。
 6. **S4 Recorder**：接通 A 成功写盘、B 放弃、保存失败保留；正式 HDF5 重开并回放。
 7. **S5 源示教**：至少 10 条成功抓持，全部可确定性回放。
 8. **S6 Mimic 小批**：1 条可视生成，再生成 10 条，逐条回放并报告成功率。

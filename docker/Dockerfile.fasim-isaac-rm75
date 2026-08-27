@@ -152,6 +152,9 @@ COPY --chown=ubuntu:ubuntu scripts/validate_rm75_mink_config.py ${RM75_ROOT}/scr
 COPY --chown=ubuntu:ubuntu scripts/test_rm75_mink_runtime.py ${RM75_ROOT}/scripts/test_rm75_mink_runtime.py
 COPY --chown=ubuntu:ubuntu scripts/test_rm75_target_pipeline_v002.py ${RM75_ROOT}/scripts/test_rm75_target_pipeline_v002.py
 COPY --chown=ubuntu:ubuntu scripts/validate_isaac_vr.py ${RM75_ROOT}/scripts/validate_isaac_vr.py
+COPY --chown=ubuntu:ubuntu scripts/run_rm75_vr_reset_runtime.py ${RM75_ROOT}/scripts/run_rm75_vr_reset_runtime.py
+COPY --chown=ubuntu:ubuntu scripts/start_isaac_vr_stack.sh ${RM75_ROOT}/scripts/start_isaac_vr_stack.sh
+COPY --chown=ubuntu:ubuntu scripts/start_rm75_vr_reset_stack.sh ${RM75_ROOT}/scripts/start_rm75_vr_reset_stack.sh
 COPY --chown=ubuntu:ubuntu scripts/validate_rm75_curling_mimic.py ${RM75_ROOT}/scripts/validate_rm75_curling_mimic.py
 COPY --chown=ubuntu:ubuntu scripts/test_rm75_isaaclab_runtime.py ${RM75_ROOT}/scripts/test_rm75_isaaclab_runtime.py
 COPY --chown=ubuntu:ubuntu scripts/test_rm75_curling_manager_env.py ${RM75_ROOT}/scripts/test_rm75_curling_manager_env.py
@@ -195,6 +198,8 @@ RUN test -f ${RM75_ROOT}/control/rm75_mink_ik.py \
     && test -f ${RM75_ROOT}/scripts/test_rm75_mink_runtime.py \
     && test -f ${RM75_ROOT}/scripts/test_rm75_target_pipeline_v002.py \
     && test -f ${RM75_ROOT}/scripts/validate_isaac_vr.py \
+    && test -f ${RM75_ROOT}/scripts/run_rm75_vr_reset_runtime.py \
+    && test -f ${RM75_ROOT}/scripts/start_rm75_vr_reset_stack.sh \
     && test -f ${RM75_ROOT}/source/rm75_curling_mimic/rm75_curling_mimic/contract.py \
     && test -f ${RM75_ROOT}/scripts/validate_rm75_curling_mimic.py \
     && test -f ${RM75_ROOT}/scripts/test_rm75_isaaclab_runtime.py \

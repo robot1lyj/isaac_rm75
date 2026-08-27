@@ -21,11 +21,13 @@ from .collection import (
     validate_episode_hdf5_attributes,
 )
 from .lifecycle import SynchronizedSingleEnvLifecycle, validate_observation
+from .vr_reset import GripRearmGate
 
 __all__ = [
     "CONTRACT",
     "GraspSuccessConfig",
     "GraspSuccessTracker",
+    "GripRearmGate",
     "CollectionEffect",
     "CollectionEvent",
     "CollectionState",

@@ -6,6 +6,7 @@ from __future__ import annotations
 import hashlib
 from pathlib import Path
 import py_compile
+import tempfile
 
 import yaml
 
@@ -86,6 +87,10 @@ def main() -> int:
         raise SystemExit("ISAAC_VR_INVALID commit-success topic changed")
     if config["abort_episode_topic"] != "/isaac_vr/collection/abort":
         raise SystemExit("ISAAC_VR_INVALID abort topic changed")
+    if config["gripper_position_topic"] != "/isaac_vr/right_gripper_position":
+        raise SystemExit("ISAAC_VR_INVALID standard gripper position topic changed")
+    if float(config["translation_scale"]) != 1.0:
+        raise SystemExit("ISAAC_VR_INVALID collection translation scale must be 1:1")
     if float(config["position_smoothing_tau_s"]) > 0.010:
         raise SystemExit("ISAAC_VR_INVALID position smoothing exceeds low-latency profile")
     if float(config["rotation_smoothing_tau_s"]) > 0.010:
@@ -140,6 +145,8 @@ def main() -> int:
             "button_observer_.observe",
             "commit_success_pub_->publish",
             "abort_episode_pub_->publish",
+            "gripper_position_pub_->publish",
+            "awaiting_grip_release_after_abort_",
         ),
     )
     require_tokens(
@@ -152,6 +159,24 @@ def main() -> int:
             'executable="rm75_target_adapter_node"',
             'executable="rm75_trajectory_backend_node"',
             "rm75_teleop_control.yaml",
+            "launch_control_stack",
+        ),
+    )
+    require_tokens(
+        ROOT / "scripts/start_rm75_vr_reset_stack.sh",
+        (
+            "ISAAC_VR_LAUNCH_CONTROL_STACK=false",
+            "start_isaac_vr_stack.sh",
+        ),
+    )
+    require_tokens(
+        ROOT / "scripts/run_rm75_vr_reset_runtime.py",
+        (
+            "RM75_VR_RESET_RUNTIME_READY",
+            "RM75_VR_RESET_RUNTIME_OK",
+            "FORBIDDEN_WRITER_TOPICS",
+            "GripRearmGate",
+            "env.sim.is_playing()",
         ),
     )
     dockerfile = ROOT / "docker/Dockerfile.fasim-isaac-rm75"
@@ -164,12 +189,22 @@ def main() -> int:
                 "ros2_ws/src/isaac_vr/src/isaac_vr_control_node.cpp",
             ),
         )
-    py_compile.compile(str(PACKAGE / "launch/isaac_vr.launch.py"), doraise=True)
+    with tempfile.TemporaryDirectory(prefix="isaac-vr-compile-") as directory:
+        py_compile.compile(
+            str(PACKAGE / "launch/isaac_vr.launch.py"),
+            cfile=str(Path(directory) / "isaac_vr.launch.pyc"),
+            doraise=True,
+        )
+        py_compile.compile(
+            str(ROOT / "scripts/run_rm75_vr_reset_runtime.py"),
+            cfile=str(Path(directory) / "run_rm75_vr_reset_runtime.pyc"),
+            doraise=True,
+        )
     print(
         "ISAAC_VR_OK "
         f"pinned_files={len(PINNED_SOURCE_SHA256)} "
         f"mapped_pose={config['mapped_pose_topic']} websocket=8443 web=8080 "
-        "episode_buttons=A-commit+B-abort low_latency_profile=enabled"
+        "episode_buttons=A-commit+B-reset scale=1:1 reset_only_runtime=enabled"
     )
     return 0
 

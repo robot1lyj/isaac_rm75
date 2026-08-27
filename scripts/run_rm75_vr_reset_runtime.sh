@@ -1,0 +1,153 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# 唯一正式 VR reset-only 入口：自动加载 v003、自动 Play，并由 Isaac Lab 独占机器人。
+# 本脚本不启动 Quest mapper；运行后在另一个终端执行 start_rm75_vr_reset_stack.sh。
+
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+IMAGE="${FASIM_IMAGE:-fasim-isaac:5.1.0-rm75-lab232}"
+CONTAINER_NAME="${FASIM_CONTAINER_NAME:-rm75-isaac-sim}"
+CACHE_ROOT="$REPO_ROOT/.cache/isaac-sim"
+OUTPUT_ROOT="$REPO_ROOT/outputs/gui_assembly"
+SCENE_HOST="$OUTPUT_ROOT/RM75_scout_curling_scene_v003.usd"
+SCENE_CONTAINER="/workspace/FaSim-Isaac/outputs/gui_assembly/RM75_scout_curling_scene_v003.usd"
+MODE="${ISAACSIM_GUI_MODE:-local}"
+WIDTH="${ISAACSIM_GUI_WIDTH:-1280}"
+HEIGHT="${ISAACSIM_GUI_HEIGHT:-720}"
+AUTO_RESET_COUNT="${RM75_AUTO_RESET_COUNT:-0}"
+
+usage() {
+    cat <<'EOF'
+用法：
+  ACCEPT_EULA=Y ./scripts/run_rm75_vr_reset_runtime.sh
+  ACCEPT_EULA=Y ISAACSIM_GUI_MODE=headless RM75_AUTO_RESET_COUNT=10 \
+    ./scripts/run_rm75_vr_reset_runtime.sh
+
+说明：
+  local（默认）自动加载 v003、自动 Play、固定 work_ready reset，不手工打开 USD。
+  headless 用于自动化 reset 门禁；RM75_AUTO_RESET_COUNT>0 时完成后自动退出。
+  live 运行后，另开终端执行 ./scripts/start_rm75_vr_reset_stack.sh。
+  采集模式禁止运行 start_isaac_vr_stack.sh 的默认 Mink/trajectory 控制链。
+
+可选环境变量：
+  FASIM_IMAGE/FASIM_CONTAINER_NAME
+  ISAACSIM_GUI_MODE=local|headless
+  ISAACSIM_GUI_WIDTH/HEIGHT（默认 1280×720）
+  RM75_AUTO_RESET_COUNT（默认 0）
+EOF
+}
+
+case "${1:-}" in
+    "") ;;
+    -h|--help)
+        usage
+        exit 0
+        ;;
+    *)
+        usage >&2
+        exit 2
+        ;;
+esac
+
+if [ "${ACCEPT_EULA:-}" != "Y" ]; then
+    echo "请先设置 ACCEPT_EULA=Y" >&2
+    exit 2
+fi
+if [ ! -f "$SCENE_HOST" ]; then
+    echo "缺少 v003 场景: $SCENE_HOST" >&2
+    exit 3
+fi
+if ! docker image inspect "$IMAGE" >/dev/null 2>&1; then
+    echo "未找到本地镜像: $IMAGE" >&2
+    exit 3
+fi
+if docker inspect "$CONTAINER_NAME" >/dev/null 2>&1; then
+    echo "容器名已占用: $CONTAINER_NAME；先退出旧 Isaac 进程。" >&2
+    exit 4
+fi
+if ! [[ "$WIDTH" =~ ^[1-9][0-9]*$ && "$HEIGHT" =~ ^[1-9][0-9]*$ ]]; then
+    echo "ISAACSIM_GUI_WIDTH/HEIGHT 必须是正整数" >&2
+    exit 4
+fi
+if ! [[ "$AUTO_RESET_COUNT" =~ ^[0-9]+$ ]]; then
+    echo "RM75_AUTO_RESET_COUNT 必须是非负整数" >&2
+    exit 4
+fi
+
+case "$MODE" in
+    local|headless) ;;
+    *)
+        echo "采集 runtime 的 ISAACSIM_GUI_MODE 只能是 local 或 headless" >&2
+        echo "通用空 Stage 的 WebRTC 选项仍由 scripts/run_isaac_gui.sh 保留。" >&2
+        exit 4
+        ;;
+esac
+if [ "$AUTO_RESET_COUNT" -gt 0 ] && [ "$MODE" != "headless" ]; then
+    echo "RM75_AUTO_RESET_COUNT>0 必须配合 ISAACSIM_GUI_MODE=headless" >&2
+    exit 4
+fi
+
+mkdir -p \
+    "$CACHE_ROOT/kit-cache" \
+    "$CACHE_ROOT/kit-data" \
+    "$CACHE_ROOT/kit-logs" \
+    "$OUTPUT_ROOT"
+
+docker_args=(
+    run
+    --rm
+    --name "$CONTAINER_NAME"
+    --gpus all
+    --network host
+    --ipc host
+    --user ubuntu
+    --env HOME=/home/ubuntu
+    --env ACCEPT_EULA=Y
+    --env ROS_LOCALHOST_ONLY=1
+    --env "PRIVACY_CONSENT=${PRIVACY_CONSENT:-Y}"
+    --volume "$REPO_ROOT:/workspace/FaSim-Isaac:ro"
+    --volume "$OUTPUT_ROOT:/workspace/FaSim-Isaac/outputs/gui_assembly:rw"
+    --volume "$CACHE_ROOT/kit-cache:/isaac-sim/kit/cache:rw"
+    --volume "$CACHE_ROOT/kit-data:/isaac-sim/kit/data:rw"
+    --volume "$CACHE_ROOT/kit-logs:/home/ubuntu/.nvidia-omniverse/logs:rw"
+    --entrypoint /isaac-sim/python.sh
+)
+
+if [ "$MODE" = "local" ]; then
+    display="${DISPLAY:-}"
+    if [ -z "$display" ]; then
+        echo "local 模式未检测到 DISPLAY" >&2
+        exit 4
+    fi
+    xauthority="${XAUTHORITY:-/run/user/$(id -u)/gdm/Xauthority}"
+    if [ ! -r "$xauthority" ]; then
+        echo "XAUTHORITY 不存在或不可读: $xauthority" >&2
+        exit 4
+    fi
+    display_number="${display#*:}"
+    display_number="${display_number%%.*}"
+    x_socket="/tmp/.X11-unix/X${display_number}"
+    if [ ! -S "$x_socket" ]; then
+        echo "未找到 X11 socket: $x_socket" >&2
+        exit 4
+    fi
+    docker_args+=(
+        --env "DISPLAY=$display"
+        --env XAUTHORITY=/tmp/.Xauthority
+        --env QT_X11_NO_MITSHM=1
+        --volume /tmp/.X11-unix:/tmp/.X11-unix:ro
+        --volume "$xauthority:/tmp/.Xauthority:ro"
+    )
+fi
+
+if [ -t 0 ] && [ -t 1 ]; then
+    docker_args+=(--interactive --tty)
+fi
+
+exec docker "${docker_args[@]}" "$IMAGE" \
+    /workspace/FaSim-Isaac/scripts/run_rm75_vr_reset_runtime.py \
+    --scene "$SCENE_CONTAINER" \
+    --mode "$MODE" \
+    --width "$WIDTH" \
+    --height "$HEIGHT" \
+    --auto-reset-count "$AUTO_RESET_COUNT"

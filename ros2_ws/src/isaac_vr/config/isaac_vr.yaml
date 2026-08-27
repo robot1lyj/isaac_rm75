@@ -8,6 +8,7 @@ isaac_vr_control_node:
     raw_pose_topic: /isaac_vr/right_vr_pose
     grip_active_topic: /isaac_vr/right_grip_active
     gripper_target_topic: /rm75/gripper_target
+    gripper_position_topic: /isaac_vr/right_gripper_position
     input_state_topic: /isaac_vr/input_state
     commit_success_topic: /isaac_vr/collection/commit_success
     abort_episode_topic: /isaac_vr/collection/abort
@@ -18,7 +19,7 @@ isaac_vr_control_node:
     input_timeout_sec: 0.25
     ee_pose_timeout_sec: 0.25
     vr_to_world_rpy_deg: [90.0, 0.0, -90.0]
-    translation_scale: 0.8
+    translation_scale: 1.0
     gripper_closed_position: 0.0
     gripper_open_position: 0.85
     gripper_open_snap_trigger: 0.05
