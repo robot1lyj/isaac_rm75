@@ -1,6 +1,6 @@
 # RM75 冰壶 VR 遥操作架构
 
-状态：代码和本机派生镜像已就绪，等待 4060 Ti 上 Quest → Isaac live 验收。
+状态：Quest 方向、Trigger 与静止保持已通过；低延迟 profile 等待操作者复测手感。
 
 ## 决策
 
@@ -9,6 +9,8 @@
   增量 mapper；在原预留字节中加入 Quest 右手 A/B 按下沿序号，不改包长，不加入
   HTTPS、WSS、证书或私钥。
 - 第一阶段只用 Quest 右手柄。VR 不含 IK，不发布 `/joint_command`。
+- 每次进入 XR 时以头部水平前方标定会话 yaw；随后固定采用 WebXR Y-up 到
+  `base_footprint` Z-up 的轴映射，不使用上一台设备的绝对朝向。
 - `teleop` 只有 trajectory backend 能写 `/joint_command`；Mimic 的
   `record/generate/replay` 后续改为环境 action term 单写，二者不并发。
 
@@ -61,11 +63,29 @@ isaac_vr_control_node（C++，90 Hz，最新帧）
 发布之间的本机耗时，不冒充 Quest 到真实像素的端到端延迟。live 基线超标后，才评估
 C++ IK 或 ROS 2 composition；当前 Python Mink 不能直接做 C++ intra-process 通信。
 
+2026-08-27 live 已测得 Quest 输入年龄约 `5.5 ms`、WebSocket 到 mapper 的本机处理最大约
+`11.2 ms`，因此“动作方向正确但不跟手”的主要来源不是 DDS 分包，而是原控制 profile 的
+`6~12 rad/s²` 保守加速度、mapper 平滑和第二层 `20 ms` 轨迹插值。当前 VR 专用 profile：
+
+- mapper 位置/旋转平滑 `6/8 ms`，Trigger 小变化发送间隔 `30 ms`；
+- target adapter/backend 保持 `200 Hz` 计划周期，轨迹时域缩短为 `10 ms`；
+- 七轴加速度 `24/24/32/32/32/32/32 rad/s²`，夹爪 `48 rad/s²`；
+- 位置/速度边界、逐关节 `0.20 s` watchdog、soft-estop 和 PhysX drive 不变。
+
+该 profile 位于 `config/rm75_teleop_control.yaml`，只由 VR launch 注入，不改变脚本/Mimic
+使用的通用控制默认值。官方 Gain Tuner 将 stiffness/damping 归为 articulation drive 的
+内环参数；当前静止保持已通过，所以本轮不靠增大 stiffness 处理上层响应慢。
+
 ## 安全语义
 
+- 进入 VR 时操作者面对希望定义为机器人 `+X` 的方向。浏览器先把该头部水平前方旋到
+  WebXR 标准 `-Z`，再应用 `vr_to_world_rpy_deg=[90,0,-90]`：手柄向前对应机器人 `+X`，
+  向右对应机器人 `-Y`，向上对应机器人 `+Z`。只消除 yaw，不把头部俯仰/侧倾带入机器人。
 - 第一次按 grip 时用最新 `/rm75/ee_pose` 建锚，第一帧等于当前末端位姿，不跳变。
 - 松 grip 或输入超过 `0.25 s` 后清锚；末端 FK 超过 `0.25 s` 不允许建锚。
 - trigger 只更新夹爪目标，不能单独刷新臂部 watchdog。
+- 夹爪单独目标立即穿过 mux；机械臂或夹爪目标超时后，控制器保持最后一次已发送位置，
+  不再用受重力/接触影响的测量值反写目标，避免位置驱动目标逐步漂移。
 - 只消费最新帧，不在网络恢复后重放积压动作。
 - 右 A/B 只在 `未按→按下` 时增加 `uint8` 序号；首帧只建基线，长按不重复，
   `255→0` 可观测，浏览器重载序号回零不会触发幽灵事件。
@@ -78,6 +98,8 @@ C++ IK 或 ROS 2 composition；当前 Python Mink 不能直接做 C++ intra-proc
 - 包：`ros2_ws/src/isaac_vr/`
 - RM75 薄适配：`ros2_ws/src/isaac_vr/src/isaac_vr_control_node.cpp`
 - 统一 launch：`ros2_ws/src/isaac_vr/launch/isaac_vr.launch.py`
+- VR 低延迟参数：`ros2_ws/src/isaac_vr/config/isaac_vr.yaml`、
+  `ros2_ws/src/isaac_vr/config/rm75_teleop_control.yaml`
 - Mink：`control/rm75_mink_ik.py`、`control/rm75_mink_ik_node.py`
 - 目标合并/执行：`control/rm75_target_mux_*`、`rm75_target_adapter_*`、
   `rm75_trajectory_backend_*`
@@ -87,4 +109,7 @@ C++ IK 或 ROS 2 composition；当前 Python Mink 不能直接做 C++ intra-proc
 
 - [Isaac Sim 5.1 ROS 2 Reference Architecture](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/ros2_tutorials/ros2_reference_architecture.html)
 - [Isaac Sim 5.1 ROS 2 Joint Control](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/ros2_tutorials/tutorial_ros2_manipulation.html)
+- [Isaac Sim 5.1 Articulation Controller](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/robot_simulation/articulation_controller.html)
+- [Isaac Sim 5.1 Gain Tuner](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/robot_setup/ext_isaacsim_robot_setup_gain_tuner.html)
+- [NVIDIA Isaac ROS Teleop](https://github.com/NVIDIA-ISAAC-ROS/isaac_ros_teleop)
 - [ROS 2 Jazzy Composition](https://docs.ros.org/en/jazzy/p/composition/)

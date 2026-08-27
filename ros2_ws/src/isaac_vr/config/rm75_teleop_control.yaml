@@ -1,0 +1,16 @@
+rm75_target_adapter:
+  ros__parameters:
+    # Keep the 200 Hz ROS-side schedule, but let each 60 Hz Isaac physics tick
+    # consume the newest point without carrying a second 20 ms interpolation.
+    control_period_s: 0.005
+    trajectory_horizon_s: 0.01
+    watchdog_timeout_s: 0.20
+    # VR-only response profile.  Joint position and velocity limits remain the
+    # canonical RM75 safety limits; only the conservative command acceleration
+    # defaults are raised to remove the perceptible teleoperation lag.
+    max_accelerations: [24.0, 24.0, 32.0, 32.0, 32.0, 32.0, 32.0, 48.0]
+
+rm75_trajectory_backend:
+  ros__parameters:
+    control_period_s: 0.005
+    trajectory_timeout_s: 0.25

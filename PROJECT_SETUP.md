@@ -68,6 +68,7 @@ primitive collision，视觉 mesh 不参与 Mink 求解。
 
 ```text
 Quest HTTP/WS
+  → 会话 yaw 标定（进入 VR 时头部前方 = 机器人 +X）
   → isaac_vr（右 Grip 锚定、Trigger 夹爪、A 成功、B 放弃）
   → /isaac_vr/right_mapper_pose
   → rm75_mink_ik
@@ -89,6 +90,13 @@ Quest HTTP/WS
 
 VR 在线目标走 ROS 2；Mimic 的 action/state/observation/相机必须在一次同步 `env.step()` 内
 记录，不通过 DDS 拼时间戳。详细设计见 `docs/architecture/ros2_mimicgen.md`。
+
+VR 使用独立低延迟 profile `ros2_ws/src/isaac_vr/config/rm75_teleop_control.yaml`，不修改
+非 VR 控制默认值：mapper 位置/旋转平滑时间常数为 `6/8 ms`，Trigger 小变化最小发送间隔
+`30 ms`，target adapter 轨迹时域 `10 ms`；七轴加速度上限为
+`[24,24,32,32,32,32,32] rad/s²`，夹爪为 `48 rad/s²`。关节位置、速度限制、`0.20 s`
+watchdog、soft-estop 和 PhysX position drive 仍然生效。需要调手感时只改该 profile，不用
+提高 stiffness 掩盖上层目标延迟。
 
 ## 5. 本机 GUI 与可选 WebRTC
 
@@ -138,6 +146,11 @@ origin 配置 Quest 浏览器可信例外。
 - 第一次右 Grip：当前 EEF 与手柄建立锚点并开始 episode。
 - 松 Grip：清锚、停止增量运动；不 reset、不结束 episode。
 - Trigger：开合 OmniPicker。
+- 坐标：进入 VR 时面对机器人 `+X`；向前/向右/向上分别映射为机器人
+  `+X/-Y/+Z`。退出再进入 VR 会重新标定 yaw。
+- 超时：臂或夹爪保持最后发送的位置目标，不用测量值连续反写 drive target。
+- 响应：当前是 VR 低延迟 profile；若仍觉得位移幅度小，先区分 `translation_scale=0.8`
+  的比例感与真正的时间延迟，再决定是否改成 1:1，不同时改变安全限速。
 - 右 A：人工确认成功；完成 export、flush、重开校验后才自动 reset。
 - 右 B：丢弃当前 episode 并 reset。
 - 同一步 A/B 冲突：B 优先；连接超时 `0.25 s` 后旧目标不得重放。
@@ -154,7 +167,7 @@ origin 配置 Quest 浏览器可信例外。
 cd /storage1t/isaac_sim
 python3 scripts/validate_isaac_vr.py
 python3 scripts/validate_rm75_image.py
-python3 -m pytest -q
+python3 -m unittest discover -s tests -p 'test_*.py'
 git diff --check
 ```
 
@@ -169,6 +182,19 @@ docker run --rm --gpus all --network host --user ubuntu \
   /opt/rm75/scripts/test_rm75_curling_manager_env.py \
   --scene /workspace/FaSim-Isaac/outputs/gui_assembly/RM75_scout_curling_scene_v003.usd \
   --resets 100 --steps 2
+```
+
+单进程 ROS Bridge → PhysX 执行端门禁（脚本会在需要时用 Isaac 内置 Jazzy 环境自重启；
+不要手工 source 系统 `/opt/ros/jazzy`）：
+
+```bash
+docker run --rm --gpus all --network host --ipc host --user ubuntu \
+  -e HOME=/home/ubuntu -e ACCEPT_EULA=Y -e ROS_LOCALHOST_ONLY=1 \
+  -v /storage1t/isaac_sim:/workspace/FaSim-Isaac:ro \
+  --entrypoint /isaac-sim/python.sh \
+  fasim-isaac:5.1.0-rm75-lab232 \
+  /workspace/FaSim-Isaac/scripts/test_rm75_target_pipeline_v002.py \
+  /workspace/FaSim-Isaac/outputs/gui_assembly/RM75_scout_curling_scene_v003.usd
 ```
 
 进入测试阶段后按 `docs/core/03_vr_teleop_readiness.md` 逐项记录：本机 GUI、ROS 话题、Grip

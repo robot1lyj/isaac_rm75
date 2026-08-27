@@ -63,8 +63,10 @@ class Rm75TrajectoryBackendCore:
     A new trajectory replaces the previous one.  The interpolation starts at
     the last command emitted by this core, which makes the replacement
     continuous when the target adapter refreshes its short horizon.  Once a
-    trajectory expires, the command is reset to the latest measured state and
-    zero velocity; a later trajectory must be accepted explicitly.
+    trajectory expires, the last emitted position is held with zero velocity;
+    a later trajectory must be accepted explicitly.  Following the measured
+    state during timeout would move the PhysX drive target along with gravity
+    deflection and create joint drift.
     """
 
     def __init__(
@@ -179,7 +181,6 @@ class Rm75TrajectoryBackendCore:
         if self._measured is None or self._command is None:
             return None
         if self._last_trajectory_time is None or now - self._last_trajectory_time > self.trajectory_timeout_s:
-            self._command = list(self._measured)
             return self._output(active=False, holding=True, timed_out=True)
         if not self._trajectory or self._trajectory_start is None or self._accepted_time is None:
             return self._output(active=False, holding=True, timed_out=False)

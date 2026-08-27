@@ -1,5 +1,5 @@
 (function () {
-  const DEFAULT_DIRECT_HOST = '172.31.0.54';
+  const DEFAULT_DIRECT_HOST = window.location.hostname || '127.0.0.1';
   const DEFAULT_DIRECT_PORT = 8443;
   const logLines = [];
   const MAX_LINES = 120;

@@ -53,15 +53,28 @@ class Rm75ControllerCoreTest(unittest.TestCase):
         output = core.step((0.0, 0.0), now=0.05)
         self.assertEqual(output.target_positions[1], 0.0)
 
-    def test_watchdog_targets_current_measurement(self) -> None:
+    def test_watchdog_holds_last_command_instead_of_chasing_measurement(self) -> None:
         core = make_core()
         core.initialize((0.0, 0.0), now=0.0)
         core.set_target(JOINTS, (0.5, 0.5), now=0.0)
         moving = core.step((0.0, 0.0), now=0.05)
         stale = core.step((0.2, 0.1), now=0.25)
         self.assertTrue(stale.timed_out)
-        self.assertEqual(stale.target_positions, (0.2, 0.1))
-        self.assertLessEqual(abs(stale.positions[0] - moving.positions[0]), 0.011)
+        self.assertEqual(stale.target_positions, moving.positions)
+        self.assertEqual(stale.positions, moving.positions)
+        self.assertEqual(stale.velocities, (0.0, 0.0))
+
+    def test_partial_gripper_target_does_not_refresh_stale_arm(self) -> None:
+        core = make_core()
+        core.initialize((0.0, 0.0), now=0.0)
+        core.set_target(("joint1",), (0.5,), now=0.0)
+        moving = core.step((0.0, 0.0), now=0.05)
+        core.set_target(("joint2",), (0.8,), now=0.21)
+        output = core.step((0.2, 0.0), now=0.25)
+        self.assertTrue(output.timed_out)
+        self.assertEqual(output.positions[0], moving.positions[0])
+        self.assertEqual(output.velocities[0], 0.0)
+        self.assertGreater(output.positions[1], 0.0)
 
     def test_estop_holds_measured_and_clear_requires_new_target(self) -> None:
         core = make_core()
@@ -72,6 +85,8 @@ class Rm75ControllerCoreTest(unittest.TestCase):
         stopped = core.step((0.2, 0.3), now=0.10)
         self.assertTrue(stopped.estopped)
         self.assertEqual(stopped.positions, (0.2, 0.3))
+        held = core.step((0.4, 0.5), now=0.12)
+        self.assertEqual(held.positions, (0.2, 0.3))
         core.clear_estop()
         resumed = core.step((0.2, 0.3), now=0.15)
         self.assertTrue(resumed.timed_out)

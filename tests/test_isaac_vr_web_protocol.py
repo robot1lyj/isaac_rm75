@@ -77,6 +77,30 @@ class IsaacVrWebProtocolTest(unittest.TestCase):
             """
         )
 
+    def test_viewer_yaw_alignment_maps_session_heading_to_robot_forward(self):
+        stream = WEB / "controller_stream.js"
+        self.run_node(
+            f"""
+            const fs = require('fs');
+            const vm = require('vm');
+            global.window = {{VRBridge: {{log: () => {{}}}}}};
+            global.AFRAME = {{registerComponent: () => {{}}}};
+            vm.runInThisContext(fs.readFileSync({str(stream)!r}, 'utf8'));
+            const transforms = window.IsaacVrFrameTransforms;
+            const s = Math.sqrt(0.5);
+            // Viewer raw forward (-Z) has been yawed to tracking-space +X.
+            const alignment = transforms.viewerYawAlignment({{x: 0, y: -s, z: 0, w: s}});
+            const aligned = transforms.alignPoseToViewerForward({{
+              transform: {{
+                position: {{x: 1, y: 0, z: 0}},
+                orientation: {{x: 0, y: -s, z: 0, w: s}},
+              }},
+            }}, alignment);
+            if (Math.abs(aligned.position.x) > 1e-6) throw new Error(`x=${{aligned.position.x}}`);
+            if (Math.abs(aligned.position.z + 1) > 1e-6) throw new Error(`z=${{aligned.position.z}}`);
+            """
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

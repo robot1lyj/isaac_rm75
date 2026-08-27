@@ -28,9 +28,9 @@ PINNED_SOURCE_SHA256 = {
     "test/test_openarm_vr_frame_processor.cpp": "101a899f83af3907f6dcc995cd491341cbfd1f6f28059f9f5ce4b0324a8c256b",
     "test/test_openarm_vr_pose_mapper.cpp": "d2ed8f235ce57c0434dcbfefa6e3081bf60a0e14401d0a55621f498a4e39c93a",
     "web/binary_protocol.js": "21812a5c831dd10c490b7ff90258d5751806d50a7b917b1e377a006bdc161691",
-    "web/controller_stream.js": "67a90e441acaa85a5c71e49c0bc658aaeecf433a92ac31a2fc325506a9f621fd",
-    "web/index.html": "e5f92b5848de0591b13b938fa000bb3f20ef732dd6a0280999598cdc0b3a4f59",
-    "web/interface.js": "a2700981248dfbb30ee402f18d16d1b9f70dfc79f25659ec1e86e815f80834b2",
+    "web/controller_stream.js": "df9833e732f7fe422a113df194996ede51e0c2ec0b3b949b51c0347b4ca5977f",
+    "web/index.html": "4621a8d2370b20385407e1c70997d72a72bdb65d9d214798c25149a4ffad4676",
+    "web/interface.js": "03555d2e775627bdd9a9b5270206fd2b80eaca1f6002bb27e59a0bdeabc9f529",
     "web/styles.css": "889f84da4a328593b10eb42b1618757be663a112a89fbde77b339210e1ba0467",
     "web/vendor/aframe.min.js": "dca046a39e6b5f7e988167fd6101405a38d68804162e4c981f4706127c4b6071",
     "web/vr_bridge.js": "8f8f0ecf5427b5fb62644530460bb95525a910aaa3529f6f0e3f2ca6b6776fbb",
@@ -58,6 +58,11 @@ def main() -> int:
     config = yaml.safe_load(
         (PACKAGE / "config/isaac_vr.yaml").read_text(encoding="utf-8")
     )["isaac_vr_control_node"]["ros__parameters"]
+    teleop_control = yaml.safe_load(
+        (PACKAGE / "config/rm75_teleop_control.yaml").read_text(encoding="utf-8")
+    )
+    adapter = teleop_control["rm75_target_adapter"]["ros__parameters"]
+    backend = teleop_control["rm75_trajectory_backend"]["ros__parameters"]
     mink = yaml.safe_load(
         (ROOT / "ros2_ws/src/rm75_mink_ik/config/rm75_mink.yaml").read_text(
             encoding="utf-8"
@@ -81,6 +86,19 @@ def main() -> int:
         raise SystemExit("ISAAC_VR_INVALID commit-success topic changed")
     if config["abort_episode_topic"] != "/isaac_vr/collection/abort":
         raise SystemExit("ISAAC_VR_INVALID abort topic changed")
+    if float(config["position_smoothing_tau_s"]) > 0.010:
+        raise SystemExit("ISAAC_VR_INVALID position smoothing exceeds low-latency profile")
+    if float(config["rotation_smoothing_tau_s"]) > 0.010:
+        raise SystemExit("ISAAC_VR_INVALID rotation smoothing exceeds low-latency profile")
+    if float(config["gripper_command_min_interval_s"]) > 0.05:
+        raise SystemExit("ISAAC_VR_INVALID gripper command interval exceeds low-latency profile")
+    accelerations = tuple(float(value) for value in adapter["max_accelerations"])
+    if len(accelerations) != 8 or min(accelerations[:7]) < 20.0 or accelerations[7] < 40.0:
+        raise SystemExit("ISAAC_VR_INVALID teleop acceleration profile is too slow")
+    if float(adapter["trajectory_horizon_s"]) > 0.010:
+        raise SystemExit("ISAAC_VR_INVALID teleop trajectory horizon exceeds 10 ms")
+    if float(backend["control_period_s"]) != float(adapter["control_period_s"]):
+        raise SystemExit("ISAAC_VR_INVALID adapter/backend control periods differ")
 
     require_tokens(
         PACKAGE / "web/controller_stream.js",
@@ -90,6 +108,16 @@ def main() -> int:
             "primaryButtonSeq",
             "secondaryButtonSeq",
             "_updateEpisodeButtons",
+            "viewerYawAlignment",
+            "alignPoseToViewerForward",
+            "进入 VR 时的头部前方 = 机器人 +X",
+        ),
+    )
+    require_tokens(
+        PACKAGE / "web/interface.js",
+        (
+            "window.location.hostname",
+            "ws-direct://${DEFAULT_DIRECT_HOST}:${DEFAULT_DIRECT_PORT}",
         ),
     )
     require_tokens(
@@ -123,6 +151,7 @@ def main() -> int:
             'executable="rm75_target_mux_node"',
             'executable="rm75_target_adapter_node"',
             'executable="rm75_trajectory_backend_node"',
+            "rm75_teleop_control.yaml",
         ),
     )
     dockerfile = ROOT / "docker/Dockerfile.fasim-isaac-rm75"
@@ -140,7 +169,7 @@ def main() -> int:
         "ISAAC_VR_OK "
         f"pinned_files={len(PINNED_SOURCE_SHA256)} "
         f"mapped_pose={config['mapped_pose_topic']} websocket=8443 web=8080 "
-        "episode_buttons=A-commit+B-abort"
+        "episode_buttons=A-commit+B-abort low_latency_profile=enabled"
     )
     return 0
 

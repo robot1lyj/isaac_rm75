@@ -2,6 +2,30 @@
 
 当前文件只保留本机 4060 Ti 主线的有效验证。旧阶段的精确记录由 Git 历史追溯。
 
+## 2026-08-27：VR 控制修复与 v003 执行端门禁
+
+- 重建 `fasim-isaac:5.1.0-rm75-lab232` 成功；构建内实际通过系统 `rclpy` import、
+  `ros2 launch --help`、VR 协议门禁、Mimic 契约和 Mink 1.1.0 零误差 runtime。
+- v003 无头 ROS 2 Bridge → JointTrajectory backend → `/joint_command` → PhysX 闭环通过；
+  15 DOF 名称正确，`joint1` 实际变化 `0.080183 rad`，`gripper_joint` 实际变化
+  `0.299978`，证明臂和夹爪执行端有效。
+- 无 ROS 命令时 v003 连续 600 帧保持 `work_ready`；USD 末端和 Mink planning tool 在三组
+  关节姿态下位置误差约 `1e-7 m`、四元数绝对点积约 `1.0`。
+- 55 个 host 单元测试通过，覆盖逐关节 watchdog、超时保持、e-stop 单次捕获、
+  gripper-only 立即合并和 WebXR viewer yaw 标定。
+- 上述自动门禁不能代替 GUI/Quest live 验收；本轮继续执行了以下现场门禁。
+- GUI Play 后追加 live 门禁：10 秒内 `/joint_states` 568 帧、`/joint_command` 353 帧，
+  七轴与夹爪的 span/首尾误差均为 `0`；排除 `0.20 s` watchdog 宽限后，gripper-only
+  停止段 span 为 `0.0012`，七轴最大扰动 `0.0001 rad`。
+- Quest 新页面收到 700 帧手柄位姿和 29 条 Trigger 夹爪目标，目标覆盖 `0.0~0.85`，
+  PhysX 夹爪反馈覆盖 `0.0~0.8575`；输入年龄约 `5.5 ms`，本机处理延迟最大约
+  `11.2 ms`。Trigger live 通过；操作者随后确认三轴方向基本正确。
+- 针对“不跟手”新增 VR-only 低延迟 profile：离线控制核心中机械臂 `0.5 rad` 的 95%
+  响应由约 `0.48 s` 降至 `0.24 s`，夹爪 `0.85` 全行程由约 `0.63 s` 降至约
+  `0.30 s`。派生镜像 `sha256:5778705a...` 重建成功，运行节点实读参数为轨迹时域
+  `10 ms`、加速度 `24~32/48 rad/s²`、mapper 平滑 `6/8 ms`、Trigger 间隔 `30 ms`；
+  Quest 主观跟手感仍需复测。
+
 ## 2026-08-27：本机 GUI 双模式入口
 
 - `run_isaac_gui.sh` 的 local X11 模式完成真实启动，日志到 `Isaac Sim Full Version

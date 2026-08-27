@@ -20,19 +20,26 @@ from typing import Any
 import numpy as np
 
 # Isaac Sim 5.1's internal ROS 2 bridge documents these values for the
-# fallback Jazzy libraries.  Set them before importing SimulationApp so a
-# direct ``--entrypoint /isaac-sim/python.sh`` smoke has the same environment
-# as the GUI launcher.
-_ROS2_LIB = "/isaac-sim/exts/isaacsim.ros2.bridge/jazzy/lib"
+# fallback Jazzy libraries.  LD_LIBRARY_PATH is read when the process starts,
+# so a direct ``--entrypoint /isaac-sim/python.sh`` smoke must re-exec once
+# after installing the environment; changing it in an already running Python
+# process is too late for the bridge's dlopen calls.
+_ROS2_LIB = "/isaac-sim/exts/isaacsim.ros2.bridge/jazzy/lib/"
 _ROS2_PYTHON = "/isaac-sim/exts/isaacsim.ros2.bridge/jazzy/rclpy"
 os.environ.setdefault("ROS_DISTRO", "jazzy")
 os.environ.setdefault("RMW_IMPLEMENTATION", "rmw_fastrtps_cpp")
+_environment_changed = False
 _ld_library_path = os.environ.get("LD_LIBRARY_PATH", "")
 if _ROS2_LIB not in _ld_library_path.split(":"):
     os.environ["LD_LIBRARY_PATH"] = f"{_ROS2_LIB}:{_ld_library_path}" if _ld_library_path else _ROS2_LIB
+    _environment_changed = True
 _python_path = os.environ.get("PYTHONPATH", "")
 if _ROS2_PYTHON not in _python_path.split(":"):
     os.environ["PYTHONPATH"] = f"{_ROS2_PYTHON}:{_python_path}" if _python_path else _ROS2_PYTHON
+    _environment_changed = True
+if _environment_changed and os.environ.get("RM75_ROS2_RUNTIME_REEXEC") != "1":
+    os.environ["RM75_ROS2_RUNTIME_REEXEC"] = "1"
+    os.execv(sys.executable, [sys.executable, *sys.argv])
 
 from isaacsim import SimulationApp
 

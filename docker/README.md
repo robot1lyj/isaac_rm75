@@ -23,6 +23,10 @@ python3 scripts/validate_rm75_image.py
 当前镜像内单环境 v003 manager 已通过 100 次 reset 和 2 次 step；state-only headless
 采样峰值约 4,617 MiB。这不覆盖 local GUI + 场景、双 RGB 或 Recorder。
 
+最终镜像必须显式安装从 ROS builder 复制 `/opt/ros/jazzy` 时不会自动带入的 Ubuntu
+共享库和 Python runtime；构建门禁会执行 `rclpy` import 与 `ros2 launch --help`。只看到
+ROS 可执行文件存在，不代表运行依赖完整。
+
 ## 启动
 
 默认本机 X11 GUI 使用仓库入口，不直接复制长 `docker run`：

@@ -15,7 +15,7 @@ from control.rm75_target_mux_core import Rm75TargetMuxCore  # noqa: E402
 
 
 class Rm75TargetMuxNode:
-    """Merge Mink arm targets and VR gripper targets without a second writer."""
+    """Merge arm/gripper targets while keeping one downstream command writer."""
 
     def __init__(self, rclpy, Node, JointTarget):
         self._rclpy = rclpy

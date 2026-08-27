@@ -42,13 +42,13 @@ class Rm75TrajectoryBackendCoreTest(unittest.TestCase):
         output = self.core.step(now=0.1)
         self.assertAlmostEqual(output.positions[0], 0.1, places=6)
 
-    def test_timeout_holds_measured_state(self) -> None:
+    def test_timeout_holds_last_command_not_measured_state(self) -> None:
         self.core.accept_trajectory(NAMES, [self._point([0.2] + [0.0] * 7)], now=0.0)
         self.core.step(now=0.1)
         output = self.core.step(now=0.3)
         self.assertTrue(output.timed_out)
         self.assertTrue(output.holding)
-        self.assertEqual(output.positions, (0.0,) * len(NAMES))
+        self.assertEqual(output.positions, (0.2,) + (0.0,) * (len(NAMES) - 1))
 
     def test_requires_state_before_trajectory(self) -> None:
         core = Rm75TrajectoryBackendCore(joint_names=NAMES)

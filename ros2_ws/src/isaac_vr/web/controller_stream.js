@@ -10,6 +10,69 @@
   const SECONDARY_BUTTON_INDEX = 5;
   const QUEST_TOUCH_PROFILE_PREFIXES = ['oculus-touch', 'meta-quest-touch'];
 
+  function normalizeQuaternion(quaternion) {
+    const q = quaternion || {};
+    const x = Number(q.x) || 0;
+    const y = Number(q.y) || 0;
+    const z = Number(q.z) || 0;
+    const w = Number.isFinite(Number(q.w)) ? Number(q.w) : 1;
+    const norm = Math.hypot(x, y, z, w);
+    if (norm < 1e-9) return { x: 0, y: 0, z: 0, w: 1 };
+    return { x: x / norm, y: y / norm, z: z / norm, w: w / norm };
+  }
+
+  function multiplyQuaternion(left, right) {
+    const a = normalizeQuaternion(left);
+    const b = normalizeQuaternion(right);
+    return normalizeQuaternion({
+      x: a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y,
+      y: a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x,
+      z: a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w,
+      w: a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z,
+    });
+  }
+
+  function rotateVector(quaternion, vector) {
+    const q = normalizeQuaternion(quaternion);
+    const vx = Number(vector.x) || 0;
+    const vy = Number(vector.y) || 0;
+    const vz = Number(vector.z) || 0;
+    const tx = 2 * (q.y * vz - q.z * vy);
+    const ty = 2 * (q.z * vx - q.x * vz);
+    const tz = 2 * (q.x * vy - q.y * vx);
+    return {
+      x: vx + q.w * tx + (q.y * tz - q.z * ty),
+      y: vy + q.w * ty + (q.z * tx - q.x * tz),
+      z: vz + q.w * tz + (q.x * ty - q.y * tx),
+    };
+  }
+
+  function viewerYawAlignment(viewerOrientation) {
+    // WebXR is right-handed, Y-up and looks along local -Z.  Remove only the
+    // viewer's session-start yaw so physical forward is canonical -Z; pitch
+    // and roll must not tilt the robot's horizontal plane.
+    const forward = rotateVector(viewerOrientation, { x: 0, y: 0, z: -1 });
+    const horizontalNorm = Math.hypot(forward.x, forward.z);
+    if (horizontalNorm < 1e-6) return null;
+    const yaw = Math.atan2(forward.x / horizontalNorm, -forward.z / horizontalNorm);
+    return { x: 0, y: Math.sin(0.5 * yaw), z: 0, w: Math.cos(0.5 * yaw) };
+  }
+
+  function alignPoseToViewerForward(pose, alignment) {
+    const correction = alignment || { x: 0, y: 0, z: 0, w: 1 };
+    return {
+      position: rotateVector(correction, pose.transform.position),
+      orientation: multiplyQuaternion(correction, pose.transform.orientation),
+    };
+  }
+
+  // Export the pure transform helpers for the Node-based protocol gate.
+  window.IsaacVrFrameTransforms = {
+    viewerYawAlignment,
+    alignPoseToViewerForward,
+    rotateVector,
+  };
+
   function createControllerState(hand) {
     return {
       hand,
@@ -49,6 +112,8 @@
       this._leftState = createControllerState('left');
       this._rightState = createControllerState('right');
       this._gripWasActive = false;
+      this._viewerYawAlignment = null;
+      this._viewerYawLogged = false;
 
       this._handleEnterVR = () => {
         this._startXRLoop();
@@ -135,6 +200,8 @@
       this._frameRateNegotiated = false;
       this._prevPixelRatio = null;
       this._prevFoveation = null;
+      this._viewerYawAlignment = null;
+      this._viewerYawLogged = false;
     },
 
     _getHandsMode() {
@@ -328,7 +395,10 @@
     },
 
     _updateControllerState(state, pose, source, emptyButtons) {
-      const { position, orientation } = pose.transform;
+      const { position, orientation } = alignPoseToViewerForward(
+        pose,
+        this._viewerYawAlignment,
+      );
       const buttons =
         source.gamepad && Array.isArray(source.gamepad.buttons) ? source.gamepad.buttons : emptyButtons;
       const triggerValue = this._readButtonValue(buttons[0]);
@@ -393,6 +463,19 @@
       }
 
       this._negotiateFrameRate(frame);
+      if (!this._viewerYawAlignment && typeof frame.getViewerPose === 'function') {
+        const viewerPose = frame.getViewerPose(this._refSpace);
+        if (viewerPose && viewerPose.transform) {
+          this._viewerYawAlignment = viewerYawAlignment(viewerPose.transform.orientation);
+          if (this._viewerYawAlignment && !this._viewerYawLogged) {
+            this._viewerYawLogged = true;
+            const bridge = getBridge();
+            if (bridge) {
+              bridge.log('🧭 已标定朝向：进入 VR 时的头部前方 = 机器人 +X');
+            }
+          }
+        }
+      }
 
       const bridge = getBridge();
       if (!bridge || !bridge.ready) {

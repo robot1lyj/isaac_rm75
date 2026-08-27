@@ -25,6 +25,10 @@
   障碍；USD 与 URDF 的 5 cm 偏移必须一致。
 - 控制：VR 目标、Mink IK 和目标整形在 ROS 2；PhysX drive 是唯一执行端。Mimic 的
   reset/step/record/generate 在环境进程内同步执行，不经过逐步 DDS。
+- VR 坐标：每次进入 XR 以头部水平前方标定机器人 `+X`；向前/向右/向上对应
+  `+X/-Y/+Z`。Trigger 可独立控制夹爪；控制超时保持最后指令，不追随测量值漂移。
+- VR 响应参数由 `isaac_vr/config/rm75_teleop_control.yaml` 单独覆盖；不修改通用控制默认值，
+  不用加 stiffness 掩盖 mapper/轨迹整形延迟。
 - 采集：第一次右 Grip 开始；松 Grip 只停止运动；Trigger 控夹爪；右 A 成功提交；右 B
   放弃并 reset。只有写盘、flush、重开校验完成后才能自动 reset。
 - 数据：第一批 state-only，7D relative action、20 Hz action/60 Hz physics；正式文件由

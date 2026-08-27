@@ -23,10 +23,10 @@ isaac_vr_control_node:
     gripper_open_position: 0.85
     gripper_open_snap_trigger: 0.05
     gripper_close_snap_trigger: 0.50
-    gripper_command_min_interval_s: 0.10
+    gripper_command_min_interval_s: 0.03
     gripper_command_immediate_delta: 0.25
-    position_smoothing_tau_s: 0.012
-    rotation_smoothing_tau_s: 0.018
+    position_smoothing_tau_s: 0.006
+    rotation_smoothing_tau_s: 0.008
     position_step_limit_m: 0.025
     rotation_step_limit_deg: 5.0
     step_limit_min_gap_s: 0.06

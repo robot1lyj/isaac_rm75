@@ -1,9 +1,9 @@
 """Single-writer merge core for RM75 arm and gripper targets.
 
 Mink publishes the seven arm joints while VR publishes a gripper-only target.
-This core caches the gripper value but only emits a merged command when a
-fresh arm target arrives.  Therefore a gripper update cannot refresh the arm
-watchdog or keep an old Cartesian target moving after VR/Mink input stops.
+This core emits a gripper-only target immediately and merges the latest
+gripper value into subsequent arm targets.  The downstream shaper tracks
+freshness per joint, so a gripper update cannot refresh stale arm joints.
 """
 
 from __future__ import annotations
@@ -80,7 +80,8 @@ class Rm75TargetMuxCore:
         """Cache one named target and return a merged output when appropriate.
 
         A message containing any arm joint is treated as the arm heartbeat.
-        A gripper-only message is cached and deliberately returns ``None``.
+        A gripper-only message is returned immediately so Trigger works even
+        while Cartesian tracking is disengaged.
         """
 
         names = tuple(str(name) for name in joint_names)
@@ -124,7 +125,15 @@ class Rm75TargetMuxCore:
             self._gripper_duration_s = duration
 
         if not arm_names:
-            return None
+            if GRIPPER_JOINT_NAME not in names:
+                return None
+            return Rm75MergedTarget(
+                joint_names=(GRIPPER_JOINT_NAME,),
+                positions=(self._gripper_position,),  # type: ignore[arg-type]
+                velocity=(self._gripper_velocity or 0.0,),
+                acceleration=(self._gripper_acceleration or 0.0,),
+                minimum_duration_s=self._gripper_duration_s,
+            )
         return self.merge(now=now)
 
     def merge(self, *, now: float) -> Rm75MergedTarget | None:

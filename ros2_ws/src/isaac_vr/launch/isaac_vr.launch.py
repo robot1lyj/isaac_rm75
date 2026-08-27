@@ -13,6 +13,9 @@ def generate_launch_description():
     mink_share = get_package_share_directory("rm75_mink_ik")
     mux_share = get_package_share_directory("rm75_ros2_control")
     web_root = os.path.join(isaac_vr_share, "web")
+    teleop_control_config = os.path.join(
+        isaac_vr_share, "config", "rm75_teleop_control.yaml"
+    )
 
     launch_web = LaunchConfiguration("launch_web")
     launch_control_stack = LaunchConfiguration("launch_control_stack")
@@ -80,7 +83,7 @@ def generate_launch_description():
             executable="rm75_target_adapter_node",
             name="rm75_target_adapter",
             output="screen",
-            parameters=[{"use_sim_time": True}],
+            parameters=[teleop_control_config, {"use_sim_time": True}],
             condition=IfCondition(launch_control_stack),
         ),
         Node(
@@ -88,7 +91,7 @@ def generate_launch_description():
             executable="rm75_trajectory_backend_node",
             name="rm75_trajectory_backend",
             output="screen",
-            parameters=[{"use_sim_time": True}],
+            parameters=[teleop_control_config, {"use_sim_time": True}],
             condition=IfCondition(launch_control_stack),
         ),
     ])

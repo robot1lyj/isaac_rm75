@@ -4,16 +4,16 @@ from control.rm75_target_mux_core import Rm75TargetMuxCore
 
 
 class Rm75TargetMuxCoreTest(unittest.TestCase):
-    def test_gripper_is_cached_until_arm_heartbeat(self):
+    def test_gripper_is_published_immediately_and_cached_for_arm(self):
         mux = Rm75TargetMuxCore()
-        self.assertIsNone(
-            mux.update(
-                ["gripper_joint"],
-                [0.7],
-                minimum_duration_s=0.1,
-                now=0.0,
-            )
+        gripper = mux.update(
+            ["gripper_joint"],
+            [0.7],
+            minimum_duration_s=0.1,
+            now=0.0,
         )
+        self.assertEqual(gripper.joint_names, ("gripper_joint",))
+        self.assertEqual(gripper.positions, (0.7,))
         merged = mux.update(
             ["joint1", "joint2"],
             [0.1, -0.2],
@@ -31,13 +31,8 @@ class Rm75TargetMuxCoreTest(unittest.TestCase):
         mux.update(["joint1"], [0.1], now=0.0)
         mux.update(["gripper_joint"], [0.8], now=0.1)
         self.assertIsNone(mux.merge(now=0.25))
-        self.assertIsNone(
-            mux.update(
-                ["gripper_joint"],
-                [0.2],
-                now=0.3,
-            )
-        )
+        gripper = mux.update(["gripper_joint"], [0.2], now=0.3)
+        self.assertEqual(gripper.joint_names, ("gripper_joint",))
 
     def test_arm_target_after_gripper_change_publishes_latest_gripper(self):
         mux = Rm75TargetMuxCore()

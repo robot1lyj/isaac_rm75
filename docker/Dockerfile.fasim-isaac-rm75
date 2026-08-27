@@ -164,6 +164,22 @@ RUN ${RM75_PYTHON} -m pip install \
         --no-deps \
         ${RM75_ROOT}/source/rm75_curling_mimic
 
+# Copying /opt/ros/jazzy from the ROS builder does not copy its Ubuntu runtime
+# dependencies.  Keep this explicit, small set in the final simulator image so
+# ros2 launch and rclpy work in the same container as Isaac Sim.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        libconsole-bridge1.0 \
+        liblttng-ust1t64 \
+        liborocos-kdl1.5 \
+        libspdlog1.12 \
+        libtinyxml2-10 \
+        libyaml-0-2 \
+        libyaml-cpp0.8 \
+        python3-lark \
+        python3-psutil \
+    && rm -rf /var/lib/apt/lists/*
+
 RUN test -f ${RM75_ROOT}/control/rm75_mink_ik.py \
     && test -f ${RM75_ROOT}/control/rm75_target_mux_core.py \
     && test -f ${RM75_ROOT}/control/rm75_target_mux_node.py \
@@ -184,6 +200,9 @@ RUN test -f ${RM75_ROOT}/control/rm75_mink_ik.py \
     && test -f ${RM75_ROOT}/scripts/test_rm75_isaaclab_runtime.py \
     && test -f ${RM75_ROOT}/scripts/test_rm75_curling_manager_env.py \
     && test "$(cat ${ISAACLAB_ROOT}/.rm75-source-commit)" = "${ISAACLAB_COMMIT}" \
+    && . /opt/ros/jazzy/setup.sh \
+    && python3 -c "import lark, psutil, rclpy" \
+    && ros2 launch --help >/dev/null \
     && ${RM75_PYTHON} -c "import rm75_curling_mimic; assert rm75_curling_mimic.CONTRACT.action_dim == 7; assert rm75_curling_mimic.SynchronizedSingleEnvLifecycle; assert rm75_curling_mimic.CollectionStateMachine; assert rm75_curling_mimic.OperatorEventLatch; assert rm75_curling_mimic.validate_episode_data; assert rm75_curling_mimic.validate_episode_hdf5_attributes" \
     && ${RM75_PYTHON} ${RM75_ROOT}/scripts/validate_isaac_vr.py \
     && ${RM75_PYTHON} ${RM75_ROOT}/scripts/validate_rm75_curling_mimic.py \

@@ -99,9 +99,14 @@ class Rm75ControllerCore:
         self._command: list[float] | None = None
         self._velocity = [0.0] * len(config.joint_names)
         self._target: list[float] | None = None
-        self._last_target_time: float | None = None
+        # Freshness is per joint.  A gripper-only update must never keep an old
+        # arm target alive, and an arm update must not keep a stale gripper
+        # moving.  This also lets every stale joint hold its last commanded
+        # position instead of chasing a drifting measurement.
+        self._last_target_times: list[float | None] = [None] * len(config.joint_names)
         self._last_step_time: float | None = None
         self._estopped = False
+        self._estop_capture_pending = False
         self._timed_out = False
         self._target_clamped = False
         self._target_speed_scale = 1.0
@@ -123,7 +128,7 @@ class Rm75ControllerCore:
         self._target = values.copy()
         self._velocity = [0.0] * len(values)
         self._last_step_time = now
-        self._last_target_time = now
+        self._last_target_times = [now] * len(values)
         self._timed_out = False
         return self._output()
 
@@ -172,6 +177,7 @@ class Rm75ControllerCore:
             bounded = min(limit.upper, max(limit.lower, position))
             clamped |= bounded != position
             proposed[self._index[name]] = bounded
+            self._last_target_times[self._index[name]] = now
 
         nominal_time = 0.0
         for index, name in enumerate(self.config.joint_names):
@@ -182,7 +188,6 @@ class Rm75ControllerCore:
         else:
             self._target_speed_scale = 1.0
         self._target = proposed
-        self._last_target_time = now
         self._timed_out = False
         self._target_clamped = clamped
 
@@ -190,12 +195,17 @@ class Rm75ControllerCore:
         """Latch soft-estop; the next output holds measured position."""
 
         self._estopped = True
+        self._estop_capture_pending = True
 
     def clear_estop(self) -> None:
         """Clear the latch; a fresh target is still required by the ROS wrapper."""
 
         self._estopped = False
-        self._last_target_time = None
+        self._estop_capture_pending = False
+        self._last_target_times = [None] * len(self.config.joint_names)
+        if self._command is not None:
+            self._target = self._command.copy()
+        self._velocity = [0.0] * len(self.config.joint_names)
         self._timed_out = True
 
     def step(self, measured: Mapping[str, float] | Sequence[float], now: float) -> Rm75ControllerOutput:
@@ -214,19 +224,35 @@ class Rm75ControllerCore:
         dt = min(dt, self.config.max_step_s)
         self._last_step_time = now
 
-        stale = self._last_target_time is None or now - self._last_target_time > self.config.watchdog_timeout_s
         if self._estopped:
-            self._command = values.copy()
-            self._target = values.copy()
-            self._velocity = [0.0] * len(values)
+            # Capture the measured pose once when the e-stop is requested.
+            # Following every subsequent measurement would continuously move
+            # the position target under gravity/contact and create drift.
+            if self._estop_capture_pending:
+                self._command = values.copy()
+                self._target = values.copy()
+                self._velocity = [0.0] * len(values)
+                self._estop_capture_pending = False
             self._timed_out = False
             return self._output()
-        if stale:
-            self._target = values.copy()
-            self._timed_out = True
+
+        stale = [
+            stamp is None or now - stamp > self.config.watchdog_timeout_s
+            for stamp in self._last_target_times
+        ]
+        self._timed_out = any(stale)
+        for index, is_stale in enumerate(stale):
+            if is_stale:
+                # Hold the last command.  The PhysX position drive then
+                # rejects disturbances instead of ratcheting its target along
+                # with the measured deflection.
+                self._target[index] = self._command[index]
+                self._velocity[index] = 0.0
 
         if dt > 0.0:
             for index, name in enumerate(self.config.joint_names):
+                if stale[index]:
+                    continue
                 limit = self.config.limits[name]
                 error = self._target[index] - self._command[index]
                 if abs(error) < 1e-12:

@@ -2,6 +2,58 @@
 
 本文只保留会影响 4060 Ti VR 采集和后续 Mimic 的问题。旧环境事故由 Git 历史追溯。
 
+## VR-20260827-02 朝向错误、关节漂移与 Trigger 无效
+
+- 状态：已修复；漂移、Trigger 和新坐标方向均完成操作者/Quest/PhysX live 验收。
+- 症状：同一手柄动作与机械臂方向不符；松开/断流后关节继续缓慢漂移；Trigger 不动作。
+- 证据：无 ROS 指令的 v003 连续 600 帧关节保持 `work_ready`；USD 末端与 Mink 模型在三组
+  姿态的位置误差约 `1e-7 m`、四元数绝对点积约 `1.0`，排除刚度不足和运动学错装。
+- 根因：固定旧设备坐标旋转但没有消除 WebXR 每次会话的 heading；控制 watchdog 和
+  trajectory backend 超时后追随 measured state，逐步移动 PhysX drive target；mux 缓存
+  gripper-only 指令并等待新臂目标，导致 Trigger 被吞掉。
+- 修复：XR 首帧以 viewer 水平朝向标定 yaw；控制新鲜度改为逐关节，超时保持最后指令；
+  e-stop 只捕获一次 measured pose；gripper-only 目标立即下发。
+- 防复发：每次 Quest 验收先做三轴方向门禁、未按 Grip 的 Trigger、10 s 静止保持和断流
+  保持；不得用继续加 stiffness 掩盖控制目标错误。
+
+## VR-20260827-03 遥操作方向正确但响应不跟手
+
+- 状态：低延迟 profile 已实现并通过离线门禁，等待 Quest 主观复测。
+- 证据：方向和 Trigger 已正确；live 输入年龄约 `5.5 ms`、本机 mapper 处理最大约
+  `11.2 ms`。旧 profile 对机械臂 `0.5 rad` 阶跃的 95% 响应约 `0.48 s`，夹爪
+  `0.85` 全行程约 `0.63 s`，网络不是主要瓶颈。
+- 根因：VR mapper 的 `12/18 ms` 平滑、target adapter 的保守 `6~12 rad/s²` 加速度和
+  backend `20 ms` 插值叠加；`translation_scale=0.8` 还会产生幅度较小的主观感受。
+- 修复：VR 专用平滑改为 `6/8 ms`，Trigger 间隔 `30 ms`，轨迹时域 `10 ms`，七轴加速度
+  提高到 `24~32 rad/s²`、夹爪 `48 rad/s²`；位置/速度限位、watchdog 和急停不变。
+- 防复发：先量输入年龄和逐段响应，再调 profile；静止保持通过时不改 stiffness。把
+  “时间落后”和 `0.8` 位移比例分别验收，Quest 复测通过前不宣称问题关闭。
+
+## ROS-20260827-01 派生镜像缺少 Jazzy 系统运行库
+
+- 状态：已修复并重建派生镜像。
+- 症状：`start_isaac_vr_stack.sh` 首先报 `libyaml-0.so.2`，补单库后继续报
+  `liblttng-ust.so.1`；`ros2 launch` 还缺 `lark`。
+- 根因：多阶段 Dockerfile 只复制 `/opt/ros/jazzy` 和 overlay，没有复制 ROS builder 的
+  Ubuntu runtime packages；之前只验证文件存在和 Isaac Python，未运行系统 `ros2 launch`。
+- 修复：最终层显式安装 ldd 扫出的 ROS 共享库以及 `python3-lark/psutil`，构建门禁增加
+  `import rclpy` 和 `ros2 launch --help`。
+- 防复发：ROS overlay 变化后同时执行递归 ldd、系统 Python imports 和 launch CLI；不能
+  用“编译成功”替代最终镜像运行验证。
+
+## ROS-20260827-02 直接 Python 测试未在进程启动前配置 Bridge 库
+
+- 状态：已修复并复测。
+- 症状：旧 `test_rm75_target_pipeline_v002.py` 启动后报 ROS2 Bridge 缺少
+  `librosidl_runtime_c.so`；source 系统 Jazzy 又会把 Python 3.12 rclpy 注入 Isaac Python
+  3.11，仍不能加载。
+- 根因：动态加载器在进程启动时读取 `LD_LIBRARY_PATH`，脚本进入 Python 后再赋值太晚；
+  Isaac 内置 rclpy 与系统 ROS 节点的 rclpy 也不能在同一 Python 进程混用。
+- 修复：测试脚本在环境不完整时设置 Isaac 内置 Jazzy lib/rclpy 后自重启一次；GUI 继续
+  使用内置 Bridge，外部 ROS 节点继续 source `/opt/ros/jazzy`，二者通过同容器 DDS 通信。
+- 防复发：Isaac Python 内嵌 ROS 测试不 source 系统 Jazzy；独立 ROS 进程才 source 系统
+  Jazzy。门禁必须出现 `rclpy loaded` 并收到真实 `/joint_states`。
+
 ## MEM-20260826-01 8 GB 显存边界尚未完整验证
 
 - 状态：开放。

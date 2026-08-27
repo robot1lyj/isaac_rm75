@@ -8,8 +8,8 @@
     <script src="vendor/aframe.min.js?v=1.7.1"></script>
     <script src="binary_protocol.js?v=20251212" defer></script>
     <script src="vr_bridge.js?v=20260409" defer></script>
-    <script src="controller_stream.js?v=20260612" defer></script>
-    <script src="interface.js?v=20260612" defer></script>
+    <script src="controller_stream.js?v=20260827" defer></script>
+    <script src="interface.js?v=20260827" defer></script>
   </head>
   <body>
     <main class="panel">
@@ -25,7 +25,7 @@
             id="wsUrl"
             type="text"
             autocomplete="off"
-            value="ws-direct://172.31.0.54:8443"
+            value=""
           />
           <button id="connectBtn" type="button">连接</button>
         </div>
@@ -52,6 +52,7 @@
           <ul>
             <li>浏览器需要支持 WebXR（Quest 推荐使用内置 Oculus Browser）。</li>
             <li>点击「连接」后状态变绿，再进入 VR/AR 会话。</li>
+            <li>进入 VR 时面向希望的机器人前进方向；系统会把此时头部前方标定为机器人 +X。</li>
             <li>握持键按住才会锁定起点，扳机键对应抓取开关。</li>
             <li>当前控制只使用握持键和扳机键，主按钮不参与机械臂控制。</li>
           </ul>
