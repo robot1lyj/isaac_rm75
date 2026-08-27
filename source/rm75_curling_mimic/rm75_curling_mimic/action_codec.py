@@ -17,6 +17,47 @@ def _check_pose(pose: torch.Tensor, name: str) -> torch.Tensor:
     return value
 
 
+def nullspace_posture_delta(
+    jacobian: torch.Tensor,
+    joint_position: torch.Tensor,
+    posture_target: torch.Tensor,
+    *,
+    gain: float,
+    max_step_rad: float,
+) -> torch.Tensor:
+    """Return a joint-centering step projected outside the 6D EEF task."""
+
+    jacobian = torch.as_tensor(jacobian)
+    joint_position = torch.as_tensor(
+        joint_position, dtype=jacobian.dtype, device=jacobian.device
+    )
+    posture_target = torch.as_tensor(
+        posture_target, dtype=jacobian.dtype, device=jacobian.device
+    )
+    if jacobian.ndim != 3 or jacobian.shape[-2] != 6:
+        raise ValueError("jacobian must have shape (N, 6, J)")
+    if joint_position.shape != jacobian.shape[:1] + jacobian.shape[-1:]:
+        raise ValueError("joint_position shape must match jacobian joints")
+    if posture_target.shape != joint_position.shape:
+        raise ValueError("posture_target shape must match joint_position")
+    if not 0.0 < gain <= 1.0:
+        raise ValueError("gain must be in (0, 1]")
+    if max_step_rad <= 0.0:
+        raise ValueError("max_step_rad must be positive")
+
+    jacobian_pinv = torch.linalg.pinv(jacobian)
+    identity = torch.eye(
+        jacobian.shape[-1], dtype=jacobian.dtype, device=jacobian.device
+    ).expand(jacobian.shape[0], -1, -1)
+    nullspace = identity - jacobian_pinv @ jacobian
+    posture_error = torch.clamp(
+        gain * (posture_target - joint_position),
+        min=-max_step_rad,
+        max=max_step_rad,
+    )
+    return (nullspace @ posture_error.unsqueeze(-1)).squeeze(-1)
+
+
 def _skew(axis_angle: torch.Tensor) -> torch.Tensor:
     x, y, z = axis_angle.unbind(dim=-1)
     zero = torch.zeros_like(x)

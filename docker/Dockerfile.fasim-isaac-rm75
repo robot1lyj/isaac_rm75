@@ -201,6 +201,7 @@ RUN test -f ${RM75_ROOT}/control/rm75_mink_ik.py \
     && test -f ${RM75_ROOT}/scripts/run_rm75_vr_reset_runtime.py \
     && test -f ${RM75_ROOT}/scripts/start_rm75_vr_reset_stack.sh \
     && test -f ${RM75_ROOT}/source/rm75_curling_mimic/rm75_curling_mimic/contract.py \
+    && test -f ${RM75_ROOT}/source/rm75_curling_mimic/rm75_curling_mimic/tasks/curling_handle_grasp/posture_ik_action.py \
     && test -f ${RM75_ROOT}/scripts/validate_rm75_curling_mimic.py \
     && test -f ${RM75_ROOT}/scripts/test_rm75_isaaclab_runtime.py \
     && test -f ${RM75_ROOT}/scripts/test_rm75_curling_manager_env.py \

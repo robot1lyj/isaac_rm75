@@ -22,7 +22,8 @@ episode 的终点，不需要人为添加一个用于切段的尾部信号；环
 ## S4 当前状态
 
 环境已注册为 Gym task，并以 Isaac Lab 2.3.2 的 `ManagerBasedRLMimicEnv` 实际加载
-v003。当前 manager 已包含单环境 scene、7D relative D-IK + binary gripper action、
+v003。当前 manager 已包含单环境 scene、带 `work_ready` 零空间姿态正则的 7D relative
+D-IK + binary gripper action、
 reset、timeout、state observation 和冰壶掉落 termination。双指 ContactSensor 分别绑定
 `narrow3_Link`、`wide3_Link`，只过滤冰壶 Stone；抓持质量信号要求双指接触、闭合、
 末端处于把手区、石体位移/倾角和关节限位均通过，并连续保持 10 个 action step。

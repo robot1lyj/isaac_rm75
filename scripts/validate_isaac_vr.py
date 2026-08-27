@@ -177,6 +177,11 @@ def main() -> int:
             "FORBIDDEN_WRITER_TOPICS",
             "GripRearmGate",
             "env.sim.is_playing()",
+            '"fast_shutdown": True',
+            "except BaseException",
+            "os._exit(1)",
+            "RM75_VR_IDLE_HOLD_OK",
+            "pose_target_action(hold_target",
         ),
     )
     dockerfile = ROOT / "docker/Dockerfile.fasim-isaac-rm75"

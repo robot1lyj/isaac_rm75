@@ -141,7 +141,8 @@ origin 配置 Quest 浏览器可信例外。
 - Trigger：开合 OmniPicker。
 - 坐标：进入 VR 时面对机器人 `+X`；向前/向右/向上分别映射为机器人
   `+X/-Y/+Z`。退出再进入 VR 会重新标定 yaw。
-- 超时：臂或夹爪保持最后发送的位置目标，不用测量值连续反写 drive target。
+- 超时/未连接：锁存最后末端目标，不用测量值连续反写目标；七轴 D-IK 的冗余自由度通过
+  Jacobian 零空间姿态正则趋向 `work_ready`，不能用相对零动作代替持位。
 - 响应：mapper `translation_scale=1.0`，即手柄平移与目标平移 1:1；安全单步位移/旋转仍在
   runtime 中限制为 `0.03 m / 0.20 rad`。
 - 右 A：未来 Recorder 模式人工确认成功；当前 reset-only runtime 明确忽略，不导出、不 reset。

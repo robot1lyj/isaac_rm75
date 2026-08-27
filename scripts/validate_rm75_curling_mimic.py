@@ -44,7 +44,12 @@ def main() -> int:
         if token not in contract_text:
             raise SystemExit(f"RM75_CURLING_MIMIC_INVALID contract token={token!r}")
 
-    parse("action_codec.py")
+    action_codec = parse("action_codec.py")
+    action_functions = {
+        node.name for node in action_codec.body if isinstance(node, ast.FunctionDef)
+    }
+    if "nullspace_posture_delta" not in action_functions:
+        raise SystemExit("RM75_CURLING_MIMIC_INVALID missing nullspace posture core")
     lifecycle = parse("lifecycle.py")
     lifecycle_classes = {
         node.name for node in lifecycle.body if isinstance(node, ast.ClassDef)
@@ -112,6 +117,7 @@ def main() -> int:
         "class Rm75CurlingHandleGraspEnvCfg(ManagerBasedRLEnvCfg)",
         "class Rm75CurlingHandleGraspMimicEnvCfg(",
         "DifferentialInverseKinematicsActionCfg(",
+        "PostureDifferentialInverseKinematicsActionCfg(",
         "BinaryJointPositionActionCfg(",
         "replicate_physics=False",
         "reset_scene_to_default",
@@ -120,6 +126,18 @@ def main() -> int:
         if token not in manager_cfg:
             raise SystemExit(
                 f"RM75_CURLING_MIMIC_INVALID manager config token={token!r}"
+            )
+    posture_action = (
+        PACKAGE / "tasks/curling_handle_grasp/posture_ik_action.py"
+    ).read_text(encoding="utf-8")
+    for token in (
+        "class PostureDifferentialInverseKinematicsAction(",
+        "nullspace_posture_delta(",
+        "posture_gain: float = 0.5",
+    ):
+        if token not in posture_action:
+            raise SystemExit(
+                f"RM75_CURLING_MIMIC_INVALID posture action token={token!r}"
             )
     manager_mdp = (
         PACKAGE / "tasks/curling_handle_grasp/mdp.py"

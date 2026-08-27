@@ -29,7 +29,8 @@ export FASIM_IMAGE=fasim-isaac:5.1.0-rm75-lab232
 
 该命令默认使用本机 X11、初始 `1280×720`，不启动 WebRTC。它会自己加载 v003、启动
 timeline、reset 到 `work_ready`；看到 `RM75_VR_RESET_RUNTIME_READY` 即可，不打开文件、
-不点 Play。默认容器名是 `rm75-isaac-sim`；不要再启动第二个 Isaac 容器。
+不点 Play。无 Quest 输入时 runtime 会锁存 `work_ready` 末端目标，并用零空间姿态正则稳定
+七轴冗余自由度。默认容器名是 `rm75-isaac-sim`；不要再启动第二个 Isaac 容器。
 
 可用 `ISAACSIM_GUI_WIDTH/HEIGHT` 选择 `960×540`、`1280×720`、`1600×900` 或
 `1920×1080`。这只改变 UI，不改变相机数据。远程时仍可显式使用
@@ -66,7 +67,8 @@ mux、target adapter 或 trajectory backend。项目沿用参考实现的 HTTP�
 1. `/clock`、`/joint_states` 和 `/rm75/ee_pose` 连续；EEF frame 是 `base_footprint`。
 2. `/isaac_vr/input_state` 只有一个会话，接收/消费帧递增，无持续超时。
 3. 静止时首次 Grip 的 mapper 输出等于当前 EEF，不发生跳变。
-4. 未按 Grip 时先静置 10 s；七个臂关节不得漂移，且 ROS 图中不得存在 `/joint_command`。
+4. 未连接 Quest/未按 Grip 时先静置 10 s；末端漂移不得超过 `0.5 mm`，任一臂关节不得超过
+   `0.002 rad`，且 ROS 图中不得存在 `/joint_command`。
 5. 松 Grip 后清锚且不 reset；录制中断流超过 `0.25 s` 后丢弃并固定 reset，旧目标不重放。
 6. 完成一次 post-reset 松开→按下后，Trigger 可在松 Grip 时继续保持/开合夹爪；重武装前
    强制保持打开。

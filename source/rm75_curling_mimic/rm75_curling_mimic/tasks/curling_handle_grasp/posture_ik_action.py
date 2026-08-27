@@ -1,0 +1,72 @@
+"""Differential IK action with deterministic 7-DOF posture regularization."""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+
+import torch
+
+from isaaclab.envs.mdp.actions.actions_cfg import (
+    DifferentialInverseKinematicsActionCfg,
+)
+from isaaclab.envs.mdp.actions.task_space_actions import (
+    DifferentialInverseKinematicsAction,
+)
+from isaaclab.utils import configclass
+
+from ...action_codec import nullspace_posture_delta
+
+
+class PostureDifferentialInverseKinematicsAction(
+    DifferentialInverseKinematicsAction
+):
+    """Keep the redundant joint posture near reset without disturbing EEF IK."""
+
+    cfg: "PostureDifferentialInverseKinematicsActionCfg"
+
+    def __init__(self, cfg, env):
+        super().__init__(cfg, env)
+        self._posture_target = self._asset.data.default_joint_pos[
+            :, self._joint_ids
+        ].clone()
+
+    def reset(self, env_ids: Sequence[int] | None = None) -> None:
+        super().reset(env_ids)
+        if env_ids is None:
+            self._posture_target[:] = self._asset.data.default_joint_pos[
+                :, self._joint_ids
+            ]
+        else:
+            self._posture_target[env_ids] = self._asset.data.default_joint_pos[
+                env_ids, self._joint_ids
+            ]
+
+    def apply_actions(self) -> None:
+        ee_pos_curr, ee_quat_curr = self._compute_frame_pose()
+        joint_pos = self._asset.data.joint_pos[:, self._joint_ids]
+        if ee_quat_curr.norm() != 0:
+            jacobian = self._compute_frame_jacobian()
+            joint_pos_des = self._ik_controller.compute(
+                ee_pos_curr, ee_quat_curr, jacobian, joint_pos
+            )
+            joint_pos_des += nullspace_posture_delta(
+                jacobian,
+                joint_pos,
+                self._posture_target,
+                gain=self.cfg.posture_gain,
+                max_step_rad=self.cfg.posture_max_step_rad,
+            )
+        else:
+            joint_pos_des = self._posture_target.clone()
+        self._asset.set_joint_position_target(joint_pos_des, self._joint_ids)
+
+
+@configclass
+class PostureDifferentialInverseKinematicsActionCfg(
+    DifferentialInverseKinematicsActionCfg
+):
+    """Configuration for the RM75 posture-regularized D-IK action."""
+
+    class_type: type = PostureDifferentialInverseKinematicsAction
+    posture_gain: float = 0.5
+    posture_max_step_rad: float = 0.02

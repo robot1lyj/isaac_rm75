@@ -30,6 +30,8 @@
 - VR 响应参数由 `isaac_vr/config/rm75_teleop_control.yaml` 单独覆盖；不修改通用控制默认值，
   不用加 stiffness 掩盖 mapper/轨迹整形延迟。
 - VR 平移比例已固定 `1.0`；B 触发固定 reset，reset 后必须新 Grip release→press 才能动作。
+- 采集 D-IK 锁存最后末端目标，并在 Jacobian 零空间趋向 `work_ready`；无 Quest 输入 10 s
+  门禁为末端 `<0.5 mm`、任一臂关节 `<0.002 rad`，禁止相对零动作跟随重力漂移。
 - 采集：第一次右 Grip 开始；松 Grip 只停止运动；Trigger 控夹爪；右 B 放弃并 reset。
   Recorder 未启用前 A 明确忽略；启用后只有写盘、flush、重开校验完成才自动 reset。
 - 数据：第一批 state-only，7D relative action、20 Hz action/60 Hz physics；正式文件由

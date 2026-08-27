@@ -2,6 +2,28 @@
 
 本文只保留会影响 4060 Ti VR 采集和后续 Mimic 的问题。旧环境事故由 Git 历史追溯。
 
+## VR-20260827-04 无 VR 输入时七轴姿态下坠
+
+- 状态：已修复并通过无头门禁；Quest GUI 待操作者复测。
+- 症状：reset-only runtime 已进入 `work_ready`，但 Quest 尚未连接时机械臂自行改变姿态。
+- 证据：旧 runtime 静置 10 s 后末端最大漂移约 `0.18 mm`，但 `joint3` 最大漂移
+  `0.0605 rad`；USD 七轴 stiffness/damping 仍为 `600000/60000`，排除增益被清空。
+- 根因：相对 D-IK 的零动作以每一时刻的实测末端为新目标；七轴对 6D 末端任务存在一个
+  零空间自由度，控制器又没有姿态正则项，受重力产生的冗余关节偏移会被逐步接纳。
+- 修复：runtime 锁存最后末端目标；自定义 D-IK Action Term 在不改变 6D 末端任务的零空间
+  内趋向 `work_ready`。保留 Kit fast shutdown，并在调用 `APP.close()` 前用进程级异常边界输出
+  traceback、返回非零，兼顾真实失败码与 Isaac 5.1 稳定退出。
+- 防复发：自动门禁必须先完成 200 action step（10 s）无输入保持，再执行 10 次 ROS B
+  reset；限制为末端 `0.5 mm`、任一臂关节 `0.002 rad`。
+
+## RUN-20260827-01 前台承载会话结束导致 Isaac 正常退出
+
+- 状态：不是 OOM 或 Isaac 空闲超时；重新启动时使用独立 user service 承载。
+- 证据：原进程从 12:03 到 14:08 持续写入 5 分钟 heartbeat，14:09 记录
+  `quick framework shutdown`；内核无 OOM、NVRM Xid、CUDA error 或崩溃堆栈。
+- 防复发：人工终端启动时保持两个终端打开；自动代启动使用独立 service，不把长期 Isaac
+  绑定到工具前台会话。退出后先查 process lifetime 和内核日志，不直接归因显存。
+
 ## DATA-20260827-02 手工打开 USD/Play 会形成采集双写与错时风险
 
 - 状态：已通过新入口规避；Quest live 待验收。

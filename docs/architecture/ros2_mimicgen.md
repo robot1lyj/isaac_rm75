@@ -36,10 +36,14 @@ VR 当前链路见 [`vr_teleop.md`](vr_teleop.md)。
 Quest/WebXR
   → isaac_vr mapper（ROS 2 mapped pose / gripper / A/B）
   → rm75_vr_reset_runtime（状态机、固定 reset、7D relative action）
-  → Isaac Lab action manager + D-IK action term
+  → Isaac Lab action manager + 带 work_ready 零空间正则的 D-IK action term
   → PhysX articulation
   → RecorderManager（下一阶段启用）
 ```
+
+七轴关节对 6D 末端任务有一个冗余自由度。采集执行端必须锁存最后末端目标，并把姿态回正
+量投影到 Jacobian 零空间；相对 D-IK 的全零 action 只表示“从当前实测位姿零增量”，不能
+作为持位控制，否则重力偏移会被下一步接纳。该正则不改变对外 7D action 数据格式。
 
 这样 ROS 2 仍负责遥操作输入，但 `env.step()`、reset、动作应用和 Recorder 的时间边界都在
 同一个 Isaac Lab 进程。采集 runtime 每秒检查 ROS 图；发现 Mink target、trajectory 或

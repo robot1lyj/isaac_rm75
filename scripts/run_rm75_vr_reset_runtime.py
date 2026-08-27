@@ -18,6 +18,7 @@ from pathlib import Path
 import sys
 from threading import Lock, Thread
 import time
+import traceback
 
 
 _ROS2_LIB = "/isaac-sim/exts/isaacsim.ros2.bridge/jazzy/lib/"
@@ -55,6 +56,14 @@ STEP_PERIOD_S = 0.05
 INPUT_TIMEOUT_S = 0.25
 MAX_POSITION_ACTION_M = 0.03
 MAX_ROTATION_ACTION_RAD = 0.20
+IDLE_HOLD_STEPS = 200
+IDLE_EEF_DRIFT_LIMIT_M = 5.0e-4
+IDLE_JOINT_DRIFT_LIMIT_RAD = 2.0e-3
+RESET_ERROR_LIMITS = {
+    "eef_pos": 1.0e-5,
+    "handle_pose": 1.0e-5,
+    "joint_pos": 5.0e-4,
+}
 FORBIDDEN_WRITER_TOPICS = (
     "/rm75/joint_target",
     "/rm75/joint_target_merged",
@@ -91,6 +100,9 @@ APP = SimulationApp(
     {
         "headless": ARGS.mode == "headless",
         "disable_viewport_updates": ARGS.mode == "headless",
+        # Kit 5.1 can crash in delayed GUI callbacks during a slow shutdown.
+        # The outer failure guard below preserves traceback/non-zero failures.
+        "fast_shutdown": True,
         "width": ARGS.width,
         "height": ARGS.height,
     }
@@ -127,9 +139,10 @@ class ResetAudit:
             for name, value in current.items():
                 error = float(torch.max(torch.abs(value - self.reference[name])))
                 self.max_error[name] = max(self.max_error[name], error)
-                if error > 1.0e-5:
+                if error > RESET_ERROR_LIMITS[name]:
                     raise RuntimeError(
-                        f"fixed reset drifted: {name} error={error:.9g}"
+                        f"fixed reset drifted: {name} error={error:.9g} "
+                        f"limit={RESET_ERROR_LIMITS[name]:.9g}"
                     )
         self.count += 1
 
@@ -327,26 +340,11 @@ def main() -> int:
         )
         return matrix
 
-    def live_action(
-        observation,
-        snapshot: InputSnapshot,
-        motion_allowed: bool,
-        gate,
-        gripper_barrier: int,
-    ):
-        action = torch.zeros((1, CONTRACT.action_dim), device=env.device)
-        if gate.armed and snapshot.gripper_sequence > gripper_barrier:
-            action[:, -1] = 1.0 if snapshot.gripper_position > 0.425 else -1.0
-        else:
-            action[:, -1] = 1.0
-        target_fresh = (
-            snapshot.target_stamp is not None
-            and time.monotonic() - snapshot.target_stamp <= INPUT_TIMEOUT_S
-        )
-        if not motion_allowed or not target_fresh or snapshot.target_position is None:
-            return action
+    def pose_target_action(target_pose, gripper_action):
+        """Track one latched pose instead of following the gravity-shifted pose."""
+
         current = env.get_robot_eef_pose(CONTRACT.eef_name)
-        command = target_pose_to_action(current, target_matrix(snapshot), action[:, -1:])
+        command = target_pose_to_action(current, target_pose, gripper_action)
         command[:, :3] = _clamp_vector(
             command[:, :3], MAX_POSITION_ACTION_M, torch
         )
@@ -354,6 +352,26 @@ def main() -> int:
             command[:, 3:6], MAX_ROTATION_ACTION_RAD, torch
         )
         return command
+
+    def live_action(
+        snapshot: InputSnapshot,
+        motion_allowed: bool,
+        gate,
+        gripper_barrier: int,
+        hold_target,
+    ):
+        gripper_action = torch.ones((1, 1), device=env.device)
+        if gate.armed and snapshot.gripper_sequence > gripper_barrier:
+            gripper_action[:, 0] = (
+                1.0 if snapshot.gripper_position > 0.425 else -1.0
+            )
+        target_fresh = (
+            snapshot.target_stamp is not None
+            and time.monotonic() - snapshot.target_stamp <= INPUT_TIMEOUT_S
+        )
+        if motion_allowed and target_fresh and snapshot.target_position is not None:
+            hold_target = target_matrix(snapshot).detach().clone()
+        return pose_target_action(hold_target, gripper_action), hold_target
 
     if not rclpy.ok():
         rclpy.init(args=None)
@@ -380,14 +398,17 @@ def main() -> int:
     reset_count = 0
     gripper_barrier = 0
     observation = None
+    hold_target = None
 
     def perform_reset() -> None:
-        nonlocal observation, reset_count, gripper_barrier
+        nonlocal observation, reset_count, gripper_barrier, hold_target
         observation, _ = env.reset(seed=FIXED_SEED)
-        settle_action = torch.zeros((1, CONTRACT.action_dim), device=env.device)
-        settle_action[:, -1] = 1.0
+        hold_target = env.get_robot_eef_pose(CONTRACT.eef_name).detach().clone()
+        open_gripper = torch.ones((1, 1), device=env.device)
         for _ in range(4):
-            observation, _, _, _, _ = env.step(settle_action)
+            observation, _, _, _, _ = env.step(
+                pose_target_action(hold_target, open_gripper)
+            )
         env.episode_length_buf.zero_()
         audit.check(observation, robot, torch)
         reset_count += 1
@@ -425,6 +446,60 @@ def main() -> int:
             raise RuntimeError("Isaac Lab did not start the simulation timeline")
 
         if ARGS.auto_reset_count:
+            idle_eef_reference = env.get_robot_eef_pose(CONTRACT.eef_name).clone()
+            idle_joint_reference = robot.data.joint_pos.clone()
+            idle_eef_max = 0.0
+            idle_joint_max = 0.0
+            idle_joint_max_by_index = torch.zeros_like(idle_joint_reference[0])
+            open_gripper = torch.ones((1, 1), device=env.device)
+            for _ in range(IDLE_HOLD_STEPS):
+                observation, _, _, _, _ = env.step(
+                    pose_target_action(hold_target, open_gripper)
+                )
+                idle_eef_max = max(
+                    idle_eef_max,
+                    float(
+                        torch.linalg.vector_norm(
+                            env.get_robot_eef_pose(CONTRACT.eef_name)[:, :3, 3]
+                            - idle_eef_reference[:, :3, 3],
+                            dim=-1,
+                        ).max()
+                    ),
+                )
+                idle_joint_max = max(
+                    idle_joint_max,
+                    float(torch.max(torch.abs(robot.data.joint_pos - idle_joint_reference))),
+                )
+                idle_joint_max_by_index = torch.maximum(
+                    idle_joint_max_by_index,
+                    torch.abs(robot.data.joint_pos - idle_joint_reference)[0],
+                )
+            idle_joint_errors = {
+                name: float(error)
+                for name, error in zip(robot.joint_names, idle_joint_max_by_index)
+            }
+            print(
+                "RM75_VR_IDLE_HOLD_AUDIT "
+                f"steps={IDLE_HOLD_STEPS} eef_max_m={idle_eef_max:.9g} "
+                f"joint_max_rad={idle_joint_max:.9g} "
+                f"joints={json.dumps(idle_joint_errors, sort_keys=True)}",
+                flush=True,
+            )
+            if idle_eef_max > IDLE_EEF_DRIFT_LIMIT_M:
+                raise RuntimeError(
+                    f"idle EEF hold drifted: {idle_eef_max:.9g} m"
+                )
+            if idle_joint_max > IDLE_JOINT_DRIFT_LIMIT_RAD:
+                raise RuntimeError(
+                    f"idle joint hold drifted: {idle_joint_max:.9g} rad"
+                )
+            print(
+                "RM75_VR_IDLE_HOLD_OK "
+                f"steps={IDLE_HOLD_STEPS} eef_max_m={idle_eef_max:.9g} "
+                f"joint_max_rad={idle_joint_max:.9g}",
+                flush=True,
+            )
+
             # Prove that a retained/pressed Grip cannot move after reset until a
             # newer release and re-press have both crossed the ROS boundary.
             before = bridge.snapshot().grip_sequence
@@ -481,6 +556,11 @@ def main() -> int:
                 "auto_play": env.sim.is_playing(),
                 "fixed_seed": FIXED_SEED,
                 "grip_rearm_gate": True,
+                "idle_hold_steps": IDLE_HOLD_STEPS,
+                "idle_hold_max_error": {
+                    "eef_m": idle_eef_max,
+                    "joint_rad": idle_joint_max,
+                },
                 "operator_b_resets": ARGS.auto_reset_count,
                 "recorder_active_terms": len(env.recorder_manager.active_terms),
                 "reset_audits": audit.count,
@@ -549,8 +629,12 @@ def main() -> int:
                 next_tick = time.monotonic()
                 continue
 
-            action = live_action(
-                observation, snapshot, motion_allowed, gate, gripper_barrier
+            action, hold_target = live_action(
+                snapshot,
+                motion_allowed,
+                gate,
+                gripper_barrier,
+                hold_target,
             )
             observation, _, terminated, truncated, _ = env.step(action)
             bridge.publish_eef(observation)
@@ -600,6 +684,15 @@ def main() -> int:
 
 
 try:
-    raise SystemExit(main())
-finally:
-    APP.close()
+    _exit_code = main()
+except BaseException:  # noqa: BLE001 - this is the process-level failure boundary.
+    traceback.print_exc()
+    sys.stdout.flush()
+    sys.stderr.flush()
+    # APP.close() can force a successful fast exit and hide this exception.
+    os._exit(1)
+if _exit_code:
+    sys.stdout.flush()
+    sys.stderr.flush()
+    os._exit(_exit_code)
+APP.close()

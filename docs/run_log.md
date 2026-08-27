@@ -2,6 +2,21 @@
 
 当前文件只保留本机 4060 Ti 主线的有效验证。旧阶段的精确记录由 Git 历史追溯。
 
+## 2026-08-27：reset-only 七轴静止保持修复
+
+- 原 runtime 无 VR 输入静置 10 s 时末端漂移 `0.180 mm`，但冗余关节最大漂移
+  `0.060495 rad`；直接读取 v003，七轴 drive stiffness/damping 仍为 `600000/60000`。
+- 锁存最后末端目标，并给七轴 D-IK 加入投影到 Jacobian 零空间的 `work_ready` 姿态正则；
+  修复后 200 action step 的末端最大漂移 `0.181473 mm`、任一臂关节最大漂移
+  `0.000764 rad`。
+- 随后连续 10 个 ROS B reset 全部通过，11 次 audit 的 EEF、手柄和关节 reset 最大误差均
+  为 `0.0`；单 writer、Grip 重武装和 Recorder=off 边界保持不变。
+- 保留 `SimulationApp` fast shutdown 以规避 Isaac 5.1 慢退出阶段的 GUI 回调段错误；同时在
+  `APP.close()` 前增加进程级异常边界，自动门禁异常会打印 traceback 并返回真实失败，
+  不再出现缺少成功标记却以 0 退出的假阳性。
+- 派生镜像重建为 `sha256:905b5eed7eb1...`，镜像内 VR、Mimic 契约和 Mink runtime 门禁
+  全部通过。
+
 ## 2026-08-27：自动化采集 reset-only 门禁
 
 - 新入口自动加载 v003、自动启动 timeline 并固定 reset 到 `work_ready`，不需要手工打开 USD

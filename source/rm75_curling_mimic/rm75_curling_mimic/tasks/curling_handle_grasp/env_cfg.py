@@ -9,10 +9,7 @@ from isaaclab.actuators import ImplicitActuatorCfg
 from isaaclab.assets import ArticulationCfg, AssetBaseCfg, RigidObjectCfg
 from isaaclab.controllers import DifferentialIKControllerCfg
 from isaaclab.envs import ManagerBasedRLEnvCfg
-from isaaclab.envs.mdp.actions.actions_cfg import (
-    BinaryJointPositionActionCfg,
-    DifferentialInverseKinematicsActionCfg,
-)
+from isaaclab.envs.mdp.actions.actions_cfg import BinaryJointPositionActionCfg
 from isaaclab.envs.mimic_env_cfg import MimicEnvCfg
 from isaaclab.managers import EventTermCfg as EventTerm
 from isaaclab.managers import ObservationGroupCfg as ObsGroup
@@ -29,6 +26,7 @@ from isaaclab.envs import mdp as standard_mdp
 from ...contract import CONTRACT
 from . import mdp
 from .mimic_config import apply_mimic_config
+from .posture_ik_action import PostureDifferentialInverseKinematicsActionCfg
 
 
 DEFAULT_SCENE_USD = (
@@ -147,7 +145,7 @@ class Rm75CurlingSceneCfg(InteractiveSceneCfg):
 class ActionsCfg:
     """Seven-dimensional relative EEF + binary gripper action."""
 
-    arm_action = DifferentialInverseKinematicsActionCfg(
+    arm_action = PostureDifferentialInverseKinematicsActionCfg(
         asset_name="robot",
         joint_names=["joint[1-7]"],
         body_name="gripper_base",
