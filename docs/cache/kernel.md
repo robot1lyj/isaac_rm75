@@ -12,7 +12,9 @@
 - 唯一运行基准：RTX 4060 Ti 8 GB，本机仓库 `/storage1t/isaac_sim`，镜像
   `fasim-isaac:5.1.0-rm75-lab232`。
 - 当前显存证据：单环境、state-only、headless manager 的采样峰值约 4,617 MiB；这不等于
-  GUI、WebRTC、双相机录制或 Mimic 批量生成已经通过 8 GB 门禁。
+  本机 GUI + 场景、双相机录制或 Mimic 批量生成已经通过 8 GB 门禁。
+- GUI 默认本机 X11 `local` 模式和 `1280×720` 初始窗口，不启动 WebRTC；启动脚本保留
+  显式 `webrtc` 模式。Quest HTTP/WS 与 Isaac Streaming 是两条独立链。
 - 运行时：Isaac Sim 5.1.0 + Isaac Lab 2.3.2；ROS 2 Jazzy 与 Isaac 位于同一容器，
   `ROS_LOCALHOST_ONLY=1`，不增加 DDS 容器。
 - 当前场景：`outputs/gui_assembly/RM75_scout_curling_scene_v003.usd`；产物不入 Git，需由

@@ -16,8 +16,8 @@ Isaac Sim 场景。当前目标是先跑通 VR 示教采集：操作者用 Quest
 - 控制：Quest → `isaac_vr` → Mink → ROS 2 仿真接口 → PhysX。
 - 数据：20 Hz 的 7D relative action；60 Hz physics；第一批 state-only。
 
-单环境 state-only headless manager 的采样峰值约 4,617 MiB。该数字不代表 WebRTC、双相机
-和 Recorder 已在 8 GB 下通过，测试时会逐级测量。
+单环境 state-only headless manager 的采样峰值约 4,617 MiB。当前测试默认使用本机 X11
+GUI `1280×720`，不启动 WebRTC；双相机和 Recorder 仍需逐级测量。
 
 ## 文档阅读顺序
 
@@ -52,7 +52,6 @@ python3 scripts/validate_rm75_image.py
 cd /storage1t/isaac_sim
 export ACCEPT_EULA=Y
 export FASIM_IMAGE=fasim-isaac:5.1.0-rm75-lab232
-export ISAACSIM_HOST=<HOST_LAN_IP>
 ./scripts/run_isaac_gui.sh
 ```
 
@@ -68,6 +67,17 @@ Quest Browser 打开 `http://<HOST_LAN_IP>:8080`，页面 WebSocket 填
 `/workspace/FaSim-Isaac/outputs/gui_assembly/RM75_scout_curling_scene_v003.usd`，按 Play 后
 严格执行 [VR live 验收清单](docs/core/03_vr_teleop_readiness.md)。项目沿用参考实现的 HTTP，
 不生成 TLS 证书。
+
+`run_isaac_gui.sh` 默认 `local`，窗口初始分辨率 `1280×720`。需要远程 Streaming Client
+时仍保留 WebRTC 模式，但不能和 local 模式同时启动：
+
+```bash
+ACCEPT_EULA=Y ISAACSIM_GUI_MODE=webrtc ISAACSIM_HOST=<客户端可访问IP> \
+  ./scripts/run_isaac_gui.sh
+```
+
+两种模式都可通过 `ISAACSIM_GUI_WIDTH`、`ISAACSIM_GUI_HEIGHT` 调整初始分辨率。它们只管
+操作界面/流画面，不改变两路数据相机的 RenderProduct 分辨率。
 
 ## 目录
 

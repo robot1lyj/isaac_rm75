@@ -5,11 +5,12 @@
 ## MEM-20260826-01 8 GB 显存边界尚未完整验证
 
 - 状态：开放。
-- 事实：单环境 state-only headless manager 峰值约 4,617 MiB；尚未叠加 GUI/WebRTC、双
+- 事实：单环境 state-only headless manager 峰值约 4,617 MiB；尚未叠加 local GUI 场景、双
   RGB 和 Recorder。
 - 风险：一次开启全部功能可能黑屏、OOM 或让控制周期失稳。
-- 防复发：按 state-only → WebRTC → 腕部 → 双相机 → Recorder 梯度逐级记录峰值；每级
+- 防复发：按 state-only → local 空 Stage → v003 → 腕部 → 双相机 → Recorder 逐级记录；每级
   失败即回退，不用“场景小”推断显存足够。
+- WebRTC 保留为独立可选门禁，不与本机采集默认链混测。
 
 ## DATA-20260825-01 Recorder 尚未接入正式 runtime
 

@@ -18,7 +18,7 @@
 | ROS 2 | 容器内 Jazzy，`ROS_LOCALHOST_ONLY=1` |
 
 当前实测的单环境 state-only headless manager 峰值约 4,617 MiB、剩余约 3,178 MiB。该结果
-只证明 manager 的 reset/step，不覆盖 GUI、WebRTC、RGB、Recorder 或 Mimic 批量生成。
+只证明 manager 的 reset/step，不覆盖本机 GUI + 场景、RGB、Recorder 或 Mimic 批量生成。
 
 ## 2. 产品和场景
 
@@ -90,21 +90,31 @@ Quest HTTP/WS
 VR 在线目标走 ROS 2；Mimic 的 action/state/observation/相机必须在一次同步 `env.step()` 内
 记录，不通过 DDS 拼时间戳。详细设计见 `docs/architecture/ros2_mimicgen.md`。
 
-## 5. 本机 GUI/WebRTC 启动
+## 5. 本机 GUI 与可选 WebRTC
 
-先确定 Quest 可访问的本机局域网地址 `<HOST_LAN_IP>`：
+默认从本机图形桌面终端启动 X11 GUI，不启用流媒体：
 
 ```bash
 cd /storage1t/isaac_sim
 export ACCEPT_EULA=Y
 export FASIM_IMAGE=fasim-isaac:5.1.0-rm75-lab232
-export ISAACSIM_HOST=<HOST_LAN_IP>
 ./scripts/run_isaac_gui.sh
 ```
 
 脚本启动空 Stage，并把项目只读挂载；只有
-`/workspace/FaSim-Isaac/outputs/gui_assembly/` 可保存组合 USD。Streaming Client 连接
-`<HOST_LAN_IP>`；默认信令端口为 `49100`。已有同名容器时先检查，不要直接删除。
+`/workspace/FaSim-Isaac/outputs/gui_assembly/` 可保存组合 USD。local 模式复用宿主
+`DISPLAY`、Xauthority 和 X socket，不使用 `xhost +`。窗口默认 `1280×720`，可用
+`ISAACSIM_GUI_WIDTH/HEIGHT` 修改；这不会改数据相机分辨率。
+
+需要远程 Streaming Client 时使用同一脚本的可选模式：
+
+```bash
+ACCEPT_EULA=Y ISAACSIM_GUI_MODE=webrtc ISAACSIM_HOST=<客户端可访问IP> \
+  ./scripts/run_isaac_gui.sh
+```
+
+WebRTC 默认信令端口 `49100`。local 与 webrtc 共用容器名，只能二选一；本机 4060 Ti VR
+采集默认使用 local。已有同名容器时先检查，不要直接删除。
 
 另开终端启动同容器 ROS 栈：
 
@@ -161,7 +171,7 @@ docker run --rm --gpus all --network host --user ubuntu \
   --resets 100 --steps 2
 ```
 
-进入测试阶段后按 `docs/core/03_vr_teleop_readiness.md` 逐项记录：WebRTC、ROS 话题、Grip
+进入测试阶段后按 `docs/core/03_vr_teleop_readiness.md` 逐项记录：本机 GUI、ROS 话题、Grip
 锚定、Trigger、A/B、断流、真实 RGB、显存峰值和控制周期。任何一级 OOM 或黑屏都停止
 叠加功能并写 `docs/problem_log.md`。
 

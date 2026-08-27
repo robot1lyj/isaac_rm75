@@ -2,6 +2,16 @@
 
 当前文件只保留本机 4060 Ti 主线的有效验证。旧阶段的精确记录由 Git 历史追溯。
 
+## 2026-08-27：本机 GUI 双模式入口
+
+- `run_isaac_gui.sh` 的 local X11 模式完成真实启动，日志到 `Isaac Sim Full Version
+  5.1.0-rc.19` 和 `app ready`；用户随后主动退出，不是崩溃或 OOM。
+- local 空 Stage 运行时 GPU 总占用约 2,302 MiB，启动前约 577 MiB；尚未加载 v003、相机
+  或 ROS/VR 栈，不能外推完整采集显存。
+- 默认 UI 降为 `1280×720`，保留显式 webrtc 模式；UI/流尺寸不修改双相机 RenderProduct。
+- Kit 日志挂载改到真实写入目录 `/home/ubuntu/.nvidia-omniverse/logs`，便于 `--rm` 容器退出
+  后继续审计。
+
 ## 2026-08-26：4060 Ti 运行基准
 
 - 本机 GPU：RTX 4060 Ti 8 GB；工作区 `/storage1t/isaac_sim`。
@@ -10,7 +20,7 @@
 - v003 manager 完成 100 次同 seed reset 和 2 次 action step；EEF、手柄和 joint reset
   最大误差为 0，两路过滤 ContactSensor 张量为 `(1,1,1,3)`。
 - state-only headless 采样峰值显存约 4,617 MiB、剩余约 3,178 MiB。
-- 该验证不覆盖 GUI/WebRTC、Quest、双相机写盘或 Mimic 生成。
+- 该验证不覆盖 local GUI 场景、Quest、双相机写盘或 Mimic 生成。
 
 ## 2026-08-25：场景、VR 协议和采集契约
 

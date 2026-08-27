@@ -21,19 +21,27 @@ python3 scripts/validate_rm75_image.py
 ```
 
 当前镜像内单环境 v003 manager 已通过 100 次 reset 和 2 次 step；state-only headless
-采样峰值约 4,617 MiB。这不覆盖 GUI/WebRTC、双 RGB 或 Recorder。
+采样峰值约 4,617 MiB。这不覆盖 local GUI + 场景、双 RGB 或 Recorder。
 
 ## 启动
 
-GUI/WebRTC 使用仓库入口，不直接复制长 `docker run`：
+默认本机 X11 GUI 使用仓库入口，不直接复制长 `docker run`：
 
 ```bash
 cd /storage1t/isaac_sim
 export ACCEPT_EULA=Y
 export FASIM_IMAGE=fasim-isaac:5.1.0-rm75-lab232
-export ISAACSIM_HOST=<HOST_LAN_IP>
 ./scripts/run_isaac_gui.sh
 ```
+
+远程显示仍可用：
+
+```bash
+ACCEPT_EULA=Y ISAACSIM_GUI_MODE=webrtc ISAACSIM_HOST=<客户端可访问IP> \
+  ./scripts/run_isaac_gui.sh
+```
+
+`ISAACSIM_GUI_WIDTH/HEIGHT` 控制 UI/流的初始尺寸，默认 `1280×720`。
 
 另一个终端通过 `./scripts/start_isaac_vr_stack.sh` 在同一容器启动 ROS/VR 栈。
 

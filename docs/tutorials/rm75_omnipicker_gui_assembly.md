@@ -27,12 +27,15 @@
 cd /storage1t/isaac_sim
 export ACCEPT_EULA=Y
 export FASIM_IMAGE=fasim-isaac:5.1.0-rm75-lab232
-export ISAACSIM_HOST=<HOST_LAN_IP>
 ./scripts/run_isaac_gui.sh
 ```
 
-等待应用加载，再连接 Streaming Client。进入 GUI 后执行 `File > New Stage`。旧场景只用于
+默认窗口直接出现在本机显示器，初始 `1280×720`，不启用 WebRTC。等待日志到 `app ready`，
+进入 GUI 后执行 `File > New Stage`。旧场景只用于
 对照，不能作为新模型的 editable base。
+
+需要远程 Streaming Client 时，可改用
+`ISAACSIM_GUI_MODE=webrtc ISAACSIM_HOST=<客户端可访问IP>`，但不能同时运行 local 模式。
 
 ## 1. 新建 Stage 和 Physics Scene
 

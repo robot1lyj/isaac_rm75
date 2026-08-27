@@ -43,12 +43,14 @@ ROS 2 适合承载实时遥操作与仿真控制接口；Recorder 和 Mimic 必�
 每一级单独记录空闲/峰值显存、是否 OOM、帧率和控制周期，不跨级猜测：
 
 1. 单环境 state-only headless（已测峰值约 4,617 MiB）；
-2. GUI/WebRTC + state-only；
-3. 腕部 RGB；
-4. 场景 + 腕部双 RGB；
-5. RecorderManager 写盘；
-6. Mimic 单环境生成；
-7. 最后才评估并行环境。
+2. 本机 X11 GUI 空 Stage，初始 `1280×720`，不启用 WebRTC；
+3. local GUI 加载 v003 场景；
+4. 腕部 RGB；
+5. 场景 + 腕部双 RGB；
+6. RecorderManager 写盘；
+7. Mimic 单环境生成，最后才评估并行环境。
+
+WebRTC 保留为可选远程显示能力，单独测量，不纳入本机采集的默认显存链。
 
 若某级失败，优先关闭非必要 viewport、降低渲染频率、分开采集与离线生成；不得悄悄改变
 任务动作、episode 边界或数据字段来换显存。

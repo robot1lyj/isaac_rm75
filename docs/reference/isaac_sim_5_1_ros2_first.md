@@ -37,12 +37,12 @@ Mimic 时，先打开相关官方页面，随后再用本地 USD、日志和像�
 cd /storage1t/isaac_sim
 export ACCEPT_EULA=Y
 export FASIM_IMAGE=fasim-isaac:5.1.0-rm75-lab232
-export ISAACSIM_HOST=<HOST_LAN_IP>
 ./scripts/run_isaac_gui.sh
 ```
 
-Quest 和 Streaming Client 都使用 `<HOST_LAN_IP>`。详细测试顺序见
-`docs/core/03_vr_teleop_readiness.md`。
+默认是本机 X11 GUI。Quest HTTP/WS 使用本机局域网 IP；远程 Streaming Client 则显式设置
+`ISAACSIM_GUI_MODE=webrtc ISAACSIM_HOST=<客户端可访问IP>`。两种 GUI 模式不能同时运行。
+详细测试顺序见 `docs/core/03_vr_teleop_readiness.md`。
 
 ## 文档使用规则
 
