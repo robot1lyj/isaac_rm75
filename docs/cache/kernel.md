@@ -8,8 +8,8 @@
   Isaac Lab Mimic；不开发真机或硬件后端。
 - 第一阶段：夹住冰壶把手并稳定保持；不推动、不抬起、不驱动 Scout。
 - 速度 IK 回退基线为 `f732842`，数学核提交为 `fd844f3`。唯一 runtime 已由速度 IK 接管并
-  通过静止、下行、35 s 持位、B reset 和同一 VRP1 前 50 s 原速回放；相对 `f732842` 的
-  全局/p50/p95 平移滞后改善 `47%/53%/30%`。下一步是 Quest 跟手/腕部人工复验，通过后接
+  通过静止、下行、35 s 持位、B reset 和同一 VRP1 前 50 s 原速回放；scale=2 最终门禁
+  全局滞后约 `50 ms`、方向一致率 `95.4%`。下一步是 Quest 跟手/腕部人工复验，通过后接
   RecorderManager。后 30 s 极端下压按用户决定放弃。
   未完成正式 HDF5 回放前不开展
   Mimic 生成。
@@ -33,14 +33,14 @@
   `+X/-Y/+Z`。Trigger 可独立控制夹爪；控制超时保持最后指令，不追随测量值漂移。
 - VR 响应参数由 `isaac_vr/config/rm75_teleop_control.yaml` 单独覆盖；不修改通用控制默认值，
   不用加 stiffness 掩盖 mapper/轨迹整形延迟。
-- VR 平移/旋转比例均为 `1.5`，正常帧不做 EMA；只有 B 触发固定 reset，松手/断流/等待
+- VR 平移/旋转比例均为 `2.0`，正常帧不做 EMA；只有 B 触发固定 reset，松手/断流/等待
   无时限只 PAUSE 持位；
   reset 后必须新 Grip release→press 才能动作，重连复用旧 uint8 序号也不能吞首个 B。
 - VR 只允许最新 WebSocket 会话写控制帧；切换会话清锚并要求 Grip release。VR action 为
   60 Hz physics/每 4 步渲染；Grip 以实测 EEF 重锚并积分增量，目标领先 `0.08 m/0.30 rad`，
   无固定工作球。速度 IK 用目标 twist + 位姿反馈、平移优先 DLS、SVD 真实零空间和积分
-  `q_ref`，七轴统一限速 `1.0 rad/s`、腕部参考领先 `0.005 rad`；同时写 position/velocity
-  target，保留正常 drive gains。
+  `q_ref`，肩肘/腕部限速 `1.5 rad/s`、腕部参考领先 `0.0055 rad`；姿态在位置落后时保留
+  部分响应，只在 Jacobian 奇异或关节软限位附近连续退让；同时写 position/velocity target。
   任务地面净空只限制 EEF `z>=-0.055 m`；门禁只取原轨迹前 50 s。
 - 采集速度 IK 锁存最后末端目标，并在 Jacobian 零空间趋向 `work_ready`；无 Quest 输入 10 s
   门禁为末端 `<0.5 mm`、任一臂关节 `<0.002 rad`，禁止相对零动作跟随重力漂移。

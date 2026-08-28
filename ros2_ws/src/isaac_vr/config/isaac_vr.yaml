@@ -20,8 +20,8 @@ isaac_vr_control_node:
     input_timeout_sec: 0.25
     ee_pose_timeout_sec: 0.25
     vr_to_world_rpy_deg: [90.0, 0.0, -90.0]
-    translation_scale: 1.5
-    rotation_scale: 1.5
+    translation_scale: 2.0
+    rotation_scale: 2.0
     gripper_closed_position: 0.0
     gripper_open_position: 0.85
     gripper_open_snap_trigger: 0.05

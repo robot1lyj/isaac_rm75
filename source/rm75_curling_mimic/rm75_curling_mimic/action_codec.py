@@ -360,9 +360,7 @@ def position_priority_ik_velocity(
         position_jacobian, full_matrices=True
     )
     position_nullspace_basis = position_vh[:, 3:, :].transpose(-1, -2)
-    secondary_jacobian = (
-        rotation_jacobian @ position_nullspace_basis
-    ) * weight[:, None, None]
+    secondary_jacobian = rotation_jacobian @ position_nullspace_basis
     angular_residual = (
         angular_velocity
         - (rotation_jacobian @ position_velocity.unsqueeze(-1)).squeeze(-1)

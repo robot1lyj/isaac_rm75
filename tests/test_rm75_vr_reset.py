@@ -446,6 +446,38 @@ class VelocityIkMathTest(unittest.TestCase):
         )
         self.assertTrue(torch.allclose(translated, expected_primary, atol=1.0e-10))
 
+    def test_rotation_weight_scales_secondary_velocity_continuously(self):
+        jacobian = torch.zeros((1, 6, 7), dtype=torch.float64)
+        jacobian[0, :3, :3] = torch.eye(3, dtype=torch.float64)
+        jacobian[0, 3:, 3:6] = torch.eye(3, dtype=torch.float64)
+        angular = torch.tensor([[0.4, -0.2, 0.1]], dtype=torch.float64)
+        full = position_priority_ik_velocity(
+            jacobian,
+            torch.zeros((1, 3), dtype=torch.float64),
+            angular,
+            position_damping=1.0e-6,
+            rotation_damping=1.0e-6,
+            rotation_weight=1.0,
+        )
+        partial = position_priority_ik_velocity(
+            jacobian,
+            torch.zeros((1, 3), dtype=torch.float64),
+            angular,
+            position_damping=1.0e-6,
+            rotation_damping=1.0e-6,
+            rotation_weight=0.2,
+        )
+        disabled = position_priority_ik_velocity(
+            jacobian,
+            torch.zeros((1, 3), dtype=torch.float64),
+            angular,
+            position_damping=1.0e-6,
+            rotation_damping=1.0e-6,
+            rotation_weight=0.0,
+        )
+        self.assertTrue(torch.allclose(partial, full * 0.2, atol=1.0e-10))
+        self.assertTrue(torch.allclose(disabled, torch.zeros_like(disabled)))
+
     def test_secondary_velocity_projection_is_task_invariant(self):
         torch.manual_seed(7)
         jacobian = torch.randn((2, 6, 7), dtype=torch.float64)

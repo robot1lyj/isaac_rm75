@@ -58,7 +58,7 @@ mux、target adapter 或 trajectory backend。项目沿用参考实现的 HTTP�
 4. 模式选择“单臂（右）”。先完整松开一次右 Grip，再重新按住；这是 reset 后的安全重武装。
 5. 不先碰冰壶：按住 Grip，依次做 1 cm 向前、向右、向上和小角度旋转；确认机器人分别
    沿 `+X`、`-Y`、`+Z` 运动。松 Grip 后必须稳定保持，不继续漂移。
-6. Trigger 控制夹爪，再做约 5 cm 的连续往返动作；mapper 平移和旋转现在均为 1.5 倍。
+6. Trigger 控制夹爪，再做约 5 cm 的连续往返动作；mapper 平移和旋转现在均为 2.0 倍。
 7. 按 B：机械臂、夹爪和冰壶必须回到固定初始状态。保持 Grip 不松时机器人不得立即续动；
    松开一次再重新按下后才能建立新锚并开始下一轮。
 
@@ -105,12 +105,12 @@ PhysX drive。`runtime.eef_actual_step` 用于发现实际跳变，`eef_follow_d
 回放默认屏蔽 A/B，结束后 Quest 页面刷新/重连以重新成为最新会话。原始文件只写
 `outputs/vr_signals/`，不进 Git，也不作为 Mimic 数据。
 
-当前固定门禁为 `quest_long_down_001.jsonl` 的前 50 秒、`--speed 1.0`，每次回放前必须先
-按 B/reset 回 `work_ready`，不能从上一段终态重复叠加。高速档实测末端速度 p95
-`0.1279 m/s`、峰值 `0.3167 m/s`、最大关节速度 `0.727 rad/s`；相比旧档分别为
-`0.0978 m/s`、`0.2213 m/s`、`0.417 rad/s`。240 个状态采样只有 3 个瞬时单步力矩裁剪，
-没有持续饱和或发散。`runtime.eef_actual_speed`、`eef_target_speed` 和
-`joint_velocity_target_max_radps` 用于后续同口径比较。
+当前固定门禁为长下探 VRP1 轨迹的前 50 秒、`--speed 1.0`，每次回放前必须先按 B/reset 回
+`work_ready`，不能从上一段终态重复叠加。scale=2、限位感知腕部版本实测全局最佳滞后
+`50 ms`、方向一致率 `95.4%`、末端速度 p95 `0.247 m/s`、峰值 `0.349 m/s`，最大关节速度
+`1.08 rad/s`；没有发散，单次最多一个关节触及力矩上限。腕部姿态在位置落后时保留部分
+响应，但在 Jacobian 奇异或关节软限位附近退让；这不是 IK 返回空解。`rotation_task_priority`
+和 `eef_rotation_target_error_rad` 用于 live 时区分求解退让与物理跟随不足。
 
 ## 5. 严格验收清单
 

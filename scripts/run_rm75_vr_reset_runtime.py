@@ -431,27 +431,28 @@ def main() -> int:
     cfg.actions.arm_action.rotation_damping = 0.08
     cfg.actions.arm_action.position_error_gain_s = 6.0
     cfg.actions.arm_action.rotation_error_gain_s = 4.0
-    cfg.actions.arm_action.max_linear_velocity_mps = 0.35
-    cfg.actions.arm_action.max_angular_velocity_radps = 1.2
-    cfg.actions.arm_action.rotation_priority_position_error_m = 0.04
+    cfg.actions.arm_action.max_linear_velocity_mps = 0.50
+    cfg.actions.arm_action.max_angular_velocity_radps = 1.6
+    cfg.actions.arm_action.rotation_priority_position_error_m = 0.08
+    cfg.actions.arm_action.minimum_rotation_priority = 0.35
     cfg.actions.arm_action.joint_reference_max_tracking_error_rad = (
-        0.015,
-        0.015,
-        0.012,
-        0.012,
-        0.005,
-        0.005,
-        0.005,
+        0.018,
+        0.018,
+        0.014,
+        0.014,
+        0.0055,
+        0.0055,
+        0.0055,
     )
     cfg.actions.arm_action.control_dt_s = STEP_PERIOD_S
     cfg.actions.arm_action.joint_velocity_target_max_radps = (
-        1.0,
-        1.0,
-        1.0,
-        1.0,
-        1.0,
-        1.0,
-        1.0,
+        1.5,
+        1.5,
+        1.5,
+        1.5,
+        1.5,
+        1.5,
+        1.5,
     )
     cfg.actions.arm_action.joint_limit_margin_rad = 0.15
     cfg.actions.arm_action.joint_limit_avoidance_influence_rad = 0.20
@@ -925,6 +926,25 @@ def main() -> int:
                         dim=-1,
                     ).max()
                 )
+                rotation_delta = (
+                    current_eef[:, :3, :3].transpose(-1, -2)
+                    @ hold_target[:, :3, :3]
+                )
+                rotation_error_rad = float(
+                    torch.acos(
+                        torch.clamp(
+                            (
+                                torch.diagonal(
+                                    rotation_delta, dim1=-2, dim2=-1
+                                ).sum(-1)
+                                - 1.0
+                            )
+                            * 0.5,
+                            min=-1.0,
+                            max=1.0,
+                        )
+                    ).max()
+                )
                 bridge.publish_status(
                     {
                         "state": machine.state.value,
@@ -955,6 +975,7 @@ def main() -> int:
                             float(value) for value in stone.data.root_lin_vel_w[0]
                         ],
                         "eef_target_error_m": target_error_m,
+                        "eef_rotation_target_error_rad": rotation_error_rad,
                         "eef_position_base_m": [
                             float(value) for value in current_eef[0, :3, 3]
                         ],
@@ -983,6 +1004,9 @@ def main() -> int:
                         / max(time.monotonic() - control_start, 1.0e-9),
                         "jacobian_min_singular": float(
                             jacobian_singular_values.min()
+                        ),
+                        "rotation_task_priority": float(
+                            arm_action_term.last_rotation_priority[0]
                         ),
                     }
                 )

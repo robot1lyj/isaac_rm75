@@ -154,7 +154,7 @@ origin 配置 Quest 浏览器可信例外。
 - 超时/未连接：锁存最后末端目标并进入 PAUSED，不 reset；不用测量值连续反写目标。七轴
   速度 IK 维护连续 `q_ref`，冗余自由度通过真实 Jacobian 零空间趋向 `work_ready`，不能用
   相对零动作代替持位。
-- 响应：mapper 平移/旋转 scale 均为 `1.5`，正常帧不做 EMA；每次 Grip 以实测 EEF 重锚，
+- 响应：mapper 平移/旋转 scale 均为 `2.0`，正常帧不做 EMA；每次 Grip 以实测 EEF 重锚，
   目标领先窗口为 `0.08 m / 0.30 rad`。窗口随 EEF 移动，不是固定工作球；超出物理跟随能力
   的增量不会积累成远端不可达目标。为防长期下压穿过冰面，仅保留任务地面净空下限
   `EEF z >= -0.055 m`（`base_footprint`），它不是球形工作区。
@@ -233,9 +233,11 @@ Quest 输入抖动使用原始信号录制/分析/回放，不先改关节刚度
 时明确返回 0 个样本，不能用 5 Hz status 代替。
 
 VR runtime 直接使用速度 IK，不提供 position/velocity 模式开关。目标 twist 的线/角速度
-上限为 `0.35 m/s / 1.2 rad/s`，position-priority damping 为 `0.02`，七轴 `qdot` 统一
-限速 `1.0 rad/s`；腕部 `q_ref-q_measured` 最大领先误差为 `0.005 rad`，每步积分
-`q_ref` 并同时写 position 与 velocity target。旧的
+上限为 `0.50 m/s / 1.6 rad/s`，position-priority damping 为 `0.02`，七轴 `qdot` 限速
+`1.5 rad/s`；腕部 `q_ref-q_measured` 最大领先误差为 `0.0055 rad`，每步积分 `q_ref` 并
+同时写 position 与 velocity target。姿态任务在位置落后时仍保留部分响应，但会随完整
+Jacobian 接近奇异位或任一关节靠近软限位而连续退让；DLS 每步返回有限近似解，不把退让
+误报成“本帧没有 IK 解”。旧的
 `12 mm/0.08 rad` 位置 IK 步裁剪已由既有 `0.08 m/0.30 rad` 目标领先边界取代。GUI 每 4 个
 physics step 渲染一次；保持 USD 力矩上限和正常分组 drive gains，不使用会持续触发力矩
 上限的 `600000/50000` 高增益。回退只通过 Git，以 `f732842` 为改造前基线。

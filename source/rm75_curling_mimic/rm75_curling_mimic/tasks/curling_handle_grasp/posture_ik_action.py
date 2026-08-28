@@ -64,6 +64,8 @@ class PostureDifferentialInverseKinematicsAction(
             raise ValueError(
                 "rotation_priority_position_error_m must be positive"
             )
+        if not 0.0 <= cfg.minimum_rotation_priority <= 1.0:
+            raise ValueError("minimum_rotation_priority must be in [0, 1]")
         if (
             cfg.rotation_min_jacobian_singular < 0.0
             or cfg.rotation_singularity_blend_width <= 0.0
@@ -104,6 +106,11 @@ class PostureDifferentialInverseKinematicsAction(
             dtype=torch.bool,
             device=self._posture_target.device,
         )
+        self._last_rotation_priority = torch.ones(
+            self.num_envs,
+            dtype=self._posture_target.dtype,
+            device=self._posture_target.device,
+        )
         integrate_joint_velocity_reference(
             self._joint_position_reference,
             self._joint_position_reference,
@@ -127,6 +134,12 @@ class PostureDifferentialInverseKinematicsAction(
 
         return self._last_joint_vel_des
 
+    @property
+    def last_rotation_priority(self) -> torch.Tensor:
+        """Latest smooth orientation-task priority used by velocity IK."""
+
+        return self._last_rotation_priority
+
     def reset(self, env_ids: Sequence[int] | None = None) -> None:
         super().reset(env_ids)
         ids = slice(None) if env_ids is None else env_ids
@@ -140,10 +153,12 @@ class PostureDifferentialInverseKinematicsAction(
         self._previous_target_quaternion[ids] = 0.0
         self._previous_target_quaternion[ids, 0] = 1.0
         self._target_initialized[ids] = False
+        self._last_rotation_priority[ids] = 1.0
 
     def apply_actions(self) -> None:
         ee_pos_curr, ee_quat_curr = self._compute_frame_pose()
         joint_pos = self._asset.data.joint_pos[:, self._joint_ids]
+        soft_limits = self._asset.data.soft_joint_pos_limits[:, self._joint_ids]
         jacobian = self._compute_frame_jacobian()
         target_position = self._ik_controller.ee_pos_des
         target_quaternion = self._ik_controller.ee_quat_des
@@ -185,13 +200,16 @@ class PostureDifferentialInverseKinematicsAction(
         )
 
         position_error_norm = torch.linalg.vector_norm(position_error, dim=-1)
-        rotation_priority = torch.clamp(
+        position_rotation_priority = torch.clamp(
             1.0
             - position_error_norm
             / self.cfg.rotation_priority_position_error_m,
             min=0.0,
             max=1.0,
         )
+        position_rotation_priority = self.cfg.minimum_rotation_priority + (
+            1.0 - self.cfg.minimum_rotation_priority
+        ) * position_rotation_priority
         jacobian_min_singular = torch.linalg.svdvals(jacobian).amin(dim=-1)
         singularity_priority = torch.clamp(
             (
@@ -202,7 +220,28 @@ class PostureDifferentialInverseKinematicsAction(
             min=0.0,
             max=1.0,
         )
-        rotation_priority *= singularity_priority
+        joint_reference_margin = torch.minimum(
+            self._joint_position_reference - soft_limits[..., 0],
+            soft_limits[..., 1] - self._joint_position_reference,
+        ).amin(dim=-1)
+        joint_limit_priority = torch.clamp(
+            (
+                joint_reference_margin - self.cfg.joint_limit_margin_rad
+            )
+            / self.cfg.joint_limit_avoidance_influence_rad,
+            min=0.0,
+            max=1.0,
+        )
+        # Position lag may reduce wrist authority, but only an actual
+        # Jacobian singularity is allowed to turn the orientation task off.
+        # Applying the floor after the singularity gate can force the arm
+        # deeper into an infeasible wrist pose.
+        rotation_priority = (
+            position_rotation_priority
+            * singularity_priority
+            * joint_limit_priority
+        )
+        self._last_rotation_priority = rotation_priority.detach().clone()
         joint_velocity = position_priority_ik_velocity(
             jacobian,
             linear_velocity,
@@ -221,7 +260,6 @@ class PostureDifferentialInverseKinematicsAction(
             max_velocity_radps=self.cfg.posture_max_velocity_radps,
             damping=self.cfg.posture_damping,
         )
-        soft_limits = self._asset.data.soft_joint_pos_limits[:, self._joint_ids]
         limit_avoidance_velocity = joint_limit_avoidance_velocity(
             self._joint_position_reference,
             soft_limits,
@@ -295,5 +333,6 @@ class PostureDifferentialInverseKinematicsActionCfg(
     position_damping: float = 0.02
     rotation_damping: float = 0.05
     rotation_priority_position_error_m: float = 0.04
-    rotation_min_jacobian_singular: float = 0.025
-    rotation_singularity_blend_width: float = 0.035
+    minimum_rotation_priority: float = 0.35
+    rotation_min_jacobian_singular: float = 0.010
+    rotation_singularity_blend_width: float = 0.040
