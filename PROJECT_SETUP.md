@@ -151,8 +151,9 @@ origin 配置 Quest 浏览器可信例外。
 - Trigger：开合 OmniPicker。
 - 坐标：进入 VR 时面对机器人 `+X`；向前/向右/向上分别映射为机器人
   `+X/-Y/+Z`。退出再进入 VR 会重新标定 yaw。
-- 超时/未连接：锁存最后末端目标并进入 PAUSED，不 reset；不用测量值连续反写目标。七轴 D-IK 的冗余自由度通过
-  Jacobian 零空间姿态正则趋向 `work_ready`，不能用相对零动作代替持位。
+- 超时/未连接：锁存最后末端目标并进入 PAUSED，不 reset；不用测量值连续反写目标。七轴
+  速度 IK 维护连续 `q_ref`，冗余自由度通过真实 Jacobian 零空间趋向 `work_ready`，不能用
+  相对零动作代替持位。
 - 响应：mapper 平移/旋转 scale 均为 `1.5`，正常帧不做 EMA；每次 Grip 以实测 EEF 重锚，
   目标领先窗口为 `0.08 m / 0.30 rad`。窗口随 EEF 移动，不是固定工作球；超出物理跟随能力
   的增量不会积累成远端不可达目标。为防长期下压穿过冰面，仅保留任务地面净空下限
@@ -229,12 +230,12 @@ Quest 输入抖动使用原始信号录制/分析/回放，不先改关节刚度
 会成为最新控制会话，完成后需要在 Quest 页面刷新或重连，才能重新取得控制权。录制文件在
 `outputs/vr_signals/`，不进 Git。
 
-VR runtime 的高速跟随档保持 USD 力矩上限不变，肩/肘/腕每步位置目标上限为
-`0.015/0.012/0.008 rad`，速度前馈目标上限依次为
-`0.55,0.48,0.40,0.40,0.40,0.40,0.40 rad/s`；姿态 IK 步长上限为 `0.015 rad`，
-position-priority IK damping 为 `0.03`，
-GUI 每 4 个 physics step 渲染一次。不要把 USD 中历史高增益 `600000/60000` 直接搬进该
-runtime：本机实测 `600000/50000` 会让全部七轴持续触发力矩上限，末端反而更慢。
+VR runtime 直接使用速度 IK，不提供 position/velocity 模式开关。目标 twist 的线/角速度
+上限为 `0.35 m/s / 1.2 rad/s`，position-priority damping 为 `0.02`，七轴 `qdot` 统一
+限速 `1.0 rad/s`；每步积分 `q_ref`，同时写 position 与 velocity target。旧的
+`12 mm/0.08 rad` 位置 IK 步裁剪已由既有 `0.08 m/0.30 rad` 目标领先边界取代。GUI 每 4 个
+physics step 渲染一次；保持 USD 力矩上限和正常分组 drive gains，不使用会持续触发力矩
+上限的 `600000/50000` 高增益。回退只通过 Git，以 `f732842` 为改造前基线。
 
 单进程 ROS Bridge → PhysX 执行端门禁（脚本会在需要时用 Isaac 内置 Jazzy 环境自重启；
 不要手工 source 系统 `/opt/ros/jazzy`）：

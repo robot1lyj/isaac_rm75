@@ -352,25 +352,54 @@ def position_priority_ik_velocity(
     position_velocity = (
         position_inverse @ linear_velocity.unsqueeze(-1)
     ).squeeze(-1)
-    identity = torch.eye(
-        jacobian.shape[-1], dtype=jacobian.dtype, device=jacobian.device
-    ).expand(jacobian.shape[0], -1, -1)
-    position_nullspace = identity - position_inverse @ position_jacobian
+    # A damped projector is not a true nullspace projector: with practical
+    # damping it lets the orientation task cancel a large part of translation.
+    # The last J-3 right-singular vectors span an exact safe subspace for the
+    # secondary task while retaining DLS for the primary translation solve.
+    _, _, position_vh = torch.linalg.svd(
+        position_jacobian, full_matrices=True
+    )
+    position_nullspace_basis = position_vh[:, 3:, :].transpose(-1, -2)
     secondary_jacobian = (
-        rotation_jacobian @ position_nullspace
+        rotation_jacobian @ position_nullspace_basis
     ) * weight[:, None, None]
     angular_residual = (
         angular_velocity
         - (rotation_jacobian @ position_velocity.unsqueeze(-1)).squeeze(-1)
     ) * weight[:, None]
-    rotation_velocity = (
+    rotation_velocity_coordinates = (
         _damped_pseudo_inverse(secondary_jacobian, rotation_damping)
         @ angular_residual.unsqueeze(-1)
     ).squeeze(-1)
     result = position_velocity + (
-        position_nullspace @ rotation_velocity.unsqueeze(-1)
+        position_nullspace_basis
+        @ rotation_velocity_coordinates.unsqueeze(-1)
     ).squeeze(-1)
     return torch.nan_to_num(result, nan=0.0, posinf=0.0, neginf=0.0)
+
+
+def project_joint_velocity_to_nullspace(
+    jacobian: torch.Tensor, joint_velocity: torch.Tensor
+) -> torch.Tensor:
+    """Project a secondary joint velocity into an exact task nullspace."""
+
+    jacobian = torch.as_tensor(jacobian)
+    joint_velocity = torch.as_tensor(
+        joint_velocity, dtype=jacobian.dtype, device=jacobian.device
+    )
+    if jacobian.ndim != 3 or jacobian.shape[-2] > jacobian.shape[-1]:
+        raise ValueError("jacobian must have shape (N, T, J), with T <= J")
+    if joint_velocity.shape != jacobian.shape[:1] + jacobian.shape[-1:]:
+        raise ValueError("joint_velocity shape must match jacobian joints")
+    task_dim = jacobian.shape[-2]
+    _, _, vh = torch.linalg.svd(jacobian, full_matrices=True)
+    basis = vh[:, task_dim:, :].transpose(-1, -2)
+    projected = basis @ (
+        basis.transpose(-1, -2) @ joint_velocity.unsqueeze(-1)
+    )
+    return torch.nan_to_num(
+        projected.squeeze(-1), nan=0.0, posinf=0.0, neginf=0.0
+    )
 
 
 def nullspace_posture_velocity(
@@ -399,18 +428,13 @@ def nullspace_posture_velocity(
         raise ValueError("joint_position shape must match jacobian joints")
     if posture_target.shape != joint_position.shape:
         raise ValueError("posture_target shape must match joint_position")
-    jacobian_pinv = _damped_pseudo_inverse(jacobian, damping)
-    identity = torch.eye(
-        jacobian.shape[-1], dtype=jacobian.dtype, device=jacobian.device
-    ).expand(jacobian.shape[0], -1, -1)
-    nullspace = identity - jacobian_pinv @ jacobian
     posture_velocity = torch.clamp(
         gain_s * (posture_target - joint_position),
         min=-max_velocity_radps,
         max=max_velocity_radps,
     )
     posture_velocity = torch.nan_to_num(posture_velocity)
-    return (nullspace @ posture_velocity.unsqueeze(-1)).squeeze(-1)
+    return project_joint_velocity_to_nullspace(jacobian, posture_velocity)
 
 
 def joint_limit_avoidance_velocity(

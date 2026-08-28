@@ -55,14 +55,15 @@ FIXED_SEED = 20260826
 VR_CONTROL_HZ = 60
 STEP_PERIOD_S = 1.0 / VR_CONTROL_HZ
 INPUT_TIMEOUT_S = 0.25
-MAX_POSITION_ACTION_M = 0.012
-MAX_ROTATION_ACTION_RAD = 0.08
+MAX_POSITION_ACTION_M = 0.08
+MAX_ROTATION_ACTION_RAD = 0.30
 MIN_EEF_Z_BASE_M = -0.055
 VR_SERVO_MAX_LEAD_M = 0.08
 VR_SERVO_MAX_ROTATION_LEAD_RAD = 0.30
 STATUS_PERIOD_S = 0.20
 IDLE_HOLD_STEPS = 10 * VR_CONTROL_HZ
 NO_AUTO_RESET_STEPS = 35 * VR_CONTROL_HZ
+RESET_SETTLE_STEPS = VR_CONTROL_HZ
 IDLE_EEF_DRIFT_LIMIT_M = 5.0e-4
 IDLE_JOINT_DRIFT_LIMIT_RAD = 2.0e-3
 RESET_ERROR_LIMITS = {
@@ -423,15 +424,17 @@ def main() -> int:
     cfg.decimation = 1
     cfg.sim.render_interval = 4
     cfg.actions.arm_action.controller.ik_params = {"lambda_val": 0.05}
-    cfg.actions.arm_action.posture_gain = 0.4
-    cfg.actions.arm_action.posture_max_step_rad = 0.006
+    cfg.actions.arm_action.posture_velocity_gain_s = 0.4
+    cfg.actions.arm_action.posture_max_velocity_radps = 0.36
     cfg.actions.arm_action.posture_damping = 0.05
-    cfg.actions.arm_action.position_damping = 0.03
+    cfg.actions.arm_action.position_damping = 0.02
     cfg.actions.arm_action.rotation_damping = 0.08
-    cfg.actions.arm_action.min_rotation_step_rad = 0.0
-    cfg.actions.arm_action.max_rotation_step_rad = 0.015
+    cfg.actions.arm_action.position_error_gain_s = 6.0
+    cfg.actions.arm_action.rotation_error_gain_s = 4.0
+    cfg.actions.arm_action.max_linear_velocity_mps = 0.35
+    cfg.actions.arm_action.max_angular_velocity_radps = 1.2
     cfg.actions.arm_action.rotation_priority_position_error_m = 0.04
-    cfg.actions.arm_action.joint_target_max_step_rad = (
+    cfg.actions.arm_action.joint_reference_max_tracking_error_rad = (
         0.015,
         0.015,
         0.012,
@@ -441,19 +444,18 @@ def main() -> int:
         0.008,
     )
     cfg.actions.arm_action.control_dt_s = STEP_PERIOD_S
-    cfg.actions.arm_action.joint_velocity_feedforward_gain = 1.0
-    # Empirically use the available PD torque headroom without changing the
-    # USD effort limits. The recorded front-trajectory gate checks saturation.
     cfg.actions.arm_action.joint_velocity_target_max_radps = (
-        0.55,
-        0.48,
-        0.40,
-        0.40,
-        0.40,
-        0.40,
-        0.40,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
     )
     cfg.actions.arm_action.joint_limit_margin_rad = 0.15
+    cfg.actions.arm_action.joint_limit_avoidance_influence_rad = 0.20
+    cfg.actions.arm_action.joint_limit_avoidance_max_velocity_radps = 0.12
     # Manual teleoperation has no automatic episode boundary. Only the
     # operator B event resets this reset-only runtime; transport loss holds.
     cfg.terminations.time_out = None
@@ -500,7 +502,7 @@ def main() -> int:
         motion_was_allowed = False
         hold_target = env.get_robot_eef_pose(CONTRACT.eef_name).detach().clone()
         open_gripper = torch.ones((1, 1), device=env.device)
-        for _ in range(12):
+        for _ in range(RESET_SETTLE_STEPS):
             observation, _, _, _, _ = env.step(
                 pose_target_action(hold_target, open_gripper)
             )
@@ -630,16 +632,54 @@ def main() -> int:
             # for longer than the task config's former 30 s episode limit.
             machine.dispatch(CollectionEvent.START)
             before_down = env.get_robot_eef_pose(CONTRACT.eef_name).clone()
-            down = torch.zeros((1, CONTRACT.action_dim), device=env.device)
-            down[:, 2] = -0.005
-            down[:, -1] = 1.0
+            downward_target = before_down.detach().clone()
+            arm_action_term = env.action_manager.get_term("arm_action")
+            downward_command_velocity_max = torch.zeros(
+                len(arm_action_term._joint_ids), device=env.device
+            )
+            downward_measured_velocity_max = torch.zeros_like(
+                downward_command_velocity_max
+            )
+            downward_tracking_error_max = torch.zeros_like(
+                downward_command_velocity_max
+            )
             for _ in range(10):
-                observation, _, terminated, truncated, _ = env.step(down)
+                downward_target[:, 2, 3] -= 0.005
+                observation, _, terminated, truncated, _ = env.step(
+                    pose_target_action(downward_target, open_gripper)
+                )
                 if bool(torch.any(terminated)) or bool(torch.any(truncated)):
                     raise RuntimeError("teleop environment terminated during downward audit")
+                downward_command_velocity_max = torch.maximum(
+                    downward_command_velocity_max,
+                    torch.abs(arm_action_term.last_joint_vel_des[0]),
+                )
+                downward_measured_velocity_max = torch.maximum(
+                    downward_measured_velocity_max,
+                    torch.abs(
+                        robot.data.joint_vel[0, arm_action_term._joint_ids]
+                    ),
+                )
+                downward_tracking_error_max = torch.maximum(
+                    downward_tracking_error_max,
+                    torch.abs(
+                        arm_action_term.last_joint_pos_des[0]
+                        - robot.data.joint_pos[
+                            0, arm_action_term._joint_ids
+                        ]
+                    ),
+                )
             after_down = env.get_robot_eef_pose(CONTRACT.eef_name).clone()
             downward_motion = float(
                 (before_down[:, 2, 3] - after_down[:, 2, 3]).max()
+            )
+            print(
+                "RM75_VR_DOWNWARD_RESPONSE "
+                f"steps=10 moved_m={downward_motion:.9g} "
+                f"qdot_cmd_max={json.dumps(downward_command_velocity_max.tolist())} "
+                f"qdot_actual_max={json.dumps(downward_measured_velocity_max.tolist())} "
+                f"qref_error_max={json.dumps(downward_tracking_error_max.tolist())}",
+                flush=True,
             )
             if downward_motion < 0.02:
                 raise RuntimeError(
@@ -927,6 +967,7 @@ def main() -> int:
                             else None
                         ),
                         "eef_target_mode": "incremental_bounded_lead",
+                        "arm_control": "velocity_ik_integrated_reference",
                         "eef_floor_guard_z_base_m": MIN_EEF_Z_BASE_M,
                         "servo_max_lead_m": VR_SERVO_MAX_LEAD_M,
                         "servo_max_rotation_lead_rad": (

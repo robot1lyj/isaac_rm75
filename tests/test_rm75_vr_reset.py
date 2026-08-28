@@ -19,6 +19,7 @@ from rm75_curling_mimic.action_codec import (  # noqa: E402
     nullspace_posture_velocity,
     position_priority_ik_delta,
     position_priority_ik_velocity,
+    project_joint_velocity_to_nullspace,
     rotate_pose_action,
     task_space_velocity_command,
 )
@@ -423,6 +424,35 @@ class VelocityIkMathTest(unittest.TestCase):
                 atol=1.0e-6,
             )
         )
+
+    def test_rotation_cannot_cancel_translation_with_runtime_damping(self):
+        jacobian = torch.zeros((1, 6, 7), dtype=torch.float64)
+        jacobian[0, :3, :3] = torch.diag(
+            torch.tensor([0.20, 0.15, 0.10], dtype=torch.float64)
+        )
+        jacobian[0, 3:, :3] = torch.eye(3, dtype=torch.float64)
+        jacobian[0, 3:, 3:6] = torch.eye(3, dtype=torch.float64)
+        velocity = position_priority_ik_velocity(
+            jacobian,
+            torch.tensor([[0.0, 0.0, -0.30]], dtype=torch.float64),
+            torch.tensor([[1.0, -0.5, 0.7]], dtype=torch.float64),
+            position_damping=0.015,
+            rotation_damping=0.08,
+        )
+        translated = (jacobian[:, :3] @ velocity.unsqueeze(-1)).squeeze(-1)
+        expected_primary = torch.tensor(
+            [[0.0, 0.0, -0.30 * 0.10**2 / (0.10**2 + 0.015**2)]],
+            dtype=torch.float64,
+        )
+        self.assertTrue(torch.allclose(translated, expected_primary, atol=1.0e-10))
+
+    def test_secondary_velocity_projection_is_task_invariant(self):
+        torch.manual_seed(7)
+        jacobian = torch.randn((2, 6, 7), dtype=torch.float64)
+        candidate = torch.randn((2, 7), dtype=torch.float64)
+        projected = project_joint_velocity_to_nullspace(jacobian, candidate)
+        residual = jacobian @ projected.unsqueeze(-1)
+        self.assertLess(float(torch.max(torch.abs(residual))), 1.0e-10)
 
     def test_posture_velocity_stays_in_task_nullspace(self):
         jacobian = torch.zeros((1, 6, 7), dtype=torch.float64)

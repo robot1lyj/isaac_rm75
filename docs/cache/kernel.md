@@ -7,10 +7,9 @@
 - 产品：纯虚拟的固定 Scout Mini + RM75 + OmniPicker + D405 冰壶手柄操作环境，最终接入
   Isaac Lab Mimic；不开发真机或硬件后端。
 - 第一阶段：夹住冰壶把手并稳定保持；不推动、不抬起、不驱动 Scout。
-- 当前稳定基线提交：`f732842`。当前阶段：reset-only 的 15 cm ROS 下行、断流无限持位、
-  Quest B/reset 已过；VRP1 同轨迹
-  前 50 s 的 1.5 倍版已稳定、无越限/乱甩，后 30 s 极端下压按用户决定放弃；现在做 Quest
-  跟手和腕部旋转复验；速度 IK 纯 Torch 数学核已完成，尚未接管 runtime，通过后接 RecorderManager。
+- 速度 IK 回退基线为 `f732842`，数学核提交为 `fd844f3`。唯一 runtime 已由速度 IK 接管并
+  通过静止、下行、35 s 持位和 B reset 门禁；下一步是同一 VRP1 前 50 s 原速回放与 Quest
+  跟手/腕部复验，通过后接 RecorderManager。后 30 s 极端下压按用户决定放弃。
   未完成正式 HDF5 回放前不开展
   Mimic 生成。
 - 唯一运行基准：RTX 4060 Ti 8 GB，本机仓库 `/storage1t/isaac_sim`，镜像
@@ -38,19 +37,17 @@
   reset 后必须新 Grip release→press 才能动作，重连复用旧 uint8 序号也不能吞首个 B。
 - VR 只允许最新 WebSocket 会话写控制帧；切换会话清锚并要求 Grip release。VR action 为
   60 Hz physics/每 4 步渲染；Grip 以实测 EEF 重锚并积分增量，目标领先 `0.08 m/0.30 rad`，
-  无固定工作球。加权平移优先 D-IK/阻尼零空间后，肩/肘/腕位置步限为
-  `0.015/0.012/0.008 rad`，七轴速度前馈上限为
-  `0.55/0.48/0.40/0.40/0.40/0.40/0.40 rad/s`；任务地面净空只限制 EEF
-  `z>=-0.055 m`，不是固定工作球；门禁只取原轨迹前 50 s。
-- 采集 D-IK 锁存最后末端目标，并在 Jacobian 零空间趋向 `work_ready`；无 Quest 输入 10 s
+  无固定工作球。速度 IK 用目标 twist + 位姿反馈、平移优先 DLS、SVD 真实零空间和积分
+  `q_ref`，七轴统一限速 `1.0 rad/s`；同时写 position/velocity target，保留正常 drive gains。
+  任务地面净空只限制 EEF `z>=-0.055 m`；门禁只取原轨迹前 50 s。
+- 采集速度 IK 锁存最后末端目标，并在 Jacobian 零空间趋向 `work_ready`；无 Quest 输入 10 s
   门禁为末端 `<0.5 mm`、任一臂关节 `<0.002 rad`，禁止相对零动作跟随重力漂移。
 - 采集：第一次右 Grip 开始；松 Grip 只停止运动；Trigger 控夹爪；右 B 放弃并 reset。
   Recorder 未启用前 A 明确忽略；启用后只有写盘、flush、重开校验完成才自动 reset。
 - 数据：第一批 state-only，7D relative action、20 Hz action/60 Hz physics；正式文件由
   Isaac Lab RecorderManager 写入。双 RGB 在 state-only 回放通过后启用。
-- 已完成：v003 manager 100 reset + 2 step、观测/接触、reset-only 自动加载/Play、15 cm
-  下行、35 s 下位持位、10 个 ROS B reset、重复序号 B、Grip 重武装和单 writer 门禁；
-  Recorder 当前关闭。
+- 已完成：v003 manager、观测/接触、reset-only 自动加载/Play、速度 IK 静止/下行/35 s 下位
+  持位、ROS B reset、Grip 重武装和单 writer 门禁；Recorder 当前关闭。
 - 待完成：Quest 跟手/腕部/水平推石复验、真实抓持阈值和连续 10 步校准、底盘/地面禁止碰撞、
   RecorderManager adapter、正式 HDF5 回放，以及双相机采集显存门禁。
 

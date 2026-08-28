@@ -14,6 +14,7 @@ from .action_codec import limit_joint_position_target
 from .action_codec import nullspace_posture_delta
 from .action_codec import nullspace_posture_velocity
 from .action_codec import position_priority_ik_velocity
+from .action_codec import project_joint_velocity_to_nullspace
 from .action_codec import rotate_pose_action
 from .action_codec import task_space_velocity_command
 from .action_codec import target_pose_to_action
@@ -57,6 +58,7 @@ __all__ = [
     "nullspace_posture_delta",
     "nullspace_posture_velocity",
     "position_priority_ik_velocity",
+    "project_joint_velocity_to_nullspace",
     "rotate_pose_action",
     "target_pose_to_action",
     "task_space_velocity_command",

@@ -1,7 +1,8 @@
-"""Differential IK action with deterministic 7-DOF posture regularization."""
+"""Velocity-space IK with an integrated seven-axis drive reference."""
 
 from __future__ import annotations
 
+import math
 from collections.abc import Sequence
 
 import torch
@@ -16,25 +17,49 @@ from isaaclab.utils import configclass
 from isaaclab.utils.math import compute_pose_error
 
 from ...action_codec import (
-    joint_velocity_feedforward,
-    limit_joint_position_target,
-    nullspace_posture_delta,
-    position_priority_ik_delta,
+    integrate_joint_velocity_reference,
+    joint_limit_avoidance_velocity,
+    nullspace_posture_velocity,
+    position_priority_ik_velocity,
+    project_joint_velocity_to_nullspace,
+    task_space_velocity_command,
 )
 
 
 class PostureDifferentialInverseKinematicsAction(
     DifferentialInverseKinematicsAction
 ):
-    """Keep the redundant joint posture near reset without disturbing EEF IK."""
+    """Track an EEF pose through bounded velocity IK and integrated q_ref."""
 
     cfg: "PostureDifferentialInverseKinematicsActionCfg"
 
     def __init__(self, cfg, env):
-        if not 0.0 <= cfg.min_rotation_step_rad <= cfg.max_rotation_step_rad:
-            raise ValueError(
-                "rotation step limits must satisfy 0 <= min <= max"
-            )
+        for name, value in (
+            ("position_error_gain_s", cfg.position_error_gain_s),
+            ("rotation_error_gain_s", cfg.rotation_error_gain_s),
+            ("max_linear_velocity_mps", cfg.max_linear_velocity_mps),
+            ("max_angular_velocity_radps", cfg.max_angular_velocity_radps),
+            ("posture_velocity_gain_s", cfg.posture_velocity_gain_s),
+            ("posture_max_velocity_radps", cfg.posture_max_velocity_radps),
+            (
+                "joint_limit_avoidance_influence_rad",
+                cfg.joint_limit_avoidance_influence_rad,
+            ),
+            (
+                "joint_limit_avoidance_max_velocity_radps",
+                cfg.joint_limit_avoidance_max_velocity_radps,
+            ),
+        ):
+            if not math.isfinite(value) or value < 0.0:
+                raise ValueError(f"{name} must be finite and non-negative")
+        if cfg.max_linear_velocity_mps <= 0.0:
+            raise ValueError("max_linear_velocity_mps must be positive")
+        if cfg.max_angular_velocity_radps <= 0.0:
+            raise ValueError("max_angular_velocity_radps must be positive")
+        if cfg.posture_max_velocity_radps <= 0.0:
+            raise ValueError("posture_max_velocity_radps must be positive")
+        if cfg.joint_limit_avoidance_influence_rad <= 0.0:
+            raise ValueError("joint limit influence must be positive")
         if cfg.rotation_priority_position_error_m <= 0.0:
             raise ValueError(
                 "rotation_priority_position_error_m must be positive"
@@ -50,134 +75,199 @@ class PostureDifferentialInverseKinematicsAction(
         if cfg.posture_damping <= 0.0:
             raise ValueError("posture_damping must be positive")
         super().__init__(cfg, env)
+        self._control_dt_s = float(env.sim.get_physics_dt())
+        if not math.isclose(
+            self._control_dt_s, cfg.control_dt_s, rel_tol=0.0, abs_tol=1.0e-9
+        ):
+            raise ValueError(
+                "velocity IK control_dt_s must equal the physics timestep"
+            )
         self._posture_target = self._asset.data.default_joint_pos[
             :, self._joint_ids
         ].clone()
-        self._last_joint_pos_des = self._posture_target.clone()
+        self._joint_position_reference = self._posture_target.clone()
+        self._last_joint_pos_des = self._joint_position_reference.clone()
         self._last_joint_vel_des = torch.zeros_like(self._posture_target)
-        # Validate once and cache device tensors. Re-validating finite values
-        # inside every physics step would force avoidable CUDA synchronization.
-        joint_velocity_feedforward(
-            self._posture_target,
-            self._posture_target,
-            control_dt_s=cfg.control_dt_s,
-            gain=cfg.joint_velocity_feedforward_gain,
+        self._previous_target_position = torch.zeros(
+            (self.num_envs, 3),
+            dtype=self._posture_target.dtype,
+            device=self._posture_target.device,
+        )
+        self._previous_target_quaternion = torch.zeros(
+            (self.num_envs, 4),
+            dtype=self._posture_target.dtype,
+            device=self._posture_target.device,
+        )
+        self._previous_target_quaternion[:, 0] = 1.0
+        self._target_initialized = torch.zeros(
+            self.num_envs,
+            dtype=torch.bool,
+            device=self._posture_target.device,
+        )
+        integrate_joint_velocity_reference(
+            self._joint_position_reference,
+            self._joint_position_reference,
+            torch.zeros_like(self._joint_position_reference),
+            self._asset.data.soft_joint_pos_limits[:, self._joint_ids],
+            control_dt_s=self._control_dt_s,
             max_velocity_radps=cfg.joint_velocity_target_max_radps,
+            max_tracking_error_rad=cfg.joint_reference_max_tracking_error_rad,
+            limit_margin_rad=cfg.joint_limit_margin_rad,
         )
-        self._joint_velocity_gain = torch.as_tensor(
-            cfg.joint_velocity_feedforward_gain,
-            dtype=self._posture_target.dtype,
-            device=self._posture_target.device,
-        )
-        self._joint_velocity_limit = torch.as_tensor(
-            cfg.joint_velocity_target_max_radps,
-            dtype=self._posture_target.dtype,
-            device=self._posture_target.device,
-        )
-        self._control_dt_s = float(cfg.control_dt_s)
 
     @property
     def last_joint_pos_des(self) -> torch.Tensor:
-        """Latest seven-axis drive target for runtime diagnostics."""
+        """Latest integrated seven-axis drive position target."""
 
         return self._last_joint_pos_des
 
     @property
     def last_joint_vel_des(self) -> torch.Tensor:
-        """Latest seven-axis velocity feed-forward target for diagnostics."""
+        """Latest velocity-IK seven-axis drive velocity target."""
 
         return self._last_joint_vel_des
 
     def reset(self, env_ids: Sequence[int] | None = None) -> None:
         super().reset(env_ids)
-        if env_ids is None:
-            self._posture_target[:] = self._asset.data.default_joint_pos[
-                :, self._joint_ids
-            ]
-        else:
-            self._posture_target[env_ids] = self._asset.data.default_joint_pos[
-                env_ids, self._joint_ids
-            ]
-        if env_ids is None:
-            self._last_joint_vel_des.zero_()
-        else:
-            self._last_joint_vel_des[env_ids] = 0.0
+        ids = slice(None) if env_ids is None else env_ids
+        joint_position = self._asset.data.joint_pos[:, self._joint_ids]
+        default_position = self._asset.data.default_joint_pos[:, self._joint_ids]
+        self._posture_target[ids] = default_position[ids]
+        self._joint_position_reference[ids] = default_position[ids]
+        self._last_joint_pos_des[ids] = default_position[ids]
+        self._last_joint_vel_des[ids] = 0.0
+        self._previous_target_position[ids] = 0.0
+        self._previous_target_quaternion[ids] = 0.0
+        self._previous_target_quaternion[ids, 0] = 1.0
+        self._target_initialized[ids] = False
 
     def apply_actions(self) -> None:
         ee_pos_curr, ee_quat_curr = self._compute_frame_pose()
         joint_pos = self._asset.data.joint_pos[:, self._joint_ids]
-        if ee_quat_curr.norm() != 0:
-            jacobian = self._compute_frame_jacobian()
-            position_error, rotation_error = compute_pose_error(
-                ee_pos_curr,
-                ee_quat_curr,
-                self._ik_controller.ee_pos_des,
-                self._ik_controller.ee_quat_des,
-                rot_error_type="axis_angle",
+        jacobian = self._compute_frame_jacobian()
+        target_position = self._ik_controller.ee_pos_des
+        target_quaternion = self._ik_controller.ee_quat_des
+        position_error, rotation_error = compute_pose_error(
+            ee_pos_curr,
+            ee_quat_curr,
+            target_position,
+            target_quaternion,
+            rot_error_type="axis_angle",
+        )
+        target_position_delta, target_rotation_delta = compute_pose_error(
+            self._previous_target_position,
+            self._previous_target_quaternion,
+            target_position,
+            target_quaternion,
+            rot_error_type="axis_angle",
+        )
+        initialized = self._target_initialized[:, None]
+        target_position_delta = torch.where(
+            initialized,
+            target_position_delta,
+            torch.zeros_like(target_position_delta),
+        )
+        target_rotation_delta = torch.where(
+            initialized,
+            target_rotation_delta,
+            torch.zeros_like(target_rotation_delta),
+        )
+        linear_velocity, angular_velocity = task_space_velocity_command(
+            position_error,
+            rotation_error,
+            target_position_delta,
+            target_rotation_delta,
+            control_dt_s=self._control_dt_s,
+            position_error_gain_s=self.cfg.position_error_gain_s,
+            rotation_error_gain_s=self.cfg.rotation_error_gain_s,
+            max_linear_velocity_mps=self.cfg.max_linear_velocity_mps,
+            max_angular_velocity_radps=self.cfg.max_angular_velocity_radps,
+        )
+
+        position_error_norm = torch.linalg.vector_norm(position_error, dim=-1)
+        rotation_priority = torch.clamp(
+            1.0
+            - position_error_norm
+            / self.cfg.rotation_priority_position_error_m,
+            min=0.0,
+            max=1.0,
+        )
+        jacobian_min_singular = torch.linalg.svdvals(jacobian).amin(dim=-1)
+        singularity_priority = torch.clamp(
+            (
+                jacobian_min_singular
+                - self.cfg.rotation_min_jacobian_singular
             )
-            position_error_norm = torch.linalg.vector_norm(
-                position_error, dim=-1
-            )
-            rotation_priority = torch.clamp(
-                1.0
-                - position_error_norm
-                / self.cfg.rotation_priority_position_error_m,
-                min=0.0,
-                max=1.0,
-            )
-            jacobian_min_singular = torch.linalg.svdvals(jacobian).amin(dim=-1)
-            singularity_priority = torch.clamp(
-                (
-                    jacobian_min_singular
-                    - self.cfg.rotation_min_jacobian_singular
-                )
-                / self.cfg.rotation_singularity_blend_width,
-                min=0.0,
-                max=1.0,
-            )
-            rotation_priority *= singularity_priority
-            rotation_step = self.cfg.min_rotation_step_rad + rotation_priority * (
-                self.cfg.max_rotation_step_rad
-                - self.cfg.min_rotation_step_rad
-            )
-            joint_pos_des = joint_pos + position_priority_ik_delta(
-                jacobian,
-                position_error,
-                rotation_error,
-                position_damping=self.cfg.position_damping,
-                rotation_damping=self.cfg.rotation_damping,
-                max_position_step_m=self.cfg.max_position_step_m,
-                max_rotation_step_rad=rotation_step,
-                rotation_weight=rotation_priority,
-            )
-            posture_jacobian = jacobian.clone()
-            posture_jacobian[:, 3:] *= rotation_priority[:, None, None]
-            joint_pos_des += nullspace_posture_delta(
-                posture_jacobian,
-                joint_pos,
-                self._posture_target,
-                gain=self.cfg.posture_gain,
-                max_step_rad=self.cfg.posture_max_step_rad,
-                damping=self.cfg.posture_damping,
-            )
-        else:
-            joint_pos_des = self._posture_target.clone()
-        joint_pos_des = limit_joint_position_target(
-            joint_pos_des,
+            / self.cfg.rotation_singularity_blend_width,
+            min=0.0,
+            max=1.0,
+        )
+        rotation_priority *= singularity_priority
+        joint_velocity = position_priority_ik_velocity(
+            jacobian,
+            linear_velocity,
+            angular_velocity,
+            position_damping=self.cfg.position_damping,
+            rotation_damping=self.cfg.rotation_damping,
+            rotation_weight=rotation_priority,
+        )
+        posture_jacobian = jacobian.clone()
+        posture_jacobian[:, 3:] *= rotation_priority[:, None, None]
+        joint_velocity += nullspace_posture_velocity(
+            posture_jacobian,
+            self._joint_position_reference,
+            self._posture_target,
+            gain_s=self.cfg.posture_velocity_gain_s,
+            max_velocity_radps=self.cfg.posture_max_velocity_radps,
+            damping=self.cfg.posture_damping,
+        )
+        soft_limits = self._asset.data.soft_joint_pos_limits[:, self._joint_ids]
+        limit_avoidance_velocity = joint_limit_avoidance_velocity(
+            self._joint_position_reference,
+            soft_limits,
+            limit_margin_rad=self.cfg.joint_limit_margin_rad,
+            influence_distance_rad=(
+                self.cfg.joint_limit_avoidance_influence_rad
+            ),
+            max_velocity_radps=(
+                self.cfg.joint_limit_avoidance_max_velocity_radps
+            ),
+        )
+        joint_velocity += project_joint_velocity_to_nullspace(
+            posture_jacobian, limit_avoidance_velocity
+        )
+        joint_pos_des, joint_vel_des = integrate_joint_velocity_reference(
+            self._joint_position_reference,
             joint_pos,
-            self._asset.data.soft_joint_pos_limits[:, self._joint_ids],
-            max_step_rad=self.cfg.joint_target_max_step_rad,
+            joint_velocity,
+            soft_limits,
+            control_dt_s=self._control_dt_s,
+            max_velocity_radps=self.cfg.joint_velocity_target_max_radps,
+            max_tracking_error_rad=(
+                self.cfg.joint_reference_max_tracking_error_rad
+            ),
             limit_margin_rad=self.cfg.joint_limit_margin_rad,
         )
-        joint_vel_des = torch.clamp(
-            self._joint_velocity_gain
-            * (joint_pos_des - joint_pos)
-            / self._control_dt_s,
-            min=-self._joint_velocity_limit,
-            max=self._joint_velocity_limit,
+        valid_pose = (
+            torch.linalg.vector_norm(ee_quat_curr, dim=-1, keepdim=True)
+            > 1.0e-6
         )
+        joint_pos_des = torch.where(
+            valid_pose, joint_pos_des, self._joint_position_reference
+        )
+        joint_vel_des = torch.where(
+            valid_pose, joint_vel_des, torch.zeros_like(joint_vel_des)
+        )
+        self._joint_position_reference = joint_pos_des.detach().clone()
         self._last_joint_pos_des = joint_pos_des.detach().clone()
         self._last_joint_vel_des = joint_vel_des.detach().clone()
+        self._previous_target_position = torch.where(
+            valid_pose, target_position, self._previous_target_position
+        ).detach().clone()
+        self._previous_target_quaternion = torch.where(
+            valid_pose, target_quaternion, self._previous_target_quaternion
+        ).detach().clone()
+        self._target_initialized |= valid_pose.squeeze(-1)
         self._asset.set_joint_position_target(joint_pos_des, self._joint_ids)
         self._asset.set_joint_velocity_target(joint_vel_des, self._joint_ids)
 
@@ -186,22 +276,24 @@ class PostureDifferentialInverseKinematicsAction(
 class PostureDifferentialInverseKinematicsActionCfg(
     DifferentialInverseKinematicsActionCfg
 ):
-    """Configuration for the RM75 posture-regularized D-IK action."""
+    """Configuration for RM75 velocity IK and integrated joint reference."""
 
     class_type: type = PostureDifferentialInverseKinematicsAction
-    posture_gain: float = 0.5
-    posture_max_step_rad: float = 0.02
-    posture_damping: float = 0.05
-    joint_target_max_step_rad: float | tuple[float, ...] = 0.08
     control_dt_s: float = 1.0 / 60.0
-    joint_velocity_feedforward_gain: float | tuple[float, ...] = 0.0
+    position_error_gain_s: float = 6.0
+    rotation_error_gain_s: float = 4.0
+    max_linear_velocity_mps: float = 0.35
+    max_angular_velocity_radps: float = 1.2
+    posture_velocity_gain_s: float = 0.4
+    posture_max_velocity_radps: float = 0.36
+    posture_damping: float = 0.05
     joint_velocity_target_max_radps: float | tuple[float, ...] = 1.0
+    joint_reference_max_tracking_error_rad: float | tuple[float, ...] = 0.03
     joint_limit_margin_rad: float = 0.03
+    joint_limit_avoidance_influence_rad: float = 0.20
+    joint_limit_avoidance_max_velocity_radps: float = 0.12
     position_damping: float = 0.02
     rotation_damping: float = 0.05
-    max_position_step_m: float = 0.012
-    min_rotation_step_rad: float = 0.001
-    max_rotation_step_rad: float = 0.01
     rotation_priority_position_error_m: float = 0.04
     rotation_min_jacobian_singular: float = 0.025
     rotation_singularity_blend_width: float = 0.035

@@ -48,10 +48,18 @@ def main() -> int:
     action_functions = {
         node.name for node in action_codec.body if isinstance(node, ast.FunctionDef)
     }
-    if "nullspace_posture_delta" not in action_functions:
-        raise SystemExit("RM75_CURLING_MIMIC_INVALID missing nullspace posture core")
-    if "limit_joint_position_target" not in action_functions:
-        raise SystemExit("RM75_CURLING_MIMIC_INVALID missing joint target limiter")
+    for required_function in (
+        "task_space_velocity_command",
+        "position_priority_ik_velocity",
+        "nullspace_posture_velocity",
+        "joint_limit_avoidance_velocity",
+        "integrate_joint_velocity_reference",
+    ):
+        if required_function not in action_functions:
+            raise SystemExit(
+                "RM75_CURLING_MIMIC_INVALID missing velocity IK function="
+                f"{required_function}"
+            )
     lifecycle = parse("lifecycle.py")
     lifecycle_classes = {
         node.name for node in lifecycle.body if isinstance(node, ast.ClassDef)
@@ -138,10 +146,11 @@ def main() -> int:
     ).read_text(encoding="utf-8")
     for token in (
         "class PostureDifferentialInverseKinematicsAction(",
-        "nullspace_posture_delta(",
-        "limit_joint_position_target(",
-        "posture_gain: float = 0.5",
-        "joint_target_max_step_rad: float | tuple[float, ...] = 0.08",
+        "task_space_velocity_command(",
+        "position_priority_ik_velocity(",
+        "integrate_joint_velocity_reference(",
+        "position_error_gain_s: float = 6.0",
+        "joint_reference_max_tracking_error_rad:",
     ):
         if token not in posture_action:
             raise SystemExit(

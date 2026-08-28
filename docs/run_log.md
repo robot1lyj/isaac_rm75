@@ -2,6 +2,20 @@
 
 当前文件只保留本机 4060 Ti 主线的有效验证。旧阶段的精确记录由 Git 历史追溯。
 
+## 2026-08-28：速度 IK 接管唯一 runtime
+
+- 不增加运行时模式开关；速度 IK 直接替换原 position D-IK，回退只通过 Git，改造前基线为
+  `f732842`。控制使用目标 twist + 位姿反馈、平移优先 DLS、SVD 真实零空间、统一七轴限速和
+  连续 `q_ref`，同时写 PhysX position/velocity target。
+- 旧 `12 mm/0.08 rad` action 裁剪会让速度 IK 在跟踪误差稍大后看不到真实 VR 目标差分；现
+  与既有移动领先窗口统一为 `0.08 m/0.30 rad`，速度和关节边界继续在 IK 内生效。
+- 本机 4060 Ti headless 门禁通过：无输入 10 s 的 EEF/关节最大漂移为
+  `0.0353 mm / 0.00155 rad`；连续 10 步目标下行 `20.72 mm`；低位保持 35 s 最大漂移
+  `0.0858 mm`，无自动 reset；随后 B reset 的 EEF/关节最大复位误差为
+  `9.83e-6 m / 0.000187 rad`。
+- 30 个速度 IK/VR 单测、Mimic/VR validator、Python 编译与 diff 检查通过。下一门禁是同一
+  `quest_long_down_001.jsonl` 前 50 s 原速回放，再由操作者进行 Quest 跟手和腕部复验。
+
 ## 2026-08-28：1.5 倍 VR 映射、腕部响应与接触稳定
 
 - 对照 NVIDIA 当前 Isaac Teleop 的“VR 目标位姿 → 每仿真步 IK → 关节位置目标”结构，保留
