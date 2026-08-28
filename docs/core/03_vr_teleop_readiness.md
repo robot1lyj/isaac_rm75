@@ -62,7 +62,46 @@ mux、target adapter 或 trajectory backend。项目沿用参考实现的 HTTP�
 7. 按 B：机械臂、夹爪和冰壶必须回到固定初始状态。保持 Grip 不松时机器人不得立即续动；
    松开一次再重新按下后才能建立新锚并开始下一轮。
 
-## 4. 严格验收清单
+## 4. 录制抖动复现信号
+
+B 已通过 Quest 验收。机械臂抖动不得先靠提高 stiffness 掩盖；先在 Isaac 和 VR 栈都运行时，
+另开终端执行：
+
+```bash
+cd /storage1t/isaac_sim
+./scripts/run_vr_signal_tool.sh record \
+  --output outputs/vr_signals/quest_shake_001.jsonl --duration 20
+```
+
+20 秒内严格按下面动作，手柄始终保持在视野和正常追踪范围：
+
+1. 0–3 秒：完全松开 Grip，右手静止；
+2. 3–6 秒：按住 Grip，右手静止；
+3. 6–11 秒：按住 Grip，缓慢向下约 5 cm，再回到起点；
+4. 11–16 秒：按住 Grip，缓慢左右约 5 cm，并做一次小角度腕部旋转；
+5. 16–18 秒：按住 Grip，右手再次静止；
+6. 18–20 秒：松开 Grip，右手静止。
+
+随后分析：
+
+```bash
+./scripts/run_vr_signal_tool.sh analyze \
+  --input outputs/vr_signals/quest_shake_001.jsonl
+```
+
+分析会分别给出 Grip 按住/松开时的相邻帧位置、旋转步长和收包间隔。若静止段原始输入就有
+尖峰，处理 Quest 追踪/滤波；若原始信号平稳而原序列回放仍抖，继续查 mapper、D-IK 和
+PhysX drive。需要复现时先让机械臂远离冰壶，再执行：
+
+```bash
+./scripts/run_vr_signal_tool.sh replay \
+  --input outputs/vr_signals/quest_shake_001.jsonl
+```
+
+回放默认屏蔽 A/B，结束后 Quest 页面刷新/重连以重新成为最新会话。原始文件只写
+`outputs/vr_signals/`，不进 Git，也不作为 Mimic 数据。
+
+## 5. 严格验收清单
 
 1. `/clock`、`/joint_states` 和 `/rm75/ee_pose` 连续；EEF frame 是 `base_footprint`。
 2. `/isaac_vr/input_state` 的 `active_control_session` 只有一个；旧页面可暂时仍显示在
@@ -88,3 +127,5 @@ mux、target adapter 或 trajectory backend。项目沿用参考实现的 HTTP�
 - [Isaac Sim 5.1 ROS 2 Reference Architecture](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/ros2_tutorials/ros2_reference_architecture.html)
 - [Isaac Sim 5.1 Container Installation](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/installation/install_container.html)
 - [Isaac Sim 5.1 Livestream Clients](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/installation/manual_livestream_clients.html)
+- [Isaac Sim 5.1 Articulation Controller](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/robot_simulation/articulation_controller.html)
+- [Isaac Sim 5.1 Joint Drive Gain Tuning](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/robot_setup_tutorials/joint_tuning.html)

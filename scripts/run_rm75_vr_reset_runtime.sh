@@ -8,7 +8,7 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 IMAGE="${FASIM_IMAGE:-fasim-isaac:5.1.0-rm75-lab232}"
 CONTAINER_NAME="${FASIM_CONTAINER_NAME:-rm75-isaac-sim}"
 CACHE_ROOT="$REPO_ROOT/.cache/isaac-sim"
-OUTPUT_ROOT="$REPO_ROOT/outputs/gui_assembly"
+OUTPUT_ROOT="$REPO_ROOT/outputs"
 SCENE_HOST="${RM75_SCENE_HOST:-$REPO_ROOT/scenes/rm75_curling_runtime.usda}"
 case "$SCENE_HOST" in
     "$REPO_ROOT"/*)
@@ -114,7 +114,7 @@ docker_args=(
     --env ROS_LOCALHOST_ONLY=1
     --env "PRIVACY_CONSENT=${PRIVACY_CONSENT:-Y}"
     --volume "$REPO_ROOT:/workspace/FaSim-Isaac:ro"
-    --volume "$OUTPUT_ROOT:/workspace/FaSim-Isaac/outputs/gui_assembly:rw"
+    --volume "$OUTPUT_ROOT:/workspace/FaSim-Isaac/outputs:rw"
     --volume "$CACHE_ROOT/kit-cache:/isaac-sim/kit/cache:rw"
     --volume "$CACHE_ROOT/kit-data:/isaac-sim/kit/data:rw"
     --volume "$CACHE_ROOT/kit-logs:/home/ubuntu/.nvidia-omniverse/logs:rw"

@@ -134,6 +134,7 @@ def main() -> int:
             "commit_success_pub_->publish",
             "abort_episode_pub_->publish",
             "gripper_position_pub_->publish",
+            "raw_frame_pub_->publish",
             "awaiting_grip_release_after_abort_",
             "pending_session_id_",
             "active_control_session",
@@ -166,6 +167,20 @@ def main() -> int:
             "ISAAC_VR_LAUNCH_CONTROL_STACK=false",
             "start_isaac_vr_stack.sh",
         ),
+    )
+    require_tokens(
+        ROOT / "scripts/vr_signal_tool.py",
+        (
+            "rm75-vrp1-jsonl",
+            "VR_SIGNAL_RECORDING",
+            "VR_SIGNAL_ANALYSIS",
+            "VR_SIGNAL_REPLAYED",
+            "/isaac_vr/debug/raw_frame",
+        ),
+    )
+    require_tokens(
+        ROOT / "scripts/run_vr_signal_tool.sh",
+        ("outputs/ros2_overlay", "scripts/vr_signal_tool.py"),
     )
     require_tokens(
         ROOT / "scripts/start_isaac_vr_stack.sh",
@@ -247,6 +262,11 @@ def main() -> int:
         py_compile.compile(
             str(ROOT / "scripts/test_rm75_vr_live_ros.py"),
             cfile=str(Path(directory) / "test_rm75_vr_live_ros.pyc"),
+            doraise=True,
+        )
+        py_compile.compile(
+            str(ROOT / "scripts/vr_signal_tool.py"),
+            cfile=str(Path(directory) / "vr_signal_tool.pyc"),
             doraise=True,
         )
     print(

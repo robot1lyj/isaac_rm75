@@ -1,7 +1,7 @@
 # RM75 冰壶 VR 遥操作架构
 
-状态：Quest 方向、Trigger、静止保持与低延迟手感已通过；15 cm 下行、断流无限持位和 B
-reset 已通过 ROS live 门禁，Quest 按键仍需操作者复测。
+状态：Quest 方向、Trigger、静止保持、低延迟手感和 B 已通过操作者验收；当前使用原始信号
+录制/回放定位机械臂抖动，不提前修改 drive gains。
 
 ## 决策
 
@@ -36,6 +36,7 @@ isaac_vr_control_node（C++，90 Hz，最新帧）
   ├─ /isaac_vr/right_gripper_position Float64，采集 runtime 使用
   ├─ /isaac_vr/collection/commit_success  UInt8，A 成功提交
   ├─ /isaac_vr/collection/abort           UInt8，B 放弃重置
+  ├─ /isaac_vr/debug/raw_frame            UInt8MultiArray，最新会话原始 VRP1 调试流
   └─ /isaac_vr/input_state         帧计数、年龄、局部耗时
           │
           ├─ mapper pose → rm75_mink_ik → /rm75/joint_target
@@ -59,6 +60,12 @@ isaac_vr_control_node（C++，90 Hz，最新帧）
 上图是普通控制诊断链。正式采集用
 `right_mapper_pose/right_gripper_position/A/B → rm75_vr_reset_runtime → Isaac Lab action`
 分支，不启动图中的 Mink、mux、adapter 和 trajectory backend。
+
+`raw_frame` 在协议校验且最新会话筛选之后、mapper 之前发布。`vr_signal_tool.py` 把该流和
+本机单调到达时间写成 JSONL，并可按同一时间轴从 WebSocket 入口重放，所以一次复现可把
+“Quest 原始输入尖峰”和“同一输入在 mapper/IK/PhysX 中抖动”分开。该文件只用于诊断，
+不进入 RecorderManager/HDF5，也不成为训练数据。回放默认清除 A/B；回放会暂时取得最新
+会话控制权，Quest 需要刷新/重连后再继续人工遥操作。
 
 ## 为什么 IK 不塞进 `isaac_vr`
 
@@ -123,6 +130,7 @@ C++ IK 或 ROS 2 composition；当前 Python Mink 不能直接做 C++ intra-proc
 - 目标合并/执行：`control/rm75_target_mux_*`、`rm75_target_adapter_*`、
   `rm75_trajectory_backend_*`
 - 实测顺序：`docs/core/03_vr_teleop_readiness.md`
+- 原始输入录制/分析/回放：`scripts/vr_signal_tool.py`、`scripts/run_vr_signal_tool.sh`
 
 ## 官方依据
 

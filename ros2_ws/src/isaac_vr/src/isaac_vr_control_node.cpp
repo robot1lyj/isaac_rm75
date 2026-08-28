@@ -31,6 +31,7 @@
 #include "std_msgs/msg/float64.hpp"
 #include "std_msgs/msg/string.hpp"
 #include "std_msgs/msg/u_int8.hpp"
+#include "std_msgs/msg/u_int8_multi_array.hpp"
 
 namespace {
 
@@ -123,6 +124,8 @@ class IsaacVrControlNode : public rclcpp::Node {
                                    "/isaac_vr/right_gripper_position");
     declare_parameter<std::string>("input_state_topic",
                                    "/isaac_vr/input_state");
+    declare_parameter<std::string>("raw_frame_topic",
+                                   "/isaac_vr/debug/raw_frame");
     declare_parameter<std::string>("commit_success_topic",
                                    "/isaac_vr/collection/commit_success");
     declare_parameter<std::string>("abort_episode_topic",
@@ -202,6 +205,8 @@ class IsaacVrControlNode : public rclcpp::Node {
         get_parameter("gripper_position_topic").as_string(), rclcpp::QoS(10));
     input_state_pub_ = create_publisher<std_msgs::msg::String>(
         get_parameter("input_state_topic").as_string(), rclcpp::QoS(1));
+    raw_frame_pub_ = create_publisher<std_msgs::msg::UInt8MultiArray>(
+        get_parameter("raw_frame_topic").as_string(), rclcpp::QoS(10));
     commit_success_pub_ = create_publisher<std_msgs::msg::UInt8>(
         get_parameter("commit_success_topic").as_string(), rclcpp::QoS(10).reliable());
     abort_episode_pub_ = create_publisher<std_msgs::msg::UInt8>(
@@ -263,6 +268,9 @@ class IsaacVrControlNode : public rclcpp::Node {
                            "ignoring invalid VRP1 frame");
       return;
     }
+    std_msgs::msg::UInt8MultiArray raw_frame;
+    raw_frame.data = bytes;
+    raw_frame_pub_->publish(raw_frame);
     const auto receive_time = Clock::now();
     const auto receive_stamp = now();
     {
@@ -555,6 +563,7 @@ class IsaacVrControlNode : public rclcpp::Node {
       gripper_target_pub_;
   rclcpp::Publisher<std_msgs::msg::Float64>::SharedPtr gripper_position_pub_;
   rclcpp::Publisher<std_msgs::msg::String>::SharedPtr input_state_pub_;
+  rclcpp::Publisher<std_msgs::msg::UInt8MultiArray>::SharedPtr raw_frame_pub_;
   rclcpp::Publisher<std_msgs::msg::UInt8>::SharedPtr commit_success_pub_;
   rclcpp::Publisher<std_msgs::msg::UInt8>::SharedPtr abort_episode_pub_;
   rclcpp::TimerBase::SharedPtr process_timer_;

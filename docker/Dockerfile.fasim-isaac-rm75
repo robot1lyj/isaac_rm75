@@ -156,6 +156,8 @@ COPY --chown=ubuntu:ubuntu scripts/validate_isaac_vr.py ${RM75_ROOT}/scripts/val
 COPY --chown=ubuntu:ubuntu scripts/run_rm75_vr_reset_runtime.py ${RM75_ROOT}/scripts/run_rm75_vr_reset_runtime.py
 COPY --chown=ubuntu:ubuntu scripts/run_rm75_vr_reset_runtime.sh ${RM75_ROOT}/scripts/run_rm75_vr_reset_runtime.sh
 COPY --chown=ubuntu:ubuntu scripts/test_rm75_vr_live_ros.py ${RM75_ROOT}/scripts/test_rm75_vr_live_ros.py
+COPY --chown=ubuntu:ubuntu scripts/vr_signal_tool.py ${RM75_ROOT}/scripts/vr_signal_tool.py
+COPY --chown=ubuntu:ubuntu scripts/run_vr_signal_tool.sh ${RM75_ROOT}/scripts/run_vr_signal_tool.sh
 COPY --chown=ubuntu:ubuntu scripts/start_isaac_vr_stack.sh ${RM75_ROOT}/scripts/start_isaac_vr_stack.sh
 COPY --chown=ubuntu:ubuntu scripts/start_rm75_vr_reset_stack.sh ${RM75_ROOT}/scripts/start_rm75_vr_reset_stack.sh
 COPY --chown=ubuntu:ubuntu scripts/validate_rm75_curling_mimic.py ${RM75_ROOT}/scripts/validate_rm75_curling_mimic.py
@@ -204,6 +206,8 @@ RUN test -f ${RM75_ROOT}/control/rm75_mink_ik.py \
     && test -f ${RM75_ROOT}/scripts/run_rm75_vr_reset_runtime.py \
     && test -f ${RM75_ROOT}/scripts/run_rm75_vr_reset_runtime.sh \
     && test -f ${RM75_ROOT}/scripts/test_rm75_vr_live_ros.py \
+    && test -f ${RM75_ROOT}/scripts/vr_signal_tool.py \
+    && test -f ${RM75_ROOT}/scripts/run_vr_signal_tool.sh \
     && test -f ${RM75_ROOT}/scenes/rm75_curling_runtime.usda \
     && test -f ${RM75_ROOT}/scripts/start_rm75_vr_reset_stack.sh \
     && test -f ${RM75_ROOT}/source/rm75_curling_mimic/rm75_curling_mimic/contract.py \

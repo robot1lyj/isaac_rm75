@@ -10,6 +10,7 @@ isaac_vr_control_node:
     gripper_target_topic: /rm75/gripper_target
     gripper_position_topic: /isaac_vr/right_gripper_position
     input_state_topic: /isaac_vr/input_state
+    raw_frame_topic: /isaac_vr/debug/raw_frame
     commit_success_topic: /isaac_vr/collection/commit_success
     abort_episode_topic: /isaac_vr/collection/abort
     gripper_joint_name: gripper_joint

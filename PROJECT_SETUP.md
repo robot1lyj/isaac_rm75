@@ -48,6 +48,9 @@ python3 scripts/validate_rm75_scout_curling_scene_v002.py \
 - `work_ready = [-3, 20, 10, 50, -10, 80, 0] deg`；
 - `joint7` 仿真校准值 `0.115 m`；
 - Scout 与机械臂由 fixed joint 连接；冰壶与地面是独立物理对象；
+- 冰壶是可动刚体，`kinematicEnabled=false`、质量 `19.0 kg`；壶体冰面材料 static/dynamic
+  friction 均为 `0.0095`，并非固定或高摩擦物体；
+- 把手碰撞材料 static/dynamic friction 为 `0.60/0.45`，四个活动夹指材料为 `0.80/0.60`；
 - OmniPicker 与 D405 支架属于末端组件，不能创建第二个 articulation root。
 - 采集 runtime 把七轴 position drive 覆盖为 stiffness/damping `4000/40`，保留 USD 的
   `10~60 N·m` effort limits；源 USD 仍是 `600000/60000`，不要在 GUI 中回写该覆盖值。
@@ -83,6 +86,8 @@ primitive collision，视觉 mesh 不参与 Mink 求解。
 - `/rm75/gripper_target`：夹爪目标。
 - `/isaac_vr/right_gripper_position`：采集 runtime 使用的标准 `Float64` 夹爪位置。
 - `/isaac_vr/input_state`：会话、帧计数和超时诊断。
+- `/isaac_vr/debug/raw_frame`：最新有效 WebSocket 会话的原始 84-byte VRP1 帧，仅用于输入
+  录制、抖动诊断和确定性回放，不属于训练 observation。
 - `/isaac_vr/collection/commit_success`：右 A 单次成功提交事件。
 - `/isaac_vr/collection/abort`：右 B 单次放弃事件。
 
@@ -203,6 +208,21 @@ docker exec rm75-isaac-sim bash -lc \
   'source /opt/ros/jazzy/setup.bash && ROS_LOCALHOST_ONLY=1 python3 \
   /workspace/FaSim-Isaac/scripts/test_rm75_vr_live_ros.py --down-m 0.15 --drive-s 5.0'
 ```
+
+Quest 输入抖动使用原始信号录制/分析/回放，不先改关节刚度：
+
+```bash
+./scripts/run_vr_signal_tool.sh record \
+  --output outputs/vr_signals/quest_shake_001.jsonl --duration 20
+./scripts/run_vr_signal_tool.sh analyze \
+  --input outputs/vr_signals/quest_shake_001.jsonl
+./scripts/run_vr_signal_tool.sh replay \
+  --input outputs/vr_signals/quest_shake_001.jsonl
+```
+
+回放默认清除 A/B，避免误提交或 reset；只有显式加 `--include-buttons` 才回放按钮。回放连接
+会成为最新控制会话，完成后需要在 Quest 页面刷新或重连，才能重新取得控制权。录制文件在
+`outputs/vr_signals/`，不进 Git。
 
 单进程 ROS Bridge → PhysX 执行端门禁（脚本会在需要时用 Isaac 内置 Jazzy 环境自重启；
 不要手工 source 系统 `/opt/ros/jazzy`）：

@@ -7,9 +7,9 @@
 - 产品：纯虚拟的固定 Scout Mini + RM75 + OmniPicker + D405 冰壶手柄操作环境，最终接入
   Isaac Lab Mimic；不开发真机或硬件后端。
 - 第一阶段：夹住冰壶把手并稳定保持；不推动、不抬起、不驱动 Scout。
-- 当前阶段：reset-only 的 15 cm ROS 下行、断流无限持位和重复序号 B 已过，下一步 Quest
-  实测 B/reset，再接
-  RecorderManager；未完成正式 HDF5 回放前不开展 Mimic 生成。
+- 当前阶段：reset-only 的 15 cm ROS 下行、断流无限持位、Quest B/reset 已过；当前用 VRP1
+  原始录制/回放定位机械臂抖动，修复并通过 Quest live 后再接 RecorderManager。未完成正式
+  HDF5 回放前不开展 Mimic 生成。
 - 唯一运行基准：RTX 4060 Ti 8 GB，本机仓库 `/storage1t/isaac_sim`，镜像
   `fasim-isaac:5.1.0-rm75-lab232`。
 - 当前显存证据：单环境、state-only、headless manager 的采样峰值约 4,617 MiB；这不等于
@@ -43,7 +43,7 @@
 - 已完成：v003 manager 100 reset + 2 step、观测/接触、reset-only 自动加载/Play、15 cm
   下行、35 s 下位持位、10 个 ROS B reset、重复序号 B、Grip 重武装和单 writer 门禁；
   Recorder 当前关闭。
-- 待完成：Quest B live、真实抓持阈值和连续 10 步校准、底盘/地面禁止碰撞、
+- 待完成：VR 抖动录制/回放定位、真实抓持阈值和连续 10 步校准、底盘/地面禁止碰撞、
   RecorderManager adapter、正式 HDF5 回放，以及双相机采集显存门禁。
 
 ## 硬边界

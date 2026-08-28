@@ -1,0 +1,464 @@
+#!/usr/bin/env python3
+"""Record, inspect, and safely replay accepted Quest VRP1 input frames."""
+
+from __future__ import annotations
+
+import argparse
+import base64
+from dataclasses import dataclass
+from datetime import datetime, timezone
+import json
+import math
+import os
+from pathlib import Path
+import socket
+import struct
+import time
+
+
+ROOT = Path(__file__).resolve().parents[1]
+OUTPUT_ROOT = (ROOT / "outputs/vr_signals").resolve()
+FORMAT_NAME = "rm75-vrp1-jsonl"
+FORMAT_VERSION = 1
+PACKET_SIZE = 84
+MAGIC = 0x31505256
+RIGHT_OFFSET = 48
+LEFT_OFFSET = 12
+
+
+@dataclass(frozen=True)
+class RightSample:
+    client_ts_ms: int
+    present: bool
+    position: tuple[float, float, float]
+    quaternion_xyzw: tuple[float, float, float, float]
+    grip_active: bool
+
+
+def _path_in_outputs(path: Path) -> Path:
+    resolved = path.resolve()
+    if resolved != OUTPUT_ROOT and OUTPUT_ROOT not in resolved.parents:
+        raise ValueError(f"VR signal file must be under {OUTPUT_ROOT}: {resolved}")
+    return resolved
+
+
+def decode_right_sample(payload: bytes) -> RightSample:
+    if len(payload) != PACKET_SIZE:
+        raise ValueError(f"VRP1 frame must be {PACKET_SIZE} bytes")
+    magic, client_ts_ms = struct.unpack_from("<II", payload, 0)
+    if magic != MAGIC:
+        raise ValueError("VRP1 magic mismatch")
+    present = bool(payload[10] & 0x02)
+    position = struct.unpack_from("<fff", payload, RIGHT_OFFSET)
+    quaternion = struct.unpack_from("<ffff", payload, RIGHT_OFFSET + 12)
+    return RightSample(
+        client_ts_ms=client_ts_ms,
+        present=present,
+        position=tuple(float(value) for value in position),
+        quaternion_xyzw=tuple(float(value) for value in quaternion),
+        grip_active=bool(payload[RIGHT_OFFSET + 32]),
+    )
+
+
+def load_capture(path: Path) -> tuple[dict, list[tuple[int, bytes]]]:
+    capture_path = _path_in_outputs(path)
+    with capture_path.open("r", encoding="utf-8") as stream:
+        try:
+            header = json.loads(next(stream))
+        except StopIteration as error:
+            raise ValueError("empty VR signal capture") from error
+        if header.get("format") != FORMAT_NAME or header.get("version") != FORMAT_VERSION:
+            raise ValueError("unsupported VR signal capture format")
+        frames = []
+        for line_number, line in enumerate(stream, start=2):
+            if not line.strip():
+                continue
+            record = json.loads(line)
+            if record.get("type", "frame") != "frame":
+                continue
+            payload = base64.b64decode(record["frame_b64"], validate=True)
+            decode_right_sample(payload)
+            dt_ns = int(record["dt_ns"])
+            if dt_ns < 0 or (frames and dt_ns < frames[-1][0]):
+                raise ValueError(f"non-monotonic dt_ns at line {line_number}")
+            frames.append((dt_ns, payload))
+    if not frames:
+        raise ValueError("VR signal capture contains no frames")
+    return header, frames
+
+
+def load_runtime_statuses(path: Path) -> list[tuple[int, dict]]:
+    capture_path = _path_in_outputs(path)
+    statuses = []
+    with capture_path.open("r", encoding="utf-8") as stream:
+        next(stream, None)
+        for line in stream:
+            if not line.strip():
+                continue
+            record = json.loads(line)
+            if record.get("type") != "runtime_status":
+                continue
+            status = record.get("status")
+            if isinstance(status, dict):
+                statuses.append((int(record["dt_ns"]), status))
+    return statuses
+
+
+def _percentile(values: list[float], percentile: float) -> float | None:
+    if not values:
+        return None
+    ordered = sorted(values)
+    index = round((len(ordered) - 1) * percentile)
+    return ordered[index]
+
+
+def analyze_frames(frames: list[tuple[int, bytes]]) -> dict:
+    samples = [(dt_ns, decode_right_sample(payload)) for dt_ns, payload in frames]
+    receive_dt_ms = [
+        (samples[index][0] - samples[index - 1][0]) / 1.0e6
+        for index in range(1, len(samples))
+    ]
+    client_dt_ms = [
+        float((samples[index][1].client_ts_ms - samples[index - 1][1].client_ts_ms) & 0xFFFFFFFF)
+        for index in range(1, len(samples))
+    ]
+    position_steps_mm: dict[str, list[float]] = {"grip": [], "released": []}
+    rotation_steps_deg: dict[str, list[float]] = {"grip": [], "released": []}
+    for (_, previous), (_, current) in zip(samples, samples[1:]):
+        if not previous.present or not current.present:
+            continue
+        segment = "grip" if previous.grip_active and current.grip_active else "released"
+        position_steps_mm[segment].append(
+            1000.0
+            * math.sqrt(
+                sum((right - left) ** 2 for left, right in zip(previous.position, current.position))
+            )
+        )
+        previous_norm = math.sqrt(sum(value * value for value in previous.quaternion_xyzw))
+        current_norm = math.sqrt(sum(value * value for value in current.quaternion_xyzw))
+        if previous_norm > 1.0e-9 and current_norm > 1.0e-9:
+            dot = abs(
+                sum(left * right for left, right in zip(previous.quaternion_xyzw, current.quaternion_xyzw))
+                / (previous_norm * current_norm)
+            )
+            rotation_steps_deg[segment].append(
+                math.degrees(2.0 * math.acos(min(1.0, max(-1.0, dot))))
+            )
+
+    def metrics(values: list[float]) -> dict:
+        return {
+            "count": len(values),
+            "p50": _percentile(values, 0.50),
+            "p95": _percentile(values, 0.95),
+            "max": max(values) if values else None,
+        }
+
+    duration_s = (frames[-1][0] - frames[0][0]) / 1.0e9
+    return {
+        "frames": len(frames),
+        "duration_s": duration_s,
+        "effective_hz": (len(frames) - 1) / duration_s if duration_s > 0 else None,
+        "receive_interval_ms": metrics(receive_dt_ms),
+        "client_interval_ms": metrics(client_dt_ms),
+        "receive_gaps_over_30ms": sum(value > 30.0 for value in receive_dt_ms),
+        "client_gaps_over_30ms": sum(value > 30.0 for value in client_dt_ms),
+        "right_present_frames": sum(sample.present for _, sample in samples),
+        "grip_active_frames": sum(sample.grip_active for _, sample in samples),
+        "position_step_mm": {
+            segment: metrics(values) for segment, values in position_steps_mm.items()
+        },
+        "rotation_step_deg": {
+            segment: metrics(values) for segment, values in rotation_steps_deg.items()
+        },
+        "starts_with_grip_pressed": samples[0][1].grip_active,
+    }
+
+
+def analyze_runtime_statuses(statuses: list[tuple[int, dict]]) -> dict:
+    if not statuses:
+        return {"samples": 0}
+
+    def vectors(name: str) -> list[tuple[float, ...]]:
+        result = []
+        for _, status in statuses:
+            value = status.get(name)
+            if isinstance(value, list) and value and all(
+                isinstance(item, (int, float)) for item in value
+            ):
+                result.append(tuple(float(item) for item in value))
+        return result
+
+    stone_positions = vectors("stone_position_w_m")
+    stone_velocities = vectors("stone_linear_velocity_w_mps")
+    first_position = stone_positions[0] if stone_positions else None
+    displacements_mm = (
+        [
+            1000.0
+            * math.sqrt(sum((value - initial) ** 2 for value, initial in zip(position, first_position)))
+            for position in stone_positions
+        ]
+        if first_position is not None
+        else []
+    )
+    speed_mps = [
+        math.sqrt(sum(value * value for value in velocity)) for velocity in stone_velocities
+    ]
+    finger_forces = []
+    arm_forces = []
+    target_errors = []
+    for _, status in statuses:
+        finger = status.get("finger_contact_force_n")
+        if isinstance(finger, dict):
+            finger_forces.extend(
+                float(value) for value in finger.values() if isinstance(value, (int, float))
+            )
+        arm = status.get("arm_contact_force_n")
+        if isinstance(arm, dict):
+            arm_forces.extend(
+                float(value) for value in arm.values() if isinstance(value, (int, float))
+            )
+        target_error = status.get("eef_target_error_m")
+        if isinstance(target_error, (int, float)):
+            target_errors.append(float(target_error))
+    return {
+        "samples": len(statuses),
+        "stone_max_displacement_mm": max(displacements_mm) if displacements_mm else None,
+        "stone_max_speed_mps": max(speed_mps) if speed_mps else None,
+        "finger_contact_max_n": max(finger_forces) if finger_forces else None,
+        "arm_contact_max_n": max(arm_forces) if arm_forces else None,
+        "eef_target_error_max_mm": (
+            1000.0 * max(target_errors) if target_errors else None
+        ),
+    }
+
+
+def record_capture(args: argparse.Namespace) -> int:
+    import rclpy
+    from rclpy.node import Node
+    from std_msgs.msg import String, UInt8MultiArray
+
+    output = _path_in_outputs(args.output)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    rclpy.init(args=None)
+    node = Node("isaac_vr_signal_recorder")
+    start_ns = None
+    recording_deadline = None
+    count = 0
+    with output.open("w", encoding="utf-8") as stream:
+        stream.write(
+            json.dumps(
+                {
+                    "format": FORMAT_NAME,
+                    "version": FORMAT_VERSION,
+                    "topic": args.topic,
+                    "runtime_status_topic": args.runtime_status_topic,
+                    "created_utc": datetime.now(timezone.utc).isoformat(),
+                },
+                sort_keys=True,
+            )
+            + "\n"
+        )
+
+        def on_frame(message: UInt8MultiArray) -> None:
+            nonlocal count, recording_deadline, start_ns
+            payload = bytes(message.data)
+            try:
+                decode_right_sample(payload)
+            except ValueError as error:
+                node.get_logger().warning(f"dropping invalid VRP1 frame: {error}")
+                return
+            now_ns = time.monotonic_ns()
+            if start_ns is None:
+                start_ns = now_ns
+                if args.duration > 0:
+                    recording_deadline = time.monotonic() + args.duration
+                print(
+                    f"VR_SIGNAL_RECORDING duration_s={args.duration or 'until-Ctrl-C'}",
+                    flush=True,
+                )
+            record = {
+                "type": "frame",
+                "dt_ns": now_ns - start_ns,
+                "frame_b64": base64.b64encode(payload).decode("ascii"),
+            }
+            stream.write(json.dumps(record, separators=(",", ":")) + "\n")
+            count += 1
+            if count % 90 == 0:
+                stream.flush()
+
+        def on_runtime_status(message: String) -> None:
+            if start_ns is None:
+                return
+            try:
+                status = json.loads(message.data)
+            except json.JSONDecodeError:
+                return
+            stream.write(
+                json.dumps(
+                    {
+                        "type": "runtime_status",
+                        "dt_ns": time.monotonic_ns() - start_ns,
+                        "status": status,
+                    },
+                    separators=(",", ":"),
+                )
+                + "\n"
+            )
+
+        node.create_subscription(UInt8MultiArray, args.topic, on_frame, 50)
+        node.create_subscription(String, args.runtime_status_topic, on_runtime_status, 10)
+        wait_deadline = (
+            time.monotonic() + args.wait_timeout if args.wait_timeout > 0 else None
+        )
+        print(
+            f"VR_SIGNAL_WAITING output={output} wait_timeout_s="
+            f"{args.wait_timeout or 'until-Ctrl-C'}",
+            flush=True,
+        )
+        try:
+            while rclpy.ok():
+                now = time.monotonic()
+                if start_ns is None and wait_deadline is not None and now >= wait_deadline:
+                    break
+                if recording_deadline is not None and now >= recording_deadline:
+                    break
+                rclpy.spin_once(node, timeout_sec=0.1)
+        except KeyboardInterrupt:
+            pass
+        finally:
+            stream.flush()
+            node.destroy_node()
+            rclpy.shutdown()
+    if count == 0:
+        output.unlink(missing_ok=True)
+        raise RuntimeError(
+            f"no frames received on {args.topic} within {args.wait_timeout or 'unlimited'} s"
+        )
+    _, frames = load_capture(output)
+    analysis = analyze_frames(frames)
+    analysis["runtime"] = analyze_runtime_statuses(load_runtime_statuses(output))
+    print("VR_SIGNAL_RECORDED " + json.dumps(analysis, sort_keys=True))
+    return 0
+
+
+def _connect_websocket(host: str, port: int) -> socket.socket:
+    key = base64.b64encode(os.urandom(16)).decode("ascii")
+    sock = socket.create_connection((host, port), timeout=3.0)
+    request = (
+        f"GET / HTTP/1.1\r\nHost: {host}:{port}\r\nUpgrade: websocket\r\n"
+        "Connection: Upgrade\r\n"
+        f"Sec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n"
+    )
+    sock.sendall(request.encode("ascii"))
+    response = sock.recv(4096)
+    if b"101 Switching Protocols" not in response:
+        sock.close()
+        raise RuntimeError(f"websocket handshake failed: {response!r}")
+    return sock
+
+
+def _send_binary(sock: socket.socket, payload: bytes) -> None:
+    if len(payload) >= 126:
+        raise ValueError("debug replayer only supports short VRP1 frames")
+    mask = os.urandom(4)
+    masked = bytes(value ^ mask[index % 4] for index, value in enumerate(payload))
+    sock.sendall(bytes((0x82, 0x80 | len(payload))) + mask + masked)
+
+
+def _without_buttons(payload: bytes) -> bytes:
+    safe = bytearray(payload)
+    for offset in (LEFT_OFFSET, RIGHT_OFFSET):
+        safe[offset + 33] = 0
+        safe[offset + 34] = 0
+    return bytes(safe)
+
+
+def _release_frame(payload: bytes) -> bytes:
+    safe = bytearray(_without_buttons(payload))
+    safe[RIGHT_OFFSET + 28 : RIGHT_OFFSET + 32] = struct.pack("<f", 0.0)
+    safe[RIGHT_OFFSET + 32] = 0
+    return bytes(safe)
+
+
+def replay_capture(args: argparse.Namespace) -> int:
+    _, frames = load_capture(args.input)
+    sock = _connect_websocket(args.host, args.port)
+    try:
+        release = _release_frame(frames[0][1])
+        for _ in range(5):
+            _send_binary(sock, release)
+            time.sleep(0.02)
+        start = time.monotonic_ns()
+        first_dt = frames[0][0]
+        for dt_ns, original in frames:
+            target = start + int((dt_ns - first_dt) / args.speed)
+            while True:
+                remaining = (target - time.monotonic_ns()) / 1.0e9
+                if remaining <= 0:
+                    break
+                time.sleep(min(remaining, 0.005))
+            payload = original if args.include_buttons else _without_buttons(original)
+            _send_binary(sock, payload)
+        for _ in range(5):
+            _send_binary(sock, _release_frame(frames[-1][1]))
+            time.sleep(0.02)
+    finally:
+        sock.close()
+    print(
+        "VR_SIGNAL_REPLAYED "
+        + json.dumps(
+            {
+                "frames": len(frames),
+                "host": args.host,
+                "port": args.port,
+                "speed": args.speed,
+                "buttons_included": args.include_buttons,
+            },
+            sort_keys=True,
+        )
+    )
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description=__doc__)
+    subparsers = parser.add_subparsers(dest="command", required=True)
+    record = subparsers.add_parser("record", help="record accepted raw VRP1 frames")
+    record.add_argument("--output", type=Path, required=True)
+    record.add_argument("--duration", type=float, default=20.0)
+    record.add_argument("--wait-timeout", type=float, default=60.0)
+    record.add_argument("--topic", default="/isaac_vr/debug/raw_frame")
+    record.add_argument("--runtime-status-topic", default="/rm75/collection/status")
+    analyze = subparsers.add_parser("analyze", help="analyze timing and pose steps")
+    analyze.add_argument("--input", type=Path, required=True)
+    replay = subparsers.add_parser("replay", help="replay one capture over WebSocket")
+    replay.add_argument("--input", type=Path, required=True)
+    replay.add_argument("--host", default="127.0.0.1")
+    replay.add_argument("--port", type=int, default=8443)
+    replay.add_argument("--speed", type=float, default=1.0)
+    replay.add_argument("--include-buttons", action="store_true")
+    return parser
+
+
+def main() -> int:
+    parser = build_parser()
+    args = parser.parse_args()
+    if getattr(args, "duration", 1.0) < 0:
+        parser.error("--duration must be non-negative")
+    if getattr(args, "wait_timeout", 1.0) < 0:
+        parser.error("--wait-timeout must be non-negative")
+    if getattr(args, "speed", 1.0) <= 0:
+        parser.error("--speed must be positive")
+    if args.command == "record":
+        return record_capture(args)
+    if args.command == "analyze":
+        _, frames = load_capture(args.input)
+        analysis = analyze_frames(frames)
+        analysis["runtime"] = analyze_runtime_statuses(load_runtime_statuses(args.input))
+        print("VR_SIGNAL_ANALYSIS " + json.dumps(analysis, sort_keys=True))
+        return 0
+    return replay_capture(args)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

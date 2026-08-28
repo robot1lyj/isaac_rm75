@@ -401,6 +401,7 @@ def main() -> int:
     gate = GripRearmGate()
     audit = ResetAudit()
     robot = env.scene["robot"]
+    stone = env.scene["stone"]
     from isaacsim.sensors.physics import _sensor
 
     contact_sensor_interface = _sensor.acquire_contact_sensor_interface()
@@ -761,6 +762,10 @@ def main() -> int:
                     )
                 }
                 arm_contact = env.scene["arm_contact"]
+                finger_contacts = {
+                    "left": env.scene["left_finger_contact"],
+                    "right": env.scene["right_finger_contact"],
+                }
                 arm_contact_forces = {
                     name: float(force)
                     for name, force in zip(
@@ -809,6 +814,18 @@ def main() -> int:
                         "arm_joint_target_rad": arm_joint_targets,
                         "arm_joint_effort_nm": arm_joint_efforts,
                         "arm_contact_force_n": arm_contact_forces,
+                        "finger_contact_force_n": {
+                            side: float(
+                                torch.linalg.vector_norm(sensor.data.net_forces_w[0])
+                            )
+                            for side, sensor in finger_contacts.items()
+                        },
+                        "stone_position_w_m": [
+                            float(value) for value in stone.data.root_pos_w[0]
+                        ],
+                        "stone_linear_velocity_w_mps": [
+                            float(value) for value in stone.data.root_lin_vel_w[0]
+                        ],
                         "link4_contact_pairs": sorted(link4_contact_pairs),
                         "eef_target_error_m": target_error_m,
                         "jacobian_min_singular": float(
