@@ -59,7 +59,7 @@ MAX_POSITION_ACTION_M = 0.012
 MAX_ROTATION_ACTION_RAD = 0.08
 VR_SERVO_MAX_LEAD_M = 0.08
 VR_SERVO_MAX_ROTATION_LEAD_RAD = 0.30
-STATUS_PERIOD_S = 0.05
+STATUS_PERIOD_S = 0.20
 IDLE_HOLD_STEPS = 10 * VR_CONTROL_HZ
 NO_AUTO_RESET_STEPS = 35 * VR_CONTROL_HZ
 IDLE_EEF_DRIFT_LIMIT_M = 5.0e-4
@@ -422,13 +422,13 @@ def main() -> int:
     cfg.actions.arm_action.max_rotation_step_rad = 0.008
     cfg.actions.arm_action.rotation_priority_position_error_m = 0.04
     cfg.actions.arm_action.joint_target_max_step_rad = (
-        0.010,
-        0.010,
-        0.008,
-        0.008,
-        0.003,
-        0.003,
-        0.003,
+        0.015,
+        0.015,
+        0.012,
+        0.012,
+        0.006,
+        0.006,
+        0.006,
     )
     cfg.actions.arm_action.joint_limit_margin_rad = 0.15
     # Manual teleoperation has no automatic episode boundary. Only the

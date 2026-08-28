@@ -1,7 +1,8 @@
 # RM75 冰壶 VR 遥操作架构
 
 状态：Quest 方向、Trigger、静止保持、低延迟手感和 B 已通过操作者验收；同一原始轨迹的
-抖动回放已修复，等待一次 Quest live 复验后进入 RecorderManager。
+前 50 s 回放已通过，等待一次 Quest live 复验后进入 RecorderManager；后 30 s 极端下压
+不再作为当前遥操作门禁。
 
 ## 决策
 
@@ -111,11 +112,13 @@ C++ IK 或 ROS 2 composition；当前 Python Mink 不能直接做 C++ intra-proc
 - 只消费最新帧，不在网络恢复后重放积压动作。
 - VR action 在 60 Hz physics 上执行，viewport 每 3 个 physics step 渲染一次；Recorder
   后续仍只保留每第三步的 20 Hz 数据。
+- 完整运行状态诊断降为 5 Hz，避免逐项 GPU 读回拖慢控制；它只用于回放指标，不改变每个
+  physics step 的 action。当前 4060 Ti 本机 GUI 实测约 43 Hz，回放始终保持 `speed=1.0`。
 - D-IK 先解平移，再只在平移零空间内解姿态；位置误差大或完整 Jacobian 接近奇异时姿态
   权重可降到零，位置收敛且远离奇异后恢复。`work_ready` 正则使用同一加权任务 Jacobian，
   因而位置优先时能利用七轴多出的冗余远离极限；伪逆使用阻尼形式，避免秩变化时跳变。
   七轴联合增量先做有限值和 soft-limit，再按统一比例缩放到肩
-  `(0.010,0.010)`、肘 `(0.008,0.008)`、腕 `(0.003,0.003,0.003) rad/step`，不能逐轴剪切后
+  `(0.015,0.015)`、肘 `(0.012,0.012)`、腕 `(0.006,0.006,0.006) rad/step`，不能逐轴剪切后
   改变末端方向。
 - `base_footprint` 的 ROS/Mimic 增量在进入 articulation-root D-IK 前显式变换，导出目标时
   反向变换；当前场景两帧同向，但接口不再依赖这一偶然条件。

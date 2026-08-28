@@ -155,6 +155,8 @@ origin 配置 Quest 浏览器可信例外。
 - 响应：mapper `translation_scale=1.0`，即手柄增量与目标增量 1:1；每次 Grip 以实测 EEF
   重锚，目标领先窗口为 `0.08 m / 0.30 rad`。窗口随 EEF 移动，不是固定工作球；超出窗口
   的高速/不可达增量丢弃，不积累成远端绝对目标。
+- 回放与 live 输入都不主动降速；完整状态诊断为 5 Hz，避免 GPU 逐项读回拖慢每步控制。
+  当前正式回放门禁取已录轨迹前 50 s，后段极端下压不纳入。
 - 右 A：未来 Recorder 模式人工确认成功；当前 reset-only runtime 明确忽略，不导出、不 reset。
 - 右 B：丢弃当前 episode 并 reset。
 - 每次 reset：清除 mapper 锚点并锁住动作；只有收到 reset 之后的新 Grip 松开帧，再重新
