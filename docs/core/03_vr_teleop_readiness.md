@@ -89,8 +89,10 @@ cd /storage1t/isaac_sim
   --input outputs/vr_signals/quest_shake_001.jsonl
 ```
 
-分析会分别给出 Grip 按住/松开时的相邻帧位置、旋转步长和收包间隔。若静止段原始输入就有
-尖峰，处理 Quest 追踪/滤波；若原始信号平稳而原序列回放仍抖，继续查 mapper、D-IK 和
+录制器同时保存 90 Hz mapped pose 和每控制步 `/rm75/ee_pose`；`follow_latency` 用这些高频
+轨迹给出全局最佳滞后，以及 1 秒 Grip 运动窗口的 p50/p95，不用 5 Hz status 猜毫秒时延。
+分析还会分别给出 Grip 按住/松开时的相邻帧位置、旋转步长和收包间隔。若静止段原始输入就有
+尖峰，处理 Quest 追踪/滤波；若原始信号平稳而原序列回放仍抖，继续查 mapper、IK 和
 PhysX drive。`runtime.eef_actual_step` 用于发现实际跳变，`eef_follow_direction` 比较目标与
 实际增量方向；回放含反向操作时还要按同一动作段比较，不能把整段零时延相关性当作唯一
 结论。需要复现时先让机械臂远离冰壶，再执行：

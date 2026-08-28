@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import bisect
 from dataclasses import dataclass
 from datetime import datetime, timezone
 import json
@@ -102,6 +103,38 @@ def load_runtime_statuses(path: Path) -> list[tuple[int, dict]]:
             if isinstance(status, dict):
                 statuses.append((int(record["dt_ns"]), status))
     return statuses
+
+
+def load_pose_trace(
+    path: Path, record_type: str
+) -> list[tuple[int, tuple[float, float, float]]]:
+    """Load one monotonic position trace recorded beside the raw VR frames."""
+
+    capture_path = _path_in_outputs(path)
+    trace = []
+    with capture_path.open("r", encoding="utf-8") as stream:
+        next(stream, None)
+        for line_number, line in enumerate(stream, start=2):
+            if not line.strip():
+                continue
+            record = json.loads(line)
+            if record.get("type") != record_type:
+                continue
+            position = record.get("position")
+            if (
+                not isinstance(position, list)
+                or len(position) != 3
+                or not all(isinstance(value, (int, float)) for value in position)
+            ):
+                raise ValueError(f"invalid {record_type} position at line {line_number}")
+            dt_ns = int(record["dt_ns"])
+            if dt_ns < 0 or (trace and dt_ns < trace[-1][0]):
+                raise ValueError(f"non-monotonic {record_type} dt_ns at line {line_number}")
+            value = tuple(float(item) for item in position)
+            if not all(math.isfinite(item) for item in value):
+                raise ValueError(f"non-finite {record_type} position at line {line_number}")
+            trace.append((dt_ns, value))
+    return trace
 
 
 def _percentile(values: list[float], percentile: float) -> float | None:
@@ -479,8 +512,127 @@ def analyze_runtime_statuses(statuses: list[tuple[int, dict]]) -> dict:
     }
 
 
+def analyze_follow_latency(
+    frames: list[tuple[int, bytes]],
+    mapped_positions: list[tuple[int, tuple[float, float, float]]],
+    eef_positions: list[tuple[int, tuple[float, float, float]]],
+    *,
+    max_lag_ms: int = 400,
+    lag_step_ms: int = 10,
+    window_ms: int = 1000,
+) -> dict:
+    """Estimate mapped-pose to EEF translation lag from synchronized traces.
+
+    Both pose streams are differentiated at their native receive rate. For
+    each candidate non-negative lag, actual EEF velocity at time ``t`` is
+    compared with mapped velocity near ``t-lag``. Reporting one best lag per
+    active one-second window avoids treating the old 5 Hz status topic as a
+    millisecond timing source.
+    """
+
+    if max_lag_ms < 0 or lag_step_ms <= 0 or window_ms <= 0:
+        raise ValueError("latency search parameters must be positive")
+    if not frames or len(mapped_positions) < 2 or len(eef_positions) < 2:
+        return {"samples": 0, "windows": 0}
+
+    frame_times = [dt_ns for dt_ns, _ in frames]
+    frame_grip = [decode_right_sample(payload).grip_active for _, payload in frames]
+
+    def grip_active_at(dt_ns: int) -> bool:
+        index = bisect.bisect_right(frame_times, dt_ns) - 1
+        return index >= 0 and frame_grip[index]
+
+    def velocities(trace):
+        result = []
+        for (left_t, left), (right_t, right) in zip(trace, trace[1:]):
+            delta_s = (right_t - left_t) / 1.0e9
+            if delta_s <= 0.0:
+                continue
+            midpoint = (left_t + right_t) // 2
+            if not grip_active_at(midpoint):
+                continue
+            velocity = tuple((r - l) / delta_s for l, r in zip(left, right))
+            if all(math.isfinite(value) for value in velocity):
+                result.append((midpoint, velocity))
+        return result
+
+    mapped_velocity = velocities(mapped_positions)
+    eef_velocity = velocities(eef_positions)
+    if len(mapped_velocity) < 2 or len(eef_velocity) < 2:
+        return {"samples": len(eef_velocity), "windows": 0}
+    mapped_times = [dt_ns for dt_ns, _ in mapped_velocity]
+    nearest_tolerance_ns = max(20_000_000, 2 * lag_step_ms * 1_000_000)
+
+    def nearest_mapped(target_ns: int):
+        index = bisect.bisect_left(mapped_times, target_ns)
+        candidates = []
+        if index < len(mapped_velocity):
+            candidates.append(mapped_velocity[index])
+        if index > 0:
+            candidates.append(mapped_velocity[index - 1])
+        if not candidates:
+            return None
+        nearest = min(candidates, key=lambda sample: abs(sample[0] - target_ns))
+        return nearest[1] if abs(nearest[0] - target_ns) <= nearest_tolerance_ns else None
+
+    lag_values_ms = list(range(0, max_lag_ms + 1, lag_step_ms))
+
+    def score(samples, lag_ms: int):
+        dot_sum = mapped_energy = actual_energy = 0.0
+        count = 0
+        lag_ns = lag_ms * 1_000_000
+        for actual_t, actual in samples:
+            mapped = nearest_mapped(actual_t - lag_ns)
+            if mapped is None:
+                continue
+            mapped_norm_sq = sum(value * value for value in mapped)
+            actual_norm_sq = sum(value * value for value in actual)
+            if mapped_norm_sq < 1.0e-6 or actual_norm_sq < 1.0e-6:
+                continue
+            dot_sum += sum(left * right for left, right in zip(mapped, actual))
+            mapped_energy += mapped_norm_sq
+            actual_energy += actual_norm_sq
+            count += 1
+        denominator = math.sqrt(mapped_energy * actual_energy)
+        return (dot_sum / denominator if denominator > 1.0e-12 else None, count)
+
+    def best_lag(samples):
+        candidates = []
+        for lag_ms in lag_values_ms:
+            value, count = score(samples, lag_ms)
+            if value is not None and count >= 5:
+                candidates.append((value, -lag_ms, count))
+        if not candidates:
+            return None
+        value, negative_lag, count = max(candidates)
+        return -negative_lag, value, count
+
+    global_best = best_lag(eef_velocity)
+    first_time = eef_velocity[0][0]
+    windows = {}
+    for sample in eef_velocity:
+        index = (sample[0] - first_time) // (window_ms * 1_000_000)
+        windows.setdefault(index, []).append(sample)
+    window_best = [best_lag(samples) for samples in windows.values()]
+    window_best = [value for value in window_best if value is not None]
+    window_lags = [value[0] for value in window_best]
+    return {
+        "samples": len(eef_velocity),
+        "windows": len(window_best),
+        "best_lag_ms": global_best[0] if global_best else None,
+        "best_cosine": global_best[1] if global_best else None,
+        "best_lag_samples": global_best[2] if global_best else 0,
+        "window_lag_p50_ms": _percentile(window_lags, 0.50),
+        "window_lag_p95_ms": _percentile(window_lags, 0.95),
+        "window_cosine_p50": _percentile(
+            [value[1] for value in window_best], 0.50
+        ),
+    }
+
+
 def record_capture(args: argparse.Namespace) -> int:
     import rclpy
+    from geometry_msgs.msg import PoseStamped
     from rclpy.node import Node
     from std_msgs.msg import String, UInt8MultiArray
 
@@ -499,6 +651,8 @@ def record_capture(args: argparse.Namespace) -> int:
                     "version": FORMAT_VERSION,
                     "topic": args.topic,
                     "runtime_status_topic": args.runtime_status_topic,
+                    "mapped_pose_topic": args.mapped_pose_topic,
+                    "eef_pose_topic": args.eef_pose_topic,
                     "created_utc": datetime.now(timezone.utc).isoformat(),
                 },
                 sort_keys=True,
@@ -552,8 +706,45 @@ def record_capture(args: argparse.Namespace) -> int:
                 + "\n"
             )
 
+        def pose_callback(record_type: str):
+            def callback(message: PoseStamped) -> None:
+                if start_ns is None:
+                    return
+                position = [
+                    float(message.pose.position.x),
+                    float(message.pose.position.y),
+                    float(message.pose.position.z),
+                ]
+                if not all(math.isfinite(value) for value in position):
+                    return
+                stream.write(
+                    json.dumps(
+                        {
+                            "type": record_type,
+                            "dt_ns": time.monotonic_ns() - start_ns,
+                            "position": position,
+                        },
+                        separators=(",", ":"),
+                    )
+                    + "\n"
+                )
+
+            return callback
+
         node.create_subscription(UInt8MultiArray, args.topic, on_frame, 50)
         node.create_subscription(String, args.runtime_status_topic, on_runtime_status, 10)
+        node.create_subscription(
+            PoseStamped,
+            args.mapped_pose_topic,
+            pose_callback("mapped_pose"),
+            50,
+        )
+        node.create_subscription(
+            PoseStamped,
+            args.eef_pose_topic,
+            pose_callback("eef_pose"),
+            50,
+        )
         wait_deadline = (
             time.monotonic() + args.wait_timeout if args.wait_timeout > 0 else None
         )
@@ -584,6 +775,11 @@ def record_capture(args: argparse.Namespace) -> int:
     _, frames = load_capture(output)
     analysis = analyze_frames(frames)
     analysis["runtime"] = analyze_runtime_statuses(load_runtime_statuses(output))
+    analysis["follow_latency"] = analyze_follow_latency(
+        frames,
+        load_pose_trace(output, "mapped_pose"),
+        load_pose_trace(output, "eef_pose"),
+    )
     print("VR_SIGNAL_RECORDED " + json.dumps(analysis, sort_keys=True))
     return 0
 
@@ -687,6 +883,8 @@ def build_parser() -> argparse.ArgumentParser:
     record.add_argument("--wait-timeout", type=float, default=60.0)
     record.add_argument("--topic", default="/isaac_vr/debug/raw_frame")
     record.add_argument("--runtime-status-topic", default="/rm75/collection/status")
+    record.add_argument("--mapped-pose-topic", default="/isaac_vr/right_mapper_pose")
+    record.add_argument("--eef-pose-topic", default="/rm75/ee_pose")
     analyze = subparsers.add_parser("analyze", help="analyze timing and pose steps")
     analyze.add_argument("--input", type=Path, required=True)
     replay = subparsers.add_parser("replay", help="replay one capture over WebSocket")
@@ -717,6 +915,11 @@ def main() -> int:
         _, frames = load_capture(args.input)
         analysis = analyze_frames(frames)
         analysis["runtime"] = analyze_runtime_statuses(load_runtime_statuses(args.input))
+        analysis["follow_latency"] = analyze_follow_latency(
+            frames,
+            load_pose_trace(args.input, "mapped_pose"),
+            load_pose_trace(args.input, "eef_pose"),
+        )
         print("VR_SIGNAL_ANALYSIS " + json.dumps(analysis, sort_keys=True))
         return 0
     return replay_capture(args)

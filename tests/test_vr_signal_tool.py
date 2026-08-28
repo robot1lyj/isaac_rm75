@@ -1,5 +1,6 @@
 import base64
 import json
+import math
 from pathlib import Path
 import struct
 import sys
@@ -76,6 +77,33 @@ class VrSignalToolTest(unittest.TestCase):
         self.assertAlmostEqual(runtime["eef_actual_speed"]["max_mps"], 0.1)
         self.assertAlmostEqual(runtime["eef_target_speed"]["max_mps"], 0.2)
         self.assertAlmostEqual(runtime["joint_velocity_target_max_radps"], 0.25)
+
+    def test_follow_latency_recovers_delayed_eef_motion(self):
+        step_s = 0.02
+        delay_s = 0.10
+        frames = []
+        mapped = []
+        actual = []
+        for index in range(300):
+            time_s = index * step_s
+            dt_ns = int(time_s * 1.0e9)
+            frames.append(
+                (dt_ns, make_frame(index * 20, 0.0, grip=True))
+            )
+
+            def trajectory(value_s):
+                return math.sin(2.0 * math.pi * 0.7 * value_s) + 0.35 * math.sin(
+                    2.0 * math.pi * 1.3 * value_s
+                )
+
+            mapped.append((dt_ns, (trajectory(time_s), 0.0, 0.0)))
+            delayed_time = max(0.0, time_s - delay_s)
+            actual.append((dt_ns, (0.6 * trajectory(delayed_time), 0.0, 0.0)))
+        latency = tool.analyze_follow_latency(frames, mapped, actual)
+        self.assertEqual(latency["best_lag_ms"], 100)
+        self.assertGreater(latency["best_cosine"], 0.99)
+        self.assertGreaterEqual(latency["windows"], 5)
+        self.assertIn(latency["window_lag_p50_ms"], (90, 100, 110))
 
     def test_capture_round_trip_and_default_button_filter(self):
         with tempfile.TemporaryDirectory() as directory:

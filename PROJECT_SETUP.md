@@ -228,7 +228,9 @@ Quest 输入抖动使用原始信号录制/分析/回放，不先改关节刚度
 
 回放默认清除 A/B，避免误提交或 reset；只有显式加 `--include-buttons` 才回放按钮。回放连接
 会成为最新控制会话，完成后需要在 Quest 页面刷新或重连，才能重新取得控制权。录制文件在
-`outputs/vr_signals/`，不进 Git。
+`outputs/vr_signals/`，不进 Git。新录制会同时保存 mapped pose 与每步 EEF；`analyze` 的
+`follow_latency.best_lag_ms` 和 `window_lag_p50/p95_ms` 是时延门禁。旧文件没有这两路轨迹
+时明确返回 0 个样本，不能用 5 Hz status 代替。
 
 VR runtime 直接使用速度 IK，不提供 position/velocity 模式开关。目标 twist 的线/角速度
 上限为 `0.35 m/s / 1.2 rad/s`，position-priority damping 为 `0.02`，七轴 `qdot` 统一
