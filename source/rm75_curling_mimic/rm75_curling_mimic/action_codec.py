@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import math
+
 import torch
 
 
@@ -350,6 +352,68 @@ def limit_joint_position_target(
     ratios = max_step / torch.clamp(torch.abs(delta), min=1.0e-12)
     step_scale = torch.clamp(torch.amin(ratios, dim=-1, keepdim=True), max=1.0)
     return current + delta * step_scale
+
+
+def joint_velocity_feedforward(
+    position_target: torch.Tensor,
+    current_position: torch.Tensor,
+    *,
+    control_dt_s: float,
+    gain: float | tuple[float, ...] | torch.Tensor,
+    max_velocity_radps: float | tuple[float, ...] | torch.Tensor,
+) -> torch.Tensor:
+    """Turn a bounded position step into a bounded PD velocity target.
+
+    Isaac/PhysX implicit joint drives use both position and velocity targets.
+    Supplying only a moving position target leaves the velocity target at zero,
+    so the damping term opposes teleoperation motion. This feed-forward term
+    follows the already joint-limited IK step and remains independently capped.
+    """
+
+    position_target = torch.as_tensor(position_target)
+    current_position = torch.as_tensor(
+        current_position,
+        dtype=position_target.dtype,
+        device=position_target.device,
+    )
+    if position_target.shape != current_position.shape:
+        raise ValueError(
+            "position_target and current_position must have the same shape"
+        )
+    if not math.isfinite(control_dt_s) or control_dt_s <= 0.0:
+        raise ValueError("control_dt_s must be finite and positive")
+
+    gain_value = torch.as_tensor(
+        gain, dtype=position_target.dtype, device=position_target.device
+    )
+    max_velocity = torch.as_tensor(
+        max_velocity_radps,
+        dtype=position_target.dtype,
+        device=position_target.device,
+    )
+    for name, value in (
+        ("gain", gain_value),
+        ("max_velocity_radps", max_velocity),
+    ):
+        if value.ndim > 1 or (
+            value.ndim == 1 and value.shape[0] != position_target.shape[-1]
+        ):
+            raise ValueError(f"{name} must be scalar or match the joint dimension")
+        if not bool(torch.all(torch.isfinite(value))):
+            raise ValueError(f"{name} must be finite")
+    if bool(torch.any(gain_value < 0.0)):
+        raise ValueError("gain must be non-negative")
+    if bool(torch.any(max_velocity <= 0.0)):
+        raise ValueError("max_velocity_radps must be positive")
+
+    velocity_target = (
+        gain_value * (position_target - current_position) / control_dt_s
+    )
+    return torch.clamp(
+        velocity_target,
+        min=-max_velocity,
+        max=max_velocity,
+    )
 
 
 def _skew(axis_angle: torch.Tensor) -> torch.Tensor:

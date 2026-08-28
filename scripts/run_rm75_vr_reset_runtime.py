@@ -411,12 +411,12 @@ def main() -> int:
     # The task dataset remains 20 Hz, while live VR execution runs at the
     # 60 Hz physics rate. RecorderManager will retain every third step later.
     cfg.decimation = 1
-    cfg.sim.render_interval = 3
+    cfg.sim.render_interval = 4
     cfg.actions.arm_action.controller.ik_params = {"lambda_val": 0.05}
     cfg.actions.arm_action.posture_gain = 0.4
     cfg.actions.arm_action.posture_max_step_rad = 0.006
     cfg.actions.arm_action.posture_damping = 0.05
-    cfg.actions.arm_action.position_damping = 0.05
+    cfg.actions.arm_action.position_damping = 0.03
     cfg.actions.arm_action.rotation_damping = 0.08
     cfg.actions.arm_action.min_rotation_step_rad = 0.0
     cfg.actions.arm_action.max_rotation_step_rad = 0.008
@@ -429,6 +429,19 @@ def main() -> int:
         0.006,
         0.006,
         0.006,
+    )
+    cfg.actions.arm_action.control_dt_s = STEP_PERIOD_S
+    cfg.actions.arm_action.joint_velocity_feedforward_gain = 1.0
+    # Empirically use the available PD torque headroom without changing the
+    # USD effort limits. The recorded front-trajectory gate checks saturation.
+    cfg.actions.arm_action.joint_velocity_target_max_radps = (
+        0.55,
+        0.48,
+        0.40,
+        0.40,
+        0.30,
+        0.30,
+        0.30,
     )
     cfg.actions.arm_action.joint_limit_margin_rad = 0.15
     # Manual teleoperation has no automatic episode boundary. Only the
@@ -822,6 +835,10 @@ def main() -> int:
                     name: float(arm_action_term.last_joint_pos_des[0, index])
                     for index, name in enumerate(arm_action_term._joint_names)
                 }
+                arm_joint_velocity_targets = {
+                    name: float(arm_action_term.last_joint_vel_des[0, index])
+                    for index, name in enumerate(arm_action_term._joint_names)
+                }
                 arm_joint_efforts = {
                     name: float(robot.data.applied_torque[0, joint_id])
                     for name, joint_id in zip(
@@ -869,6 +886,9 @@ def main() -> int:
                         "automatic_reset": False,
                         "arm_joint_pos_rad": arm_joint_positions,
                         "arm_joint_target_rad": arm_joint_targets,
+                        "arm_joint_velocity_target_radps": (
+                            arm_joint_velocity_targets
+                        ),
                         "arm_joint_effort_nm": arm_joint_efforts,
                         "arm_joint_velocity_radps": arm_joint_velocities,
                         "arm_contact_force_n": arm_contact_forces,

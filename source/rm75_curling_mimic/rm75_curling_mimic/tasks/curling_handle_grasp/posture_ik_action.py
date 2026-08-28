@@ -16,6 +16,7 @@ from isaaclab.utils import configclass
 from isaaclab.utils.math import compute_pose_error
 
 from ...action_codec import (
+    joint_velocity_feedforward,
     limit_joint_position_target,
     nullspace_posture_delta,
     position_priority_ik_delta,
@@ -53,12 +54,39 @@ class PostureDifferentialInverseKinematicsAction(
             :, self._joint_ids
         ].clone()
         self._last_joint_pos_des = self._posture_target.clone()
+        self._last_joint_vel_des = torch.zeros_like(self._posture_target)
+        # Validate once and cache device tensors. Re-validating finite values
+        # inside every physics step would force avoidable CUDA synchronization.
+        joint_velocity_feedforward(
+            self._posture_target,
+            self._posture_target,
+            control_dt_s=cfg.control_dt_s,
+            gain=cfg.joint_velocity_feedforward_gain,
+            max_velocity_radps=cfg.joint_velocity_target_max_radps,
+        )
+        self._joint_velocity_gain = torch.as_tensor(
+            cfg.joint_velocity_feedforward_gain,
+            dtype=self._posture_target.dtype,
+            device=self._posture_target.device,
+        )
+        self._joint_velocity_limit = torch.as_tensor(
+            cfg.joint_velocity_target_max_radps,
+            dtype=self._posture_target.dtype,
+            device=self._posture_target.device,
+        )
+        self._control_dt_s = float(cfg.control_dt_s)
 
     @property
     def last_joint_pos_des(self) -> torch.Tensor:
         """Latest seven-axis drive target for runtime diagnostics."""
 
         return self._last_joint_pos_des
+
+    @property
+    def last_joint_vel_des(self) -> torch.Tensor:
+        """Latest seven-axis velocity feed-forward target for diagnostics."""
+
+        return self._last_joint_vel_des
 
     def reset(self, env_ids: Sequence[int] | None = None) -> None:
         super().reset(env_ids)
@@ -70,6 +98,10 @@ class PostureDifferentialInverseKinematicsAction(
             self._posture_target[env_ids] = self._asset.data.default_joint_pos[
                 env_ids, self._joint_ids
             ]
+        if env_ids is None:
+            self._last_joint_vel_des.zero_()
+        else:
+            self._last_joint_vel_des[env_ids] = 0.0
 
     def apply_actions(self) -> None:
         ee_pos_curr, ee_quat_curr = self._compute_frame_pose()
@@ -137,8 +169,17 @@ class PostureDifferentialInverseKinematicsAction(
             max_step_rad=self.cfg.joint_target_max_step_rad,
             limit_margin_rad=self.cfg.joint_limit_margin_rad,
         )
+        joint_vel_des = torch.clamp(
+            self._joint_velocity_gain
+            * (joint_pos_des - joint_pos)
+            / self._control_dt_s,
+            min=-self._joint_velocity_limit,
+            max=self._joint_velocity_limit,
+        )
         self._last_joint_pos_des = joint_pos_des.detach().clone()
+        self._last_joint_vel_des = joint_vel_des.detach().clone()
         self._asset.set_joint_position_target(joint_pos_des, self._joint_ids)
+        self._asset.set_joint_velocity_target(joint_vel_des, self._joint_ids)
 
 
 @configclass
@@ -152,6 +193,9 @@ class PostureDifferentialInverseKinematicsActionCfg(
     posture_max_step_rad: float = 0.02
     posture_damping: float = 0.05
     joint_target_max_step_rad: float | tuple[float, ...] = 0.08
+    control_dt_s: float = 1.0 / 60.0
+    joint_velocity_feedforward_gain: float | tuple[float, ...] = 0.0
+    joint_velocity_target_max_radps: float | tuple[float, ...] = 1.0
     joint_limit_margin_rad: float = 0.03
     position_damping: float = 0.02
     rotation_damping: float = 0.05

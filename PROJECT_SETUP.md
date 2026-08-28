@@ -227,6 +227,12 @@ Quest 输入抖动使用原始信号录制/分析/回放，不先改关节刚度
 会成为最新控制会话，完成后需要在 Quest 页面刷新或重连，才能重新取得控制权。录制文件在
 `outputs/vr_signals/`，不进 Git。
 
+VR runtime 的高速跟随档保持 USD 力矩上限不变，肩/肘/腕每步位置目标上限为
+`0.015/0.012/0.006 rad`，速度前馈目标上限依次为
+`0.55,0.48,0.40,0.40,0.30,0.30,0.30 rad/s`；position-priority IK damping 为 `0.03`，
+GUI 每 4 个 physics step 渲染一次。不要把 USD 中历史高增益 `600000/60000` 直接搬进该
+runtime：本机实测 `600000/50000` 会让全部七轴持续触发力矩上限，末端反而更慢。
+
 单进程 ROS Bridge → PhysX 执行端门禁（脚本会在需要时用 Isaac 内置 Jazzy 环境自重启；
 不要手工 source 系统 `/opt/ros/jazzy`）：
 

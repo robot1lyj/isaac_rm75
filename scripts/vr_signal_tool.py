@@ -123,17 +123,26 @@ def analyze_frames(frames: list[tuple[int, bytes]]) -> dict:
         for index in range(1, len(samples))
     ]
     position_steps_mm: dict[str, list[float]] = {"grip": [], "released": []}
+    position_speed_mps: dict[str, list[float]] = {"grip": [], "released": []}
     rotation_steps_deg: dict[str, list[float]] = {"grip": [], "released": []}
     for (_, previous), (_, current) in zip(samples, samples[1:]):
         if not previous.present or not current.present:
             continue
         segment = "grip" if previous.grip_active and current.grip_active else "released"
-        position_steps_mm[segment].append(
-            1000.0
-            * math.sqrt(
-                sum((right - left) ** 2 for left, right in zip(previous.position, current.position))
+        position_step_m = math.sqrt(
+            sum(
+                (right - left) ** 2
+                for left, right in zip(previous.position, current.position)
             )
         )
+        position_steps_mm[segment].append(1000.0 * position_step_m)
+        sample_dt_ms = float(
+            (current.client_ts_ms - previous.client_ts_ms) & 0xFFFFFFFF
+        )
+        if sample_dt_ms > 0.0:
+            position_speed_mps[segment].append(
+                position_step_m / (sample_dt_ms / 1000.0)
+            )
         previous_norm = math.sqrt(sum(value * value for value in previous.quaternion_xyzw))
         current_norm = math.sqrt(sum(value * value for value in current.quaternion_xyzw))
         if previous_norm > 1.0e-9 and current_norm > 1.0e-9:
@@ -166,6 +175,9 @@ def analyze_frames(frames: list[tuple[int, bytes]]) -> dict:
         "grip_active_frames": sum(sample.grip_active for _, sample in samples),
         "position_step_mm": {
             segment: metrics(values) for segment, values in position_steps_mm.items()
+        },
+        "position_speed_mps": {
+            segment: metrics(values) for segment, values in position_speed_mps.items()
         },
         "rotation_step_deg": {
             segment: metrics(values) for segment, values in rotation_steps_deg.items()
@@ -210,6 +222,7 @@ def analyze_runtime_statuses(statuses: list[tuple[int, dict]]) -> dict:
     target_errors = []
     saturated_joint_counts = []
     joint_speed_samples = []
+    joint_velocity_target_samples = []
     joint_effort_max = {}
     joint_speed_max = {}
     joint_limit_margin_min = {}
@@ -284,6 +297,13 @@ def analyze_runtime_statuses(statuses: list[tuple[int, dict]]) -> dict:
                         or speed > joint_speed_peak_sample[1]
                     ):
                         joint_speed_peak_sample = (dt_ns / 1.0e9, speed, name)
+        velocity_targets = status.get("arm_joint_velocity_target_radps")
+        if isinstance(velocity_targets, dict):
+            joint_velocity_target_samples.extend(
+                abs(float(value))
+                for value in velocity_targets.values()
+                if isinstance(value, (int, float))
+            )
         positions = status.get("arm_joint_pos_rad")
         if isinstance(positions, dict):
             for name, value in positions.items():
@@ -317,6 +337,35 @@ def analyze_runtime_statuses(statuses: list[tuple[int, dict]]) -> dict:
         return {
             "p95_mm": _percentile(steps_mm, 0.95),
             "max_mm": max(steps_mm) if steps_mm else None,
+        }
+
+    def pose_speed_metrics(name: str) -> dict:
+        speeds = []
+        for (previous_ns, previous), (current_ns, current) in zip(
+            statuses, statuses[1:]
+        ):
+            previous_value = previous.get(name)
+            current_value = current.get(name)
+            dt_s = (current_ns - previous_ns) / 1.0e9
+            if (
+                dt_s <= 0.0
+                or not isinstance(previous_value, list)
+                or not isinstance(current_value, list)
+                or len(previous_value) != 3
+                or len(current_value) != 3
+            ):
+                continue
+            speeds.append(
+                math.dist(
+                    tuple(float(value) for value in previous_value),
+                    tuple(float(value) for value in current_value),
+                )
+                / dt_s
+            )
+        return {
+            "p50_mps": _percentile(speeds, 0.50),
+            "p95_mps": _percentile(speeds, 0.95),
+            "max_mps": max(speeds) if speeds else None,
         }
 
     follow_cosines = []
@@ -374,6 +423,8 @@ def analyze_runtime_statuses(statuses: list[tuple[int, dict]]) -> dict:
         ),
         "eef_actual_step": pose_step_metrics(eef_positions),
         "eef_target_step": pose_step_metrics(eef_targets),
+        "eef_actual_speed": pose_speed_metrics("eef_position_base_m"),
+        "eef_target_speed": pose_speed_metrics("eef_target_position_base_m"),
         "effort_saturated_samples": sum(value > 0 for value in saturated_joint_counts),
         "effort_saturation_time_range_s": (
             [min(saturated_times_s), max(saturated_times_s)]
@@ -382,6 +433,11 @@ def analyze_runtime_statuses(statuses: list[tuple[int, dict]]) -> dict:
         ),
         "max_saturated_joints": max(saturated_joint_counts) if saturated_joint_counts else None,
         "joint_speed_max_radps": max(joint_speed_samples) if joint_speed_samples else None,
+        "joint_velocity_target_max_radps": (
+            max(joint_velocity_target_samples)
+            if joint_velocity_target_samples
+            else None
+        ),
         "joint_effort_max_nm": joint_effort_max,
         "joint_speed_max_by_name_radps": joint_speed_max,
         "joint_limit_margin_min_rad": joint_limit_margin_min,

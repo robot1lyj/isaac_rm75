@@ -49,6 +49,33 @@ class VrSignalToolTest(unittest.TestCase):
         self.assertEqual(analysis["frames"], 3)
         self.assertAlmostEqual(analysis["effective_hz"], 100.0)
         self.assertAlmostEqual(analysis["position_step_mm"]["grip"]["max"], 2.0)
+        self.assertAlmostEqual(
+            analysis["position_speed_mps"]["grip"]["max"], 0.2
+        )
+
+    def test_runtime_analysis_reports_actual_eef_speed(self):
+        runtime = tool.analyze_runtime_statuses(
+            [
+                (
+                    0,
+                    {
+                        "eef_position_base_m": [0.0, 0.0, 0.0],
+                        "eef_target_position_base_m": [0.0, 0.0, 0.0],
+                    },
+                ),
+                (
+                    200_000_000,
+                    {
+                        "eef_position_base_m": [0.02, 0.0, 0.0],
+                        "eef_target_position_base_m": [0.04, 0.0, 0.0],
+                        "arm_joint_velocity_target_radps": {"joint1": 0.25},
+                    },
+                ),
+            ]
+        )
+        self.assertAlmostEqual(runtime["eef_actual_speed"]["max_mps"], 0.1)
+        self.assertAlmostEqual(runtime["eef_target_speed"]["max_mps"], 0.2)
+        self.assertAlmostEqual(runtime["joint_velocity_target_max_radps"], 0.25)
 
     def test_capture_round_trip_and_default_button_filter(self):
         with tempfile.TemporaryDirectory() as directory:

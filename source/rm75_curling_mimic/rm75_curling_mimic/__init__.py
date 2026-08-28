@@ -7,6 +7,7 @@ The pure contract and action codec can be tested without Isaac Lab.  Import
 from .action_codec import actions_to_gripper_actions
 from .action_codec import action_to_target_pose
 from .action_codec import IncrementalPoseServo
+from .action_codec import joint_velocity_feedforward
 from .action_codec import limit_joint_position_target
 from .action_codec import nullspace_posture_delta
 from .action_codec import rotate_pose_action
@@ -33,6 +34,7 @@ __all__ = [
     "GraspSuccessTracker",
     "GripRearmGate",
     "IncrementalPoseServo",
+    "joint_velocity_feedforward",
     "CollectionEffect",
     "CollectionEvent",
     "CollectionState",

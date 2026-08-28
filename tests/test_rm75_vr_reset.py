@@ -11,11 +11,57 @@ sys.path.insert(0, str(PACKAGE_ROOT))
 
 from rm75_curling_mimic import GripRearmGate, IncrementalPoseServo  # noqa: E402
 from rm75_curling_mimic.action_codec import (  # noqa: E402
+    joint_velocity_feedforward,
     limit_joint_position_target,
     nullspace_posture_delta,
     position_priority_ik_delta,
     rotate_pose_action,
 )
+
+
+class JointVelocityFeedforwardTest(unittest.TestCase):
+    def test_tracks_position_step_and_clips_each_joint(self):
+        current = torch.zeros((1, 3))
+        target = torch.tensor([[0.01, -0.02, 0.001]])
+        velocity = joint_velocity_feedforward(
+            target,
+            current,
+            control_dt_s=0.01,
+            gain=(1.0, 0.5, 2.0),
+            max_velocity_radps=(0.4, 0.3, 0.5),
+        )
+        self.assertTrue(
+            torch.allclose(velocity, torch.tensor([[0.4, -0.3, 0.2]]))
+        )
+
+    def test_zero_gain_keeps_stationary_default(self):
+        velocity = joint_velocity_feedforward(
+            torch.ones((2, 7)),
+            torch.zeros((2, 7)),
+            control_dt_s=1.0 / 60.0,
+            gain=0.0,
+            max_velocity_radps=1.0,
+        )
+        self.assertTrue(torch.equal(velocity, torch.zeros_like(velocity)))
+
+    def test_rejects_invalid_timing_or_joint_shape(self):
+        current = torch.zeros((1, 2))
+        with self.assertRaises(ValueError):
+            joint_velocity_feedforward(
+                current,
+                current,
+                control_dt_s=0.0,
+                gain=1.0,
+                max_velocity_radps=1.0,
+            )
+        with self.assertRaises(ValueError):
+            joint_velocity_feedforward(
+                current,
+                current,
+                control_dt_s=0.01,
+                gain=(1.0, 1.0, 1.0),
+                max_velocity_radps=1.0,
+            )
 
 
 class GripRearmGateTest(unittest.TestCase):

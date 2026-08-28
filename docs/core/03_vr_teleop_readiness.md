@@ -103,6 +103,13 @@ PhysX drive。`runtime.eef_actual_step` 用于发现实际跳变，`eef_follow_d
 回放默认屏蔽 A/B，结束后 Quest 页面刷新/重连以重新成为最新会话。原始文件只写
 `outputs/vr_signals/`，不进 Git，也不作为 Mimic 数据。
 
+当前固定门禁为 `quest_long_down_001.jsonl` 的前 50 秒、`--speed 1.0`，每次回放前必须先
+按 B/reset 回 `work_ready`，不能从上一段终态重复叠加。高速档实测末端速度 p95
+`0.1279 m/s`、峰值 `0.3167 m/s`、最大关节速度 `0.727 rad/s`；相比旧档分别为
+`0.0978 m/s`、`0.2213 m/s`、`0.417 rad/s`。240 个状态采样只有 3 个瞬时单步力矩裁剪，
+没有持续饱和或发散。`runtime.eef_actual_speed`、`eef_target_speed` 和
+`joint_velocity_target_max_radps` 用于后续同口径比较。
+
 ## 5. 严格验收清单
 
 1. `/clock`、`/joint_states` 和 `/rm75/ee_pose` 连续；EEF frame 是 `base_footprint`。
