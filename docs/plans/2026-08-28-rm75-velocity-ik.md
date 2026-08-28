@@ -1,9 +1,9 @@
 # RM75 速度 IK 改造计划
 
-状态：待审核，不修改当前控制实现。
+状态：已审核，实施中。用户决定不提供运行时模式切换，只通过 Git 管理回退。
 
-改造前稳定基线：`f732842 修复：提升VR跟随与夹爪接触稳定性`。后续每一阶段都必须能通过
-配置切回该提交对应的 position D-IK 行为；在速度 IK 完成 Quest live 验收前，不删除旧实现。
+改造前稳定基线：`f732842 修复：提升VR跟随与夹爪接触稳定性`。速度 IK 直接替换当前
+position D-IK；需要回退时对速度 IK 的独立提交执行 `git revert`，不增加运行参数或双实现。
 
 ## 1. 要解决的问题
 
@@ -94,14 +94,14 @@ Quest 90 Hz mapped pose
 
 ## 5. 代码落点与兼容策略
 
-计划新增一个独立的速度求解核心，旧 action term 保留：
+速度求解核心保持纯 Torch，现有 action term 直接改造成速度积分实现：
 
 | 文件 | 计划改动 |
 | --- | --- |
 | `action_codec.py` | 新增纯张量的 target-twist、速度分层 IK、统一限速和积分函数 |
-| `velocity_ik_action.py` | 新 action term，维护 `T_ref`、`q_ref`、上一目标和诊断状态 |
-| `env_cfg.py` | 同时保留 position/velocity 两种配置，不直接删旧默认 |
-| `run_rm75_vr_reset_runtime.py` | 增加显式 `--arm-control-mode`，验收后才把默认切到 velocity |
+| `posture_ik_action.py` | 原 action term 直接维护 `T_ref`、`q_ref`、上一目标和诊断状态 |
+| `env_cfg.py` | 直接使用速度 IK 参数，不保留 position/velocity 双配置 |
+| `run_rm75_vr_reset_runtime.py` | 直接覆盖当前唯一速度 IK 参数，不增加模式参数 |
 | `vr_signal_tool.py` | 增加目标/实际末端速度的时延、换向和停止响应指标 |
 | `tests/` | 数学、状态切换、限位、奇异位、积分和回退测试 |
 
@@ -129,18 +129,18 @@ ROS 时间戳或 Quest 原始帧写入策略 action，所以旧示教、回放�
 门禁：零输入严格为零；恒速输入方向正确；奇异 Jacobian 无 NaN/突跳；限位附近速度只朝安全
 方向；七轴统一缩放保持任务方向；60 Hz 积分结果可重复。
 
-### V2：影子模式
+### V2：接入唯一 action term
 
-- 在实际 position D-IK 仍控制机器人的同时计算 velocity IK，但不下发它的结果。
-- 对同一状态比较 `qdot_cmd`、预测末端 twist、限位余量和奇异度，排除 frame、关节顺序、
-  quaternion 方向及 `dt` 错误。
+- 用速度 IK 直接替换现有 action term，保持类入口和 7D action 契约不变。
+- 先通过静态导入、reset-only headless 和无输入保持，排除 frame、关节顺序、quaternion
+  方向及 `dt` 错误；失败就 revert 本阶段提交。
 
-门禁：所有输出有限；关节顺序固定为 `joint1..joint7`；预测末端速度与目标速度主要同向；
+门禁：所有输出有限；关节顺序固定为 `joint1..joint7`；末端速度与目标速度主要同向；
 reset、Grip 重锚、松手和 stale 都不产生首帧尖峰。
 
 ### V3：无接触执行门禁
 
-- 通过 `--arm-control-mode velocity` 显式启用新 action term。
+- 使用唯一 runtime 入口启动新的速度 IK action term。
 - 依次测试：静止 10 s、小幅 `+/-X`、`+/-Y`、`+/-Z`、单轴腕部旋转、连续换向、松 Grip
   持位、断流持位、B reset 和 reset 后 Grip 重武装。
 - 第一轮保持当前 drive gains 和 effort limits，只调 task-space 增益、速度上限和阻尼。
@@ -150,7 +150,8 @@ reset、Grip 重锚、松手和 stale 都不产生首帧尖峰。
 
 ### V4：前 50 s 确定性 A/B 回放
 
-- position 基线和 velocity 候选使用同一输入、同一 speed=1、同一场景/reset 和相同采样方式。
+- `f732842` 的 position 基线结果和当前 velocity 结果使用同一输入、同一 speed=1、同一
+  场景/reset 和相同采样方式。
 - 至少比较：控制有效频率、target→actual 的 p50/p95 时间滞后、方向余弦、停止后残余速度、
   换向时间、最大关节速度、跟踪误差、effort 连续饱和、接触力和冰壶位移。
 
@@ -162,14 +163,13 @@ V1 调 task-space 增益/限速，不提高 stiffness 掩盖问题。
 
 - 空载完成跟手、急停手、反向、腕部旋转和长时间保持。
 - 再做低速近地面与轻触把手；第一阶段任务不要求推动冰壶。
-- 操作者明确确认“起步、连续运动、换向和停手”均优于基线后，才把 velocity 设为默认。
+- 操作者明确确认“起步、连续运动、换向和停手”均优于基线后，才进入 Recorder。
 
 门禁：B 和 Trigger 继续通过；无抖动、乱甩、穿地、夹爪控制回归；8 GB 本地 GUI 无新增
-OOM。人工验收未通过时默认仍是 position。
+OOM。人工验收未通过时 revert 速度 IK 提交，回到 `f732842` 行为。
 
-### V6：切换默认并进入 Recorder
+### V6：进入 Recorder
 
-- 默认改为 velocity，保留一个发布周期的显式 position 回退选项。
 - 更新稳定参数、运行日志和问题日志，再进行 RecorderManager 的 A 成功写盘/B 放弃流程。
 - 数据 action 契约不变，因此只需验证新控制器下采集的 HDF5 可重开和确定性回放。
 
@@ -188,7 +188,7 @@ OOM。人工验收未通过时默认仍是 position。
 
 - V0、V1、V2、V3/V4、V5/V6 分别形成独立中文提交，不把调参和 Recorder 混在一起。
 - 每阶段先执行直接相关的单测/回放和 `git diff --check`，再提交并推送 `origin/main`。
-- 任一执行阶段失败，运行参数切回 position 即可；旧类和旧配置在 V6 验收前不删除。
+- 任一执行阶段失败，对对应速度 IK 提交执行 `git revert`，不使用 `git reset --hard`。
 - 需要复核历史行为时，以 `f732842` 为稳定参考点，不需要重置或改写 Git 历史。
 
 ## 9. 官方依据

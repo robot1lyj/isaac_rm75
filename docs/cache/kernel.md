@@ -10,7 +10,7 @@
 - 当前稳定基线提交：`f732842`。当前阶段：reset-only 的 15 cm ROS 下行、断流无限持位、
   Quest B/reset 已过；VRP1 同轨迹
   前 50 s 的 1.5 倍版已稳定、无越限/乱甩，后 30 s 极端下压按用户决定放弃；现在做 Quest
-  跟手和腕部旋转复验；速度 IK 仅完成详细计划、尚未改代码，通过后接 RecorderManager。
+  跟手和腕部旋转复验；速度 IK 纯 Torch 数学核已完成，尚未接管 runtime，通过后接 RecorderManager。
   未完成正式 HDF5 回放前不开展
   Mimic 生成。
 - 唯一运行基准：RTX 4060 Ti 8 GB，本机仓库 `/storage1t/isaac_sim`，镜像

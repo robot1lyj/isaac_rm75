@@ -165,10 +165,10 @@ def _clamp_vector_norm(
     max_norm = torch.as_tensor(
         max_norm, dtype=value.dtype, device=value.device
     )
-    if not bool(torch.all(torch.isfinite(max_norm))) or bool(
-        torch.any(max_norm < 0.0)
-    ):
-        raise ValueError("max_norm must be non-negative")
+    # Keep per-step CUDA math asynchronous. Invalid tensor limits fail closed
+    # to zero instead of forcing a GPU-to-CPU validation sync.
+    max_norm = torch.nan_to_num(max_norm, nan=0.0, posinf=0.0, neginf=0.0)
+    max_norm = torch.clamp(max_norm, min=0.0)
     norm = torch.linalg.vector_norm(value, dim=-1, keepdim=True)
     while max_norm.ndim < norm.ndim:
         max_norm = max_norm.unsqueeze(-1)
@@ -226,10 +226,9 @@ def position_priority_ik_delta(
         rotation_weight = rotation_weight.expand(jacobian.shape[0])
     if rotation_weight.shape != (jacobian.shape[0],):
         raise ValueError("rotation_weight must be scalar or have shape (N,)")
-    if not bool(torch.all(torch.isfinite(rotation_weight))) or bool(
-        torch.any((rotation_weight < 0.0) | (rotation_weight > 1.0))
-    ):
-        raise ValueError("rotation_weight must be finite and in [0, 1]")
+    rotation_weight = torch.nan_to_num(
+        rotation_weight, nan=0.0, posinf=0.0, neginf=0.0
+    ).clamp(0.0, 1.0)
     position_jacobian = jacobian[:, :3]
     rotation_jacobian = jacobian[:, 3:]
     position_inverse = _damped_pseudo_inverse(
@@ -257,6 +256,289 @@ def position_priority_ik_delta(
     return position_delta + (
         position_nullspace @ rotation_delta.unsqueeze(-1)
     ).squeeze(-1)
+
+
+def task_space_velocity_command(
+    position_error: torch.Tensor,
+    rotation_error: torch.Tensor,
+    target_position_delta: torch.Tensor,
+    target_rotation_delta: torch.Tensor,
+    *,
+    control_dt_s: float,
+    position_error_gain_s: float,
+    rotation_error_gain_s: float,
+    max_linear_velocity_mps: float,
+    max_angular_velocity_radps: float,
+) -> tuple[torch.Tensor, torch.Tensor]:
+    """Combine target feed-forward and pose feedback into a bounded twist."""
+
+    if not math.isfinite(control_dt_s) or control_dt_s <= 0.0:
+        raise ValueError("control_dt_s must be finite and positive")
+    for name, value in (
+        ("position_error_gain_s", position_error_gain_s),
+        ("rotation_error_gain_s", rotation_error_gain_s),
+        ("max_linear_velocity_mps", max_linear_velocity_mps),
+        ("max_angular_velocity_radps", max_angular_velocity_radps),
+    ):
+        if not math.isfinite(value) or value < 0.0:
+            raise ValueError(f"{name} must be finite and non-negative")
+    position_error = torch.as_tensor(position_error)
+    values = []
+    for name, value in (
+        ("rotation_error", rotation_error),
+        ("target_position_delta", target_position_delta),
+        ("target_rotation_delta", target_rotation_delta),
+    ):
+        tensor = torch.as_tensor(
+            value, dtype=position_error.dtype, device=position_error.device
+        )
+        if tensor.shape != position_error.shape:
+            raise ValueError(f"{name} must match position_error shape")
+        values.append(tensor)
+    if position_error.shape[-1] != 3:
+        raise ValueError("task-space vectors must end in dimension 3")
+    rotation_error, target_position_delta, target_rotation_delta = values
+    linear = target_position_delta / control_dt_s
+    linear += position_error_gain_s * position_error
+    angular = target_rotation_delta / control_dt_s
+    angular += rotation_error_gain_s * rotation_error
+    linear = torch.nan_to_num(linear)
+    angular = torch.nan_to_num(angular)
+    return (
+        _clamp_vector_norm(linear, max_linear_velocity_mps),
+        _clamp_vector_norm(angular, max_angular_velocity_radps),
+    )
+
+
+def position_priority_ik_velocity(
+    jacobian: torch.Tensor,
+    linear_velocity: torch.Tensor,
+    angular_velocity: torch.Tensor,
+    *,
+    position_damping: float,
+    rotation_damping: float,
+    rotation_weight: float | torch.Tensor = 1.0,
+) -> torch.Tensor:
+    """Solve translation velocity first and rotation in its nullspace."""
+
+    jacobian = torch.as_tensor(jacobian)
+    linear_velocity = torch.as_tensor(
+        linear_velocity, dtype=jacobian.dtype, device=jacobian.device
+    )
+    angular_velocity = torch.as_tensor(
+        angular_velocity, dtype=jacobian.dtype, device=jacobian.device
+    )
+    if jacobian.ndim != 3 or jacobian.shape[-2] != 6:
+        raise ValueError("jacobian must have shape (N, 6, J)")
+    if linear_velocity.shape != jacobian.shape[:1] + (3,):
+        raise ValueError("linear_velocity must have shape (N, 3)")
+    if angular_velocity.shape != linear_velocity.shape:
+        raise ValueError("angular_velocity must have shape (N, 3)")
+    weight = torch.as_tensor(
+        rotation_weight, dtype=jacobian.dtype, device=jacobian.device
+    )
+    if weight.ndim == 0:
+        weight = weight.expand(jacobian.shape[0])
+    if weight.shape != (jacobian.shape[0],):
+        raise ValueError("rotation_weight must be scalar or have shape (N,)")
+    weight = torch.nan_to_num(weight, nan=0.0, posinf=0.0, neginf=0.0)
+    weight = weight.clamp(0.0, 1.0)
+
+    position_jacobian = jacobian[:, :3]
+    rotation_jacobian = jacobian[:, 3:]
+    position_inverse = _damped_pseudo_inverse(
+        position_jacobian, position_damping
+    )
+    position_velocity = (
+        position_inverse @ linear_velocity.unsqueeze(-1)
+    ).squeeze(-1)
+    identity = torch.eye(
+        jacobian.shape[-1], dtype=jacobian.dtype, device=jacobian.device
+    ).expand(jacobian.shape[0], -1, -1)
+    position_nullspace = identity - position_inverse @ position_jacobian
+    secondary_jacobian = (
+        rotation_jacobian @ position_nullspace
+    ) * weight[:, None, None]
+    angular_residual = (
+        angular_velocity
+        - (rotation_jacobian @ position_velocity.unsqueeze(-1)).squeeze(-1)
+    ) * weight[:, None]
+    rotation_velocity = (
+        _damped_pseudo_inverse(secondary_jacobian, rotation_damping)
+        @ angular_residual.unsqueeze(-1)
+    ).squeeze(-1)
+    result = position_velocity + (
+        position_nullspace @ rotation_velocity.unsqueeze(-1)
+    ).squeeze(-1)
+    return torch.nan_to_num(result, nan=0.0, posinf=0.0, neginf=0.0)
+
+
+def nullspace_posture_velocity(
+    jacobian: torch.Tensor,
+    joint_position: torch.Tensor,
+    posture_target: torch.Tensor,
+    *,
+    gain_s: float,
+    max_velocity_radps: float,
+    damping: float,
+) -> torch.Tensor:
+    """Generate a bounded posture velocity outside the active EEF task."""
+
+    if not math.isfinite(gain_s) or gain_s < 0.0:
+        raise ValueError("gain_s must be finite and non-negative")
+    if not math.isfinite(max_velocity_radps) or max_velocity_radps <= 0.0:
+        raise ValueError("max_velocity_radps must be finite and positive")
+    jacobian = torch.as_tensor(jacobian)
+    joint_position = torch.as_tensor(
+        joint_position, dtype=jacobian.dtype, device=jacobian.device
+    )
+    posture_target = torch.as_tensor(
+        posture_target, dtype=jacobian.dtype, device=jacobian.device
+    )
+    if joint_position.shape != jacobian.shape[:1] + jacobian.shape[-1:]:
+        raise ValueError("joint_position shape must match jacobian joints")
+    if posture_target.shape != joint_position.shape:
+        raise ValueError("posture_target shape must match joint_position")
+    jacobian_pinv = _damped_pseudo_inverse(jacobian, damping)
+    identity = torch.eye(
+        jacobian.shape[-1], dtype=jacobian.dtype, device=jacobian.device
+    ).expand(jacobian.shape[0], -1, -1)
+    nullspace = identity - jacobian_pinv @ jacobian
+    posture_velocity = torch.clamp(
+        gain_s * (posture_target - joint_position),
+        min=-max_velocity_radps,
+        max=max_velocity_radps,
+    )
+    posture_velocity = torch.nan_to_num(posture_velocity)
+    return (nullspace @ posture_velocity.unsqueeze(-1)).squeeze(-1)
+
+
+def joint_limit_avoidance_velocity(
+    joint_position: torch.Tensor,
+    soft_limits: torch.Tensor,
+    *,
+    limit_margin_rad: float,
+    influence_distance_rad: float,
+    max_velocity_radps: float,
+) -> torch.Tensor:
+    """Return a continuous inward velocity near either soft joint limit."""
+
+    if limit_margin_rad < 0.0:
+        raise ValueError("limit_margin_rad must be non-negative")
+    if not math.isfinite(influence_distance_rad) or influence_distance_rad <= 0.0:
+        raise ValueError("influence_distance_rad must be finite and positive")
+    if not math.isfinite(max_velocity_radps) or max_velocity_radps < 0.0:
+        raise ValueError("max_velocity_radps must be finite and non-negative")
+    joint_position = torch.as_tensor(joint_position)
+    soft_limits = torch.as_tensor(
+        soft_limits, dtype=joint_position.dtype, device=joint_position.device
+    )
+    if soft_limits.shape != joint_position.shape + (2,):
+        raise ValueError("soft_limits must have shape joint_position.shape + (2,)")
+    lower = soft_limits[..., 0] + limit_margin_rad
+    upper = soft_limits[..., 1] - limit_margin_rad
+    lower_activation = torch.clamp(
+        (influence_distance_rad - (joint_position - lower))
+        / influence_distance_rad,
+        min=0.0,
+        max=1.0,
+    )
+    upper_activation = torch.clamp(
+        (influence_distance_rad - (upper - joint_position))
+        / influence_distance_rad,
+        min=0.0,
+        max=1.0,
+    )
+    velocity = max_velocity_radps * (
+        lower_activation.square() - upper_activation.square()
+    )
+    return torch.nan_to_num(velocity)
+
+
+def integrate_joint_velocity_reference(
+    joint_position_reference: torch.Tensor,
+    measured_joint_position: torch.Tensor,
+    joint_velocity: torch.Tensor,
+    soft_limits: torch.Tensor,
+    *,
+    control_dt_s: float,
+    max_velocity_radps: float | tuple[float, ...] | torch.Tensor,
+    max_tracking_error_rad: float | tuple[float, ...] | torch.Tensor,
+    limit_margin_rad: float,
+) -> tuple[torch.Tensor, torch.Tensor]:
+    """Uniformly limit and integrate velocity into a safe joint reference."""
+
+    if not math.isfinite(control_dt_s) or control_dt_s <= 0.0:
+        raise ValueError("control_dt_s must be finite and positive")
+    if limit_margin_rad < 0.0:
+        raise ValueError("limit_margin_rad must be non-negative")
+    reference = torch.as_tensor(joint_position_reference)
+    measured = torch.as_tensor(
+        measured_joint_position, dtype=reference.dtype, device=reference.device
+    )
+    velocity = torch.as_tensor(
+        joint_velocity, dtype=reference.dtype, device=reference.device
+    )
+    limits = torch.as_tensor(
+        soft_limits, dtype=reference.dtype, device=reference.device
+    )
+    if reference.shape != measured.shape or reference.shape != velocity.shape:
+        raise ValueError("reference, measured, and velocity must share shape")
+    if limits.shape != reference.shape + (2,):
+        raise ValueError("soft_limits must have shape reference.shape + (2,)")
+    max_velocity = torch.as_tensor(
+        max_velocity_radps, dtype=reference.dtype, device=reference.device
+    )
+    max_tracking = torch.as_tensor(
+        max_tracking_error_rad, dtype=reference.dtype, device=reference.device
+    )
+    for name, value in (
+        ("max_velocity_radps", max_velocity),
+        ("max_tracking_error_rad", max_tracking),
+    ):
+        if value.ndim > 1 or (
+            value.ndim == 1 and value.shape[0] != reference.shape[-1]
+        ):
+            raise ValueError(f"{name} must be scalar or match joint dimension")
+    max_velocity = torch.nan_to_num(max_velocity, nan=0.0).clamp_min(0.0)
+    max_tracking = torch.nan_to_num(max_tracking, nan=0.0).clamp_min(0.0)
+    safe_lower = limits[..., 0] + limit_margin_rad
+    safe_upper = limits[..., 1] - limit_margin_rad
+    tracking_lower = torch.maximum(safe_lower, measured - max_tracking)
+    tracking_upper = torch.minimum(safe_upper, measured + max_tracking)
+    reference = torch.where(torch.isfinite(reference), reference, measured)
+    reference = torch.maximum(torch.minimum(reference, tracking_upper), tracking_lower)
+    velocity = torch.nan_to_num(
+        velocity, nan=0.0, posinf=0.0, neginf=0.0
+    )
+
+    epsilon = torch.finfo(reference.dtype).eps
+    speed_scale = max_velocity / torch.clamp(torch.abs(velocity), min=epsilon)
+    positive_scale = (tracking_upper - reference) / torch.clamp(
+        velocity * control_dt_s, min=epsilon
+    )
+    negative_scale = (reference - tracking_lower) / torch.clamp(
+        -velocity * control_dt_s, min=epsilon
+    )
+    position_scale = torch.where(
+        velocity > 0.0,
+        positive_scale,
+        torch.where(
+            velocity < 0.0,
+            negative_scale,
+            torch.ones_like(velocity),
+        ),
+    )
+    per_joint_scale = torch.minimum(speed_scale, position_scale)
+    scale = torch.amin(per_joint_scale, dim=-1, keepdim=True)
+    scale = torch.nan_to_num(scale, nan=0.0, posinf=1.0, neginf=0.0)
+    scale = torch.clamp(scale, min=0.0, max=1.0)
+    limited_velocity = velocity * scale
+    next_reference = reference + limited_velocity * control_dt_s
+    next_reference = torch.maximum(
+        torch.minimum(next_reference, safe_upper), safe_lower
+    )
+    return next_reference, limited_velocity
 
 
 def _check_pose(pose: torch.Tensor, name: str) -> torch.Tensor:

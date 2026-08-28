@@ -8,9 +8,14 @@ from .action_codec import actions_to_gripper_actions
 from .action_codec import action_to_target_pose
 from .action_codec import IncrementalPoseServo
 from .action_codec import joint_velocity_feedforward
+from .action_codec import integrate_joint_velocity_reference
+from .action_codec import joint_limit_avoidance_velocity
 from .action_codec import limit_joint_position_target
 from .action_codec import nullspace_posture_delta
+from .action_codec import nullspace_posture_velocity
+from .action_codec import position_priority_ik_velocity
 from .action_codec import rotate_pose_action
+from .action_codec import task_space_velocity_command
 from .action_codec import target_pose_to_action
 from .contract import CONTRACT, GraspSuccessConfig, GraspSuccessTracker
 from .collection import (
@@ -35,6 +40,8 @@ __all__ = [
     "GripRearmGate",
     "IncrementalPoseServo",
     "joint_velocity_feedforward",
+    "integrate_joint_velocity_reference",
+    "joint_limit_avoidance_velocity",
     "CollectionEffect",
     "CollectionEvent",
     "CollectionState",
@@ -48,8 +55,11 @@ __all__ = [
     "actions_to_gripper_actions",
     "limit_joint_position_target",
     "nullspace_posture_delta",
+    "nullspace_posture_velocity",
+    "position_priority_ik_velocity",
     "rotate_pose_action",
     "target_pose_to_action",
+    "task_space_velocity_command",
     "validate_episode_data",
     "validate_episode_hdf5_attributes",
     "validate_observation",

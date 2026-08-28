@@ -11,11 +11,16 @@ sys.path.insert(0, str(PACKAGE_ROOT))
 
 from rm75_curling_mimic import GripRearmGate, IncrementalPoseServo  # noqa: E402
 from rm75_curling_mimic.action_codec import (  # noqa: E402
+    integrate_joint_velocity_reference,
+    joint_limit_avoidance_velocity,
     joint_velocity_feedforward,
     limit_joint_position_target,
     nullspace_posture_delta,
+    nullspace_posture_velocity,
     position_priority_ik_delta,
+    position_priority_ik_velocity,
     rotate_pose_action,
+    task_space_velocity_command,
 )
 
 
@@ -380,6 +385,102 @@ class PositionPriorityIkTest(unittest.TestCase):
                 atol=1.0e-6,
             )
         )
+
+
+class VelocityIkMathTest(unittest.TestCase):
+    def test_task_twist_combines_feedforward_feedback_and_caps_norm(self):
+        linear, angular = task_space_velocity_command(
+            torch.tensor([[0.02, 0.0, 0.0]]),
+            torch.tensor([[0.0, 0.1, 0.0]]),
+            torch.tensor([[0.01, 0.0, 0.0]]),
+            torch.zeros((1, 3)),
+            control_dt_s=0.1,
+            position_error_gain_s=5.0,
+            rotation_error_gain_s=4.0,
+            max_linear_velocity_mps=0.15,
+            max_angular_velocity_radps=0.3,
+        )
+        self.assertTrue(torch.allclose(linear, torch.tensor([[0.15, 0.0, 0.0]])))
+        self.assertTrue(torch.allclose(angular, torch.tensor([[0.0, 0.3, 0.0]])))
+
+    def test_velocity_ik_preserves_translation_priority(self):
+        jacobian = torch.zeros((1, 6, 7), dtype=torch.float64)
+        jacobian[0, :3, :3] = torch.eye(3, dtype=torch.float64)
+        jacobian[0, 3:, :3] = torch.eye(3, dtype=torch.float64)
+        jacobian[0, 3:, 3:6] = torch.eye(3, dtype=torch.float64)
+        velocity = position_priority_ik_velocity(
+            jacobian,
+            torch.tensor([[0.2, -0.1, 0.05]], dtype=torch.float64),
+            torch.tensor([[0.5, 0.3, -0.2]], dtype=torch.float64),
+            position_damping=1.0e-4,
+            rotation_damping=1.0e-4,
+        )
+        translated = (jacobian[:, :3] @ velocity.unsqueeze(-1)).squeeze(-1)
+        self.assertTrue(
+            torch.allclose(
+                translated,
+                torch.tensor([[0.2, -0.1, 0.05]], dtype=torch.float64),
+                atol=1.0e-6,
+            )
+        )
+
+    def test_posture_velocity_stays_in_task_nullspace(self):
+        jacobian = torch.zeros((1, 6, 7), dtype=torch.float64)
+        jacobian[0, :, :6] = torch.eye(6, dtype=torch.float64)
+        velocity = nullspace_posture_velocity(
+            jacobian,
+            torch.zeros((1, 7), dtype=torch.float64),
+            torch.ones((1, 7), dtype=torch.float64),
+            gain_s=0.5,
+            max_velocity_radps=0.2,
+            damping=1.0e-6,
+        )
+        self.assertTrue(torch.allclose(velocity[0, :6], torch.zeros(6, dtype=torch.float64)))
+        self.assertAlmostEqual(float(velocity[0, 6]), 0.2)
+
+    def test_joint_limit_avoidance_points_inward(self):
+        limits = torch.tensor([[[-1.0, 1.0], [-1.0, 1.0], [-1.0, 1.0]]])
+        velocity = joint_limit_avoidance_velocity(
+            torch.tensor([[-0.88, 0.0, 0.88]]),
+            limits,
+            limit_margin_rad=0.1,
+            influence_distance_rad=0.2,
+            max_velocity_radps=0.3,
+        )
+        self.assertGreater(float(velocity[0, 0]), 0.0)
+        self.assertAlmostEqual(float(velocity[0, 1]), 0.0)
+        self.assertLess(float(velocity[0, 2]), 0.0)
+
+    def test_joint_reference_uses_one_scale_for_speed_and_tracking(self):
+        limits = torch.tensor([[[-2.0, 2.0], [-2.0, 2.0]]])
+        next_reference, limited = integrate_joint_velocity_reference(
+            torch.zeros((1, 2)),
+            torch.zeros((1, 2)),
+            torch.tensor([[2.0, 1.0]]),
+            limits,
+            control_dt_s=0.1,
+            max_velocity_radps=(1.0, 0.5),
+            max_tracking_error_rad=(0.05, 0.05),
+            limit_margin_rad=0.1,
+        )
+        self.assertTrue(torch.allclose(limited, torch.tensor([[0.5, 0.25]])))
+        self.assertTrue(torch.allclose(next_reference, torch.tensor([[0.05, 0.025]])))
+        self.assertAlmostEqual(float(limited[0, 0] / limited[0, 1]), 2.0)
+
+    def test_non_finite_velocity_fails_closed(self):
+        limits = torch.tensor([[[-1.0, 1.0], [-1.0, 1.0]]])
+        next_reference, limited = integrate_joint_velocity_reference(
+            torch.zeros((1, 2)),
+            torch.zeros((1, 2)),
+            torch.tensor([[float("nan"), float("inf")]]),
+            limits,
+            control_dt_s=1.0 / 60.0,
+            max_velocity_radps=1.0,
+            max_tracking_error_rad=0.05,
+            limit_margin_rad=0.03,
+        )
+        self.assertTrue(torch.equal(limited, torch.zeros_like(limited)))
+        self.assertTrue(torch.equal(next_reference, torch.zeros_like(next_reference)))
 
 
 if __name__ == "__main__":
