@@ -95,16 +95,19 @@ class Rm75CurlingSceneCfg(InteractiveSceneCfg):
                 joint_names_expr=["joint[1-2]"],
                 stiffness=ARM_SHOULDER_STIFFNESS,
                 damping=ARM_SHOULDER_DAMPING,
+                velocity_limit_sim=2.0,
             ),
             "arm_elbow": ImplicitActuatorCfg(
                 joint_names_expr=["joint[3-4]"],
                 stiffness=ARM_ELBOW_STIFFNESS,
                 damping=ARM_ELBOW_DAMPING,
+                velocity_limit_sim=2.0,
             ),
             "arm_wrist": ImplicitActuatorCfg(
                 joint_names_expr=["joint[5-7]"],
                 stiffness=ARM_WRIST_STIFFNESS,
                 damping=ARM_WRIST_DAMPING,
+                velocity_limit_sim=2.5,
             ),
             "gripper_drive": ImplicitActuatorCfg(
                 joint_names_expr=["gripper_joint"],
@@ -281,6 +284,9 @@ class Rm75CurlingHandleGraspEnvCfg(ManagerBasedRLEnvCfg):
         self.sim.render_interval = CONTRACT.decimation
         self.sim.physx.bounce_threshold_velocity = 0.2
         self.sim.physx.friction_correlation_distance = 0.00625
+        # Isaac Sim 5.1 added this solve order specifically to reduce
+        # articulation/gripper penetration into dynamic rigid objects.
+        self.sim.physx.solve_articulation_contact_last = True
         self.seed = 20260826
 
 

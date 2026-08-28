@@ -8,8 +8,9 @@
   Isaac Lab Mimic；不开发真机或硬件后端。
 - 第一阶段：夹住冰壶把手并稳定保持；不推动、不抬起、不驱动 Scout。
 - 当前阶段：reset-only 的 15 cm ROS 下行、断流无限持位、Quest B/reset 已过；VRP1 同轨迹
-  前 50 s 速度版已无饱和/乱甩，后 30 s 极端下压按用户决定放弃；现在做 Quest live 复验，
-  通过后接 RecorderManager。未完成正式 HDF5 回放前不开展 Mimic 生成。
+  前 50 s 的 1.5 倍版已稳定、无越限/乱甩，后 30 s 极端下压按用户决定放弃；现在做 Quest
+  跟手、腕部旋转和水平推石复验，通过后接 RecorderManager。未完成正式 HDF5 回放前不开展
+  Mimic 生成。
 - 唯一运行基准：RTX 4060 Ti 8 GB，本机仓库 `/storage1t/isaac_sim`，镜像
   `fasim-isaac:5.1.0-rm75-lab232`。
 - 当前显存证据：单环境、state-only、headless manager 的采样峰值约 4,617 MiB；这不等于
@@ -30,13 +31,15 @@
   `+X/-Y/+Z`。Trigger 可独立控制夹爪；控制超时保持最后指令，不追随测量值漂移。
 - VR 响应参数由 `isaac_vr/config/rm75_teleop_control.yaml` 单独覆盖；不修改通用控制默认值，
   不用加 stiffness 掩盖 mapper/轨迹整形延迟。
-- VR 平移比例已固定 `1.0`；只有 B 触发固定 reset，松手/断流/等待无时限只 PAUSE 持位；
+- VR 平移/旋转比例均为 `1.5`，正常帧不做 EMA；只有 B 触发固定 reset，松手/断流/等待
+  无时限只 PAUSE 持位；
   reset 后必须新 Grip release→press 才能动作，重连复用旧 uint8 序号也不能吞首个 B。
 - VR 只允许最新 WebSocket 会话写控制帧；切换会话清锚并要求 Grip release。VR action 为
   60 Hz physics/每 4 步渲染；Grip 以实测 EEF 重锚并积分增量，目标领先 `0.08 m/0.30 rad`，
   无固定工作球。加权平移优先 D-IK/阻尼零空间后，肩/肘/腕位置步限为
-  `0.015/0.012/0.006 rad`，七轴速度前馈上限为
-  `0.55/0.48/0.40/0.40/0.30/0.30/0.30 rad/s`；门禁只取原轨迹前 50 s。
+  `0.015/0.012/0.008 rad`，七轴速度前馈上限为
+  `0.55/0.48/0.40/0.40/0.40/0.40/0.40 rad/s`；任务地面净空只限制 EEF
+  `z>=-0.055 m`，不是固定工作球；门禁只取原轨迹前 50 s。
 - 采集 D-IK 锁存最后末端目标，并在 Jacobian 零空间趋向 `work_ready`；无 Quest 输入 10 s
   门禁为末端 `<0.5 mm`、任一臂关节 `<0.002 rad`，禁止相对零动作跟随重力漂移。
 - 采集：第一次右 Grip 开始；松 Grip 只停止运动；Trigger 控夹爪；右 B 放弃并 reset。
@@ -46,7 +49,7 @@
 - 已完成：v003 manager 100 reset + 2 step、观测/接触、reset-only 自动加载/Play、15 cm
   下行、35 s 下位持位、10 个 ROS B reset、重复序号 B、Grip 重武装和单 writer 门禁；
   Recorder 当前关闭。
-- 待完成：VR 抖动录制/回放定位、真实抓持阈值和连续 10 步校准、底盘/地面禁止碰撞、
+- 待完成：Quest 跟手/腕部/水平推石复验、真实抓持阈值和连续 10 步校准、底盘/地面禁止碰撞、
   RecorderManager adapter、正式 HDF5 回放，以及双相机采集显存门禁。
 
 ## 硬边界

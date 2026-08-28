@@ -24,6 +24,7 @@ class IncrementalPoseMapper {
   struct Config {
     std::array<double, 3> vr_to_world_rpy_deg{0.0, 0.0, 0.0};
     double translation_scale{1.0};
+    double rotation_scale{1.0};
     // Gripper joint range comes from gripper_calibration.yaml via bringup.
     double gripper_closed_position{0.0};
     double gripper_open_position{0.85};

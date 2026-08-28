@@ -77,8 +77,10 @@ def main() -> int:
         raise SystemExit("ISAAC_VR_INVALID abort topic changed")
     if config["gripper_position_topic"] != "/isaac_vr/right_gripper_position":
         raise SystemExit("ISAAC_VR_INVALID standard gripper position topic changed")
-    if float(config["translation_scale"]) != 1.0:
-        raise SystemExit("ISAAC_VR_INVALID collection translation scale must be 1:1")
+    if float(config["translation_scale"]) != 1.5:
+        raise SystemExit("ISAAC_VR_INVALID collection translation scale must be 1.5")
+    if float(config["rotation_scale"]) != 1.5:
+        raise SystemExit("ISAAC_VR_INVALID collection rotation scale must be 1.5")
     if float(config["position_smoothing_tau_s"]) > 0.010:
         raise SystemExit("ISAAC_VR_INVALID position smoothing exceeds low-latency profile")
     if float(config["rotation_smoothing_tau_s"]) > 0.010:
@@ -273,7 +275,8 @@ def main() -> int:
         "ISAAC_VR_OK "
         f"required_files={len(REQUIRED_SOURCE_FILES)} "
         f"mapped_pose={config['mapped_pose_topic']} websocket=8443 web=8080 "
-        "episode_buttons=A-commit+B-reset scale=1:1 reset_only_runtime=enabled"
+        "episode_buttons=A-commit+B-reset translation_scale=1.5 "
+        "rotation_scale=1.5 reset_only_runtime=enabled"
     )
     return 0
 

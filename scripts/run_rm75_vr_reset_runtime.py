@@ -57,6 +57,7 @@ STEP_PERIOD_S = 1.0 / VR_CONTROL_HZ
 INPUT_TIMEOUT_S = 0.25
 MAX_POSITION_ACTION_M = 0.012
 MAX_ROTATION_ACTION_RAD = 0.08
+MIN_EEF_Z_BASE_M = -0.055
 VR_SERVO_MAX_LEAD_M = 0.08
 VR_SERVO_MAX_ROTATION_LEAD_RAD = 0.30
 STATUS_PERIOD_S = 0.20
@@ -388,13 +389,22 @@ def main() -> int:
             snapshot.target_stamp is not None
             and time.monotonic() - snapshot.target_stamp <= INPUT_TIMEOUT_S
         )
-        if motion_allowed and target_fresh and snapshot.target_position is not None:
+        if (
+            motion_allowed
+            and target_fresh
+            and snapshot.target_position is not None
+            and snapshot.target_quaternion_xyzw is not None
+        ):
             input_pose = target_matrix(snapshot)
             current_pose = env.get_robot_eef_pose(CONTRACT.eef_name)
             if not motion_was_allowed or not servo.initialized:
                 hold_target = servo.reanchor(input_pose, current_pose)
             else:
                 hold_target = servo.update(input_pose, current_pose)
+            # This is a task-floor guard, not a Cartesian work sphere.  The
+            # handle remains reachable, while a long held Grip cannot command
+            # the finger links through the ice plane indefinitely.
+            hold_target[:, 2, 3].clamp_(min=MIN_EEF_Z_BASE_M)
         return pose_target_action(hold_target, gripper_action), hold_target
 
     if not rclpy.ok():
@@ -419,16 +429,16 @@ def main() -> int:
     cfg.actions.arm_action.position_damping = 0.03
     cfg.actions.arm_action.rotation_damping = 0.08
     cfg.actions.arm_action.min_rotation_step_rad = 0.0
-    cfg.actions.arm_action.max_rotation_step_rad = 0.008
+    cfg.actions.arm_action.max_rotation_step_rad = 0.015
     cfg.actions.arm_action.rotation_priority_position_error_m = 0.04
     cfg.actions.arm_action.joint_target_max_step_rad = (
         0.015,
         0.015,
         0.012,
         0.012,
-        0.006,
-        0.006,
-        0.006,
+        0.008,
+        0.008,
+        0.008,
     )
     cfg.actions.arm_action.control_dt_s = STEP_PERIOD_S
     cfg.actions.arm_action.joint_velocity_feedforward_gain = 1.0
@@ -439,9 +449,9 @@ def main() -> int:
         0.48,
         0.40,
         0.40,
-        0.30,
-        0.30,
-        0.30,
+        0.40,
+        0.40,
+        0.40,
     )
     cfg.actions.arm_action.joint_limit_margin_rad = 0.15
     # Manual teleoperation has no automatic episode boundary. Only the
@@ -916,6 +926,8 @@ def main() -> int:
                             if snapshot.target_position is not None
                             else None
                         ),
+                        "eef_target_mode": "incremental_bounded_lead",
+                        "eef_floor_guard_z_base_m": MIN_EEF_Z_BASE_M,
                         "servo_max_lead_m": VR_SERVO_MAX_LEAD_M,
                         "servo_max_rotation_lead_rad": (
                             VR_SERVO_MAX_ROTATION_LEAD_RAD
@@ -924,8 +936,6 @@ def main() -> int:
                         "servo_rotation_lead_clamps": (
                             servo.rotation_lead_clamp_count
                         ),
-                        "servo_dropped_translation_m": servo.dropped_translation_m,
-                        "servo_dropped_rotation_rad": servo.dropped_rotation_rad,
                         "self_collisions_enabled": self_collisions_enabled,
                         "control_steps": control_steps,
                         "control_effective_hz": control_steps

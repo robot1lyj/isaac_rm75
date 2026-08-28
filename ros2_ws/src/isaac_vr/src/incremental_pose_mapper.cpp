@@ -215,8 +215,15 @@ PoseCommand IncrementalPoseMapper::update(
       to_eigen(sample.orientation).toRotationMatrix();
   const Eigen::Matrix3d controller_relative_local =
       reference_controller_rotation_.transpose() * current_controller_rotation;
+  const Eigen::AngleAxisd controller_relative_axis_angle(
+      controller_relative_local);
+  const Eigen::Matrix3d scaled_controller_relative_local =
+      Eigen::AngleAxisd(
+          controller_relative_axis_angle.angle() * config_.rotation_scale,
+          controller_relative_axis_angle.axis())
+          .toRotationMatrix();
   const Eigen::Matrix3d ee_relative_rotation =
-      controller_to_ee_rotation_ * controller_relative_local *
+      controller_to_ee_rotation_ * scaled_controller_relative_local *
       controller_to_ee_rotation_.transpose();
   const Eigen::Quaterniond anchor_quaternion(anchor_robot_pose_.linear());
   const Eigen::Quaterniond target_quaternion =

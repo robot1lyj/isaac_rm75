@@ -2,6 +2,22 @@
 
 当前文件只保留本机 4060 Ti 主线的有效验证。旧阶段的精确记录由 Git 历史追溯。
 
+## 2026-08-28：1.5 倍 VR 映射、腕部响应与接触稳定
+
+- 对照 NVIDIA 当前 Isaac Teleop 的“VR 目标位姿 → 每仿真步 IK → 关节位置目标”结构，保留
+  ROS mapper 与 Isaac Lab D-IK 分层；平移/旋转 scale 均改为 `1.5`，普通帧 EMA 关闭。
+- 原 50 秒轨迹包含一次 `0.783 m` 的连续 Grip 位移，1.5 倍后约 `1.175 m`，不能作为全程
+  可达绝对目标。尝试保留全部远端目标会把 Jacobian 推到 `1e-6` 量级并导致接触发散，因此
+  最终继续使用随 EEF 移动的 `0.08 m/0.30 rad` 增量领先窗口，不设置固定工作球。
+- 加入任务地面净空 `EEF z>=-0.055 m` 和 PhysX 关节速度上限 `2.0/2.0/2.5 rad/s`；姿态
+  IK/腕部 joint step 分别提高到 `0.015/0.008 rad`。同一原轨迹前 50 秒原速回放稳定完成，
+  末端 p95/峰值 `0.1977/0.3224 m/s`，方向同向率 `90.1%`，无关节越限或物理发散。
+- OmniPicker narrow3/wide3 的实例化碰撞和冰壶 HandleBar/HandleHub collider 均存在；启用
+  Isaac Sim 5.1 的 `solve_articulation_contact_last` 后，夹指接触峰值 `181.9 N`。该下压轨迹
+  没有明确横向推行动作，冰壶只移动 `0.236 mm`，水平推石仍需 Quest 真人验收。
+- ROS builder 编译通过，4 组 C++ 测试共 21 项和 22 个 VR runtime 单测通过；生成记录位于
+  `outputs/vr_signals/quest_front50_scale15_floor_guard.jsonl`，不进 Git。
+
 ## 2026-08-28：VR 速度前馈与前 50 秒高速门禁
 
 - 原控制只写关节位置目标，implicit PD 的速度目标保持为 0，阻尼项会持续反向制动。现从

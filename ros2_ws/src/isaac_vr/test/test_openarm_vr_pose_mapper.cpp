@@ -185,6 +185,24 @@ TEST(OpenArmVrPoseMapperTest, AppliesOrientationDeltaInAnchorFrame) {
   EXPECT_NEAR(command.orientation.w, std::cos(kPi / 4.0), 1.0e-6);
 }
 
+TEST(OpenArmVrPoseMapperTest, ScalesOrientationDelta) {
+  openarm_vr::IncrementalPoseMapper::Config config;
+  config.rotation_scale = 1.5;
+  openarm_vr::IncrementalPoseMapper mapper(config);
+
+  Eigen::Isometry3d anchor = Eigen::Isometry3d::Identity();
+  mapper.update(make_sample(0.0, 0.0, 0.0, true), anchor);
+
+  auto rotated = make_sample(0.0, 0.0, 0.0, true);
+  rotated.orientation.z = std::sin(kPi / 6.0);
+  rotated.orientation.w = std::cos(kPi / 6.0);
+  const auto command = mapper.update(rotated, std::nullopt);
+
+  EXPECT_TRUE(command.publish_pose);
+  EXPECT_NEAR(command.orientation.z, std::sin(kPi / 4.0), 1.0e-6);
+  EXPECT_NEAR(command.orientation.w, std::cos(kPi / 4.0), 1.0e-6);
+}
+
 TEST(OpenArmVrPoseMapperTest, AppliesOrinVrDefaultBasisTranslation) {
   openarm_vr::IncrementalPoseMapper::Config config;
   config.vr_to_world_rpy_deg = {90.0, 0.0, -90.0};

@@ -70,6 +70,7 @@ IncrementalPoseMapper::Config mapper_config(rclcpp::Node* node) {
   IncrementalPoseMapper::Config config;
   config.translation_scale =
       node->get_parameter("translation_scale").as_double();
+  config.rotation_scale = node->get_parameter("rotation_scale").as_double();
   const auto rpy = node->get_parameter("vr_to_world_rpy_deg").as_double_array();
   if (rpy.size() != 3u) {
     throw std::invalid_argument("vr_to_world_rpy_deg must contain 3 values");
@@ -139,6 +140,7 @@ class IsaacVrControlNode : public rclcpp::Node {
     declare_parameter<std::vector<double>>("vr_to_world_rpy_deg",
                                            {90.0, 0.0, -90.0});
     declare_parameter<double>("translation_scale", 1.0);
+    declare_parameter<double>("rotation_scale", 1.0);
     declare_parameter<double>("gripper_closed_position", 0.0);
     declare_parameter<double>("gripper_open_position", 0.85);
     declare_parameter<double>("gripper_open_snap_trigger", 0.05);

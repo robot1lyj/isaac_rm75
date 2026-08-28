@@ -52,8 +52,9 @@ python3 scripts/validate_rm75_scout_curling_scene_v002.py \
   friction 均为 `0.0095`，并非固定或高摩擦物体；
 - 把手碰撞材料 static/dynamic friction 为 `0.60/0.45`，四个活动夹指材料为 `0.80/0.60`；
 - OmniPicker 与 D405 支架属于末端组件，不能创建第二个 articulation root。
-- 采集 runtime 把七轴 position drive 覆盖为 stiffness/damping `4000/40`，保留 USD 的
-  `10~60 N·m` effort limits；源 USD 仍是 `600000/60000`，不要在 GUI 中回写该覆盖值。
+- 采集 runtime 按肩/肘/腕覆盖 stiffness/damping 为 `3000/50`、`2000/35`、`1200/12`，
+  PhysX 关节速度上限为 `2.0/2.0/2.5 rad/s`，并保留 USD 的 `10~60 N·m` effort limits；
+  源 USD 仍是 `600000/60000`，不要在 GUI 中回写该覆盖值。
 
 规划模型位于 `models/rm75_scout_planning/`。USD、URDF 的
 `scout_to_rm75_mount` 和 `planning_scene.json` 必须同步表达 `+0.05 m`；底盘/支架使用
@@ -152,9 +153,10 @@ origin 配置 Quest 浏览器可信例外。
   `+X/-Y/+Z`。退出再进入 VR 会重新标定 yaw。
 - 超时/未连接：锁存最后末端目标并进入 PAUSED，不 reset；不用测量值连续反写目标。七轴 D-IK 的冗余自由度通过
   Jacobian 零空间姿态正则趋向 `work_ready`，不能用相对零动作代替持位。
-- 响应：mapper `translation_scale=1.0`，即手柄增量与目标增量 1:1；每次 Grip 以实测 EEF
-  重锚，目标领先窗口为 `0.08 m / 0.30 rad`。窗口随 EEF 移动，不是固定工作球；超出窗口
-  的高速/不可达增量丢弃，不积累成远端绝对目标。
+- 响应：mapper 平移/旋转 scale 均为 `1.5`，正常帧不做 EMA；每次 Grip 以实测 EEF 重锚，
+  目标领先窗口为 `0.08 m / 0.30 rad`。窗口随 EEF 移动，不是固定工作球；超出物理跟随能力
+  的增量不会积累成远端不可达目标。为防长期下压穿过冰面，仅保留任务地面净空下限
+  `EEF z >= -0.055 m`（`base_footprint`），它不是球形工作区。
 - 回放与 live 输入都不主动降速；完整状态诊断为 5 Hz，避免 GPU 逐项读回拖慢每步控制。
   当前正式回放门禁取已录轨迹前 50 s，后段极端下压不纳入。
 - 右 A：未来 Recorder 模式人工确认成功；当前 reset-only runtime 明确忽略，不导出、不 reset。
@@ -228,8 +230,9 @@ Quest 输入抖动使用原始信号录制/分析/回放，不先改关节刚度
 `outputs/vr_signals/`，不进 Git。
 
 VR runtime 的高速跟随档保持 USD 力矩上限不变，肩/肘/腕每步位置目标上限为
-`0.015/0.012/0.006 rad`，速度前馈目标上限依次为
-`0.55,0.48,0.40,0.40,0.30,0.30,0.30 rad/s`；position-priority IK damping 为 `0.03`，
+`0.015/0.012/0.008 rad`，速度前馈目标上限依次为
+`0.55,0.48,0.40,0.40,0.40,0.40,0.40 rad/s`；姿态 IK 步长上限为 `0.015 rad`，
+position-priority IK damping 为 `0.03`，
 GUI 每 4 个 physics step 渲染一次。不要把 USD 中历史高增益 `600000/60000` 直接搬进该
 runtime：本机实测 `600000/50000` 会让全部七轴持续触发力矩上限，末端反而更慢。
 

@@ -3,8 +3,8 @@
 1. **S0 场景**（完成）：v003、规划 URDF、5 cm 安装偏移和静态 validator 一致。
 2. **S0.5 相机**（完成样图）：场景 `720×640`、腕部 `225×225` 真实 RGB 与全局视角交叉验收。
 3. **S1 VR 离线**（完成）：协议、Grip 锚定、Trigger、A/B、WebSocket 和断流保护测试通过。
-4. **S2 VR live**（基本通过）：方向、Trigger 和低延迟 profile 已实测；1:1 scale 待随 reset
-   路径复测。
+4. **S2 VR live**（基本通过）：方向、Trigger 已实测，1.5 倍平移/旋转的旧轨迹回放稳定；
+   待 Quest 复测跟手、腕部旋转和水平推石。
 5. **S3 manager/reset**（ROS live 完成，下一步 Quest）：自动加载/Play、单 writer、10 个 ROS B
    reset、15 cm 下行、断流无限持位、重连首个 B 和 Grip 重武装已通过；再实测 Quest B，
    之后补抓持/禁止碰撞校准。
