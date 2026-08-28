@@ -7,9 +7,11 @@
 - 产品：纯虚拟的固定 Scout Mini + RM75 + OmniPicker + D405 冰壶手柄操作环境，最终接入
   Isaac Lab Mimic；不开发真机或硬件后端。
 - 第一阶段：夹住冰壶把手并稳定保持；不推动、不抬起、不驱动 Scout。
-- 当前阶段：reset-only 的 15 cm ROS 下行、断流无限持位、Quest B/reset 已过；VRP1 同轨迹
+- 当前稳定基线提交：`f732842`。当前阶段：reset-only 的 15 cm ROS 下行、断流无限持位、
+  Quest B/reset 已过；VRP1 同轨迹
   前 50 s 的 1.5 倍版已稳定、无越限/乱甩，后 30 s 极端下压按用户决定放弃；现在做 Quest
-  跟手、腕部旋转和水平推石复验，通过后接 RecorderManager。未完成正式 HDF5 回放前不开展
+  跟手和腕部旋转复验；速度 IK 仅完成详细计划、尚未改代码，通过后接 RecorderManager。
+  未完成正式 HDF5 回放前不开展
   Mimic 生成。
 - 唯一运行基准：RTX 4060 Ti 8 GB，本机仓库 `/storage1t/isaac_sim`，镜像
   `fasim-isaac:5.1.0-rm75-lab232`。
