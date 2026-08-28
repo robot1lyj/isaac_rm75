@@ -38,7 +38,8 @@
 - VR 只允许最新 WebSocket 会话写控制帧；切换会话清锚并要求 Grip release。VR action 为
   60 Hz physics/每 4 步渲染；Grip 以实测 EEF 重锚并积分增量，目标领先 `0.08 m/0.30 rad`，
   无固定工作球。速度 IK 用目标 twist + 位姿反馈、平移优先 DLS、SVD 真实零空间和积分
-  `q_ref`，七轴统一限速 `1.0 rad/s`；同时写 position/velocity target，保留正常 drive gains。
+  `q_ref`，七轴统一限速 `1.0 rad/s`、腕部参考领先 `0.005 rad`；同时写 position/velocity
+  target，保留正常 drive gains。
   任务地面净空只限制 EEF `z>=-0.055 m`；门禁只取原轨迹前 50 s。
 - 采集速度 IK 锁存最后末端目标，并在 Jacobian 零空间趋向 `work_ready`；无 Quest 输入 10 s
   门禁为末端 `<0.5 mm`、任一臂关节 `<0.002 rad`，禁止相对零动作跟随重力漂移。

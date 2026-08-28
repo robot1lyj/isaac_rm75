@@ -232,7 +232,8 @@ Quest 输入抖动使用原始信号录制/分析/回放，不先改关节刚度
 
 VR runtime 直接使用速度 IK，不提供 position/velocity 模式开关。目标 twist 的线/角速度
 上限为 `0.35 m/s / 1.2 rad/s`，position-priority damping 为 `0.02`，七轴 `qdot` 统一
-限速 `1.0 rad/s`；每步积分 `q_ref`，同时写 position 与 velocity target。旧的
+限速 `1.0 rad/s`；腕部 `q_ref-q_measured` 最大领先误差为 `0.005 rad`，每步积分
+`q_ref` 并同时写 position 与 velocity target。旧的
 `12 mm/0.08 rad` 位置 IK 步裁剪已由既有 `0.08 m/0.30 rad` 目标领先边界取代。GUI 每 4 个
 physics step 渲染一次；保持 USD 力矩上限和正常分组 drive gains，不使用会持续触发力矩
 上限的 `600000/50000` 高增益。回退只通过 Git，以 `f732842` 为改造前基线。

@@ -439,9 +439,9 @@ def main() -> int:
         0.015,
         0.012,
         0.012,
-        0.008,
-        0.008,
-        0.008,
+        0.005,
+        0.005,
+        0.005,
     )
     cfg.actions.arm_action.control_dt_s = STEP_PERIOD_S
     cfg.actions.arm_action.joint_velocity_target_max_radps = (

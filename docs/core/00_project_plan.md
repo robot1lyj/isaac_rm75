@@ -30,7 +30,7 @@ ROS 2 适合承载实时遥操作与仿真控制接口；Recorder 和 Mimic 必�
 | S0 | v003 场景、5 cm 基座偏移、规划模型 | 已完成 | 静态校验、关节/Prim 契约一致 |
 | S0.5 | 场景相机 720×640、腕部 225×225 | 已完成人工样图 | 两张真实像素与全局视角交叉确认 |
 | S1 | VRP1、Grip/Trigger、A/B、超时保护 | 离线完成 | 协议和节点测试全过 |
-| S2 | 本机 Quest 遥操作 | 速度 IK headless 门禁完成 | 固定回放及 Quest 跟手/腕部复测 |
+| S2 | 本机 Quest 遥操作 | 速度 IK headless/前 50 s 回放完成 | Quest 跟手/腕部复测 |
 | S3 | 单环境 manager + B reset | ROS live 完成，Quest B 待复测 | 自动 Play、单 writer、无时限持位、B reset、Grip 重武装 |
 | S4 | Recorder 采集闭环 | 待实现 | A 成功落盘、B 丢弃、失败不清场、HDF5 可回放 |
 | S5 | 源示教 | 待采集 | 至少 10 条成功、逐条确定性回放 |
