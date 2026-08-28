@@ -122,8 +122,9 @@ def main() -> int:
         "PostureDifferentialInverseKinematicsActionCfg(",
         "BinaryJointPositionActionCfg(",
         "replicate_physics=False",
-        "ARM_CONTROL_STIFFNESS = 4000.0",
-        "ARM_CONTROL_DAMPING = 40.0",
+        "ARM_SHOULDER_STIFFNESS = 3000.0",
+        "ARM_ELBOW_STIFFNESS = 2000.0",
+        "ARM_WRIST_STIFFNESS = 1200.0",
         'prim_path="{ENV_REGEX_NS}/Task/RM75Mount/RM75/link[1-7]"',
         "reset_scene_to_default",
         "gripper_joint\": 0.85",
@@ -140,7 +141,7 @@ def main() -> int:
         "nullspace_posture_delta(",
         "limit_joint_position_target(",
         "posture_gain: float = 0.5",
-        "joint_target_max_step_rad: float = 0.08",
+        "joint_target_max_step_rad: float | tuple[float, ...] = 0.08",
     ):
         if token not in posture_action:
             raise SystemExit(

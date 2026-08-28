@@ -2,7 +2,7 @@
 """Run the RM75 Isaac Lab environment as the sole VR/reset robot writer.
 
 This is intentionally a reset-only collection runtime.  It owns stage load,
-simulation play, fixed work-ready reset, synchronous 20 Hz actions, and the
+simulation play, fixed work-ready reset, synchronous 60 Hz VR control, and the
 future RecorderManager boundary.  The normal Mink/trajectory control stack
 must not run at the same time.
 """
@@ -52,12 +52,14 @@ DEFAULT_SCENE = (
     ROOT / "outputs/gui_assembly/RM75_scout_curling_scene_v003.usd"
 )
 FIXED_SEED = 20260826
-STEP_PERIOD_S = 0.05
+VR_CONTROL_HZ = 60
+STEP_PERIOD_S = 1.0 / VR_CONTROL_HZ
 INPUT_TIMEOUT_S = 0.25
-MAX_POSITION_ACTION_M = 0.03
-MAX_ROTATION_ACTION_RAD = 0.20
-IDLE_HOLD_STEPS = 200
-NO_AUTO_RESET_STEPS = 700
+MAX_POSITION_ACTION_M = 0.012
+MAX_ROTATION_ACTION_RAD = 0.08
+STATUS_PERIOD_S = 0.05
+IDLE_HOLD_STEPS = 10 * VR_CONTROL_HZ
+NO_AUTO_RESET_STEPS = 35 * VR_CONTROL_HZ
 IDLE_EEF_DRIFT_LIMIT_M = 5.0e-4
 IDLE_JOINT_DRIFT_LIMIT_RAD = 2.0e-3
 RESET_ERROR_LIMITS = {
@@ -191,6 +193,7 @@ def main() -> int:
         CONTRACT,
         GripRearmGate,
         OperatorEventLatch,
+        rotate_pose_action,
         target_pose_to_action,
     )
     import rm75_curling_mimic.tasks  # noqa: F401
@@ -350,6 +353,12 @@ def main() -> int:
 
         current = env.get_robot_eef_pose(CONTRACT.eef_name)
         command = target_pose_to_action(current, target_pose, gripper_action)
+        from isaaclab.utils.math import matrix_from_quat
+
+        root_rotation_w = matrix_from_quat(robot.data.root_quat_w)
+        command = rotate_pose_action(
+            command, root_rotation_w.transpose(-1, -2)
+        )
         command[:, :3] = _clamp_vector(
             command[:, :3], MAX_POSITION_ACTION_M, torch
         )
@@ -389,6 +398,25 @@ def main() -> int:
     cfg = Rm75CurlingHandleGraspMimicEnvCfg()
     cfg.scene.num_envs = 1
     cfg.sim.device = "cuda:0"
+    # The task dataset remains 20 Hz, while live VR execution runs at the
+    # 60 Hz physics rate. RecorderManager will retain every third step later.
+    cfg.decimation = 1
+    cfg.sim.render_interval = 3
+    cfg.actions.arm_action.controller.ik_params = {"lambda_val": 0.05}
+    cfg.actions.arm_action.posture_gain = 0.2
+    cfg.actions.arm_action.posture_max_step_rad = 0.004
+    cfg.actions.arm_action.min_rotation_step_rad = 0.001
+    cfg.actions.arm_action.max_rotation_step_rad = 0.01
+    cfg.actions.arm_action.rotation_priority_position_error_m = 0.04
+    cfg.actions.arm_action.joint_target_max_step_rad = (
+        0.015,
+        0.015,
+        0.012,
+        0.012,
+        0.006,
+        0.006,
+        0.006,
+    )
     # Manual teleoperation has no automatic episode boundary. Only the
     # operator B event resets this reset-only runtime; transport loss holds.
     cfg.terminations.time_out = None
@@ -402,10 +430,21 @@ def main() -> int:
     audit = ResetAudit()
     robot = env.scene["robot"]
     stone = env.scene["stone"]
-    from isaacsim.sensors.physics import _sensor
+    import omni.usd
 
-    contact_sensor_interface = _sensor.acquire_contact_sensor_interface()
-    link4_path = "/World/envs/env_0/Task/RM75Mount/RM75/link4"
+    stage = omni.usd.get_context().get_stage()
+    articulation_path = "/World/envs/env_0/Task/RM75Mount/RM75"
+    self_collision_values = []
+    for prim in stage.Traverse():
+        if not prim.GetPath().pathString.startswith(articulation_path):
+            continue
+        if prim.HasAttribute("physxArticulation:enabledSelfCollisions"):
+            value = prim.GetAttribute(
+                "physxArticulation:enabledSelfCollisions"
+            ).Get()
+            if value is not None:
+                self_collision_values.append(bool(value))
+    self_collisions_enabled = any(self_collision_values)
     reset_count = 0
     gripper_barrier = 0
     observation = None
@@ -416,7 +455,7 @@ def main() -> int:
         observation, _ = env.reset(seed=FIXED_SEED)
         hold_target = env.get_robot_eef_pose(CONTRACT.eef_name).detach().clone()
         open_gripper = torch.ones((1, 1), device=env.device)
-        for _ in range(4):
+        for _ in range(12):
             observation, _, _, _, _ = env.step(
                 pose_target_action(hold_target, open_gripper)
             )
@@ -679,6 +718,8 @@ def main() -> int:
         next_tick = time.monotonic()
         next_writer_check = next_tick
         last_status = 0.0
+        control_start = next_tick
+        control_steps = 0
         while APP.is_running():
             now = time.monotonic()
             operator_event = event_latch.pop()
@@ -731,6 +772,7 @@ def main() -> int:
                 hold_target,
             )
             observation, _, terminated, truncated, _ = env.step(action)
+            control_steps += 1
             bridge.publish_eef(observation)
             if bool(torch.any(terminated)) or bool(torch.any(truncated)):
                 raise RuntimeError(
@@ -744,7 +786,7 @@ def main() -> int:
                         f"external articulation writers appeared during collection: {writers}"
                     )
                 next_writer_check = now + 1.0
-            if now - last_status >= 0.5:
+            if now - last_status >= STATUS_PERIOD_S:
                 arm_joint_positions = {
                     name: float(robot.data.joint_pos[0, index])
                     for index, name in enumerate(robot.joint_names)
@@ -761,6 +803,11 @@ def main() -> int:
                         arm_action_term._joint_names, arm_action_term._joint_ids
                     )
                 }
+                arm_joint_velocities = {
+                    name: float(robot.data.joint_vel[0, index])
+                    for index, name in enumerate(robot.joint_names)
+                    if name.startswith("joint") and name[5:].isdigit()
+                }
                 arm_contact = env.scene["arm_contact"]
                 finger_contacts = {
                     "left": env.scene["left_finger_contact"],
@@ -775,29 +822,14 @@ def main() -> int:
                         ),
                     )
                 }
-                link4_raw_contacts = contact_sensor_interface.get_rigid_body_raw_data(
-                    link4_path
-                )
-                link4_contact_pairs = sorted(
-                    {
-                        "{} <-> {}".format(
-                            contact_sensor_interface.decode_body_name(
-                                int(contact["body0"])
-                            ),
-                            contact_sensor_interface.decode_body_name(
-                                int(contact["body1"])
-                            ),
-                        )
-                        for contact in link4_raw_contacts
-                    }
-                )
                 jacobian_singular_values = torch.linalg.svdvals(
                     arm_action_term._compute_frame_jacobian()
                 )[0]
+                current_eef = env.get_robot_eef_pose(CONTRACT.eef_name)
                 target_error_m = float(
                     torch.linalg.vector_norm(
                         hold_target[:, :3, 3]
-                        - env.get_robot_eef_pose(CONTRACT.eef_name)[:, :3, 3],
+                        - current_eef[:, :3, 3],
                         dim=-1,
                     ).max()
                 )
@@ -813,6 +845,7 @@ def main() -> int:
                         "arm_joint_pos_rad": arm_joint_positions,
                         "arm_joint_target_rad": arm_joint_targets,
                         "arm_joint_effort_nm": arm_joint_efforts,
+                        "arm_joint_velocity_radps": arm_joint_velocities,
                         "arm_contact_force_n": arm_contact_forces,
                         "finger_contact_force_n": {
                             side: float(
@@ -826,8 +859,17 @@ def main() -> int:
                         "stone_linear_velocity_w_mps": [
                             float(value) for value in stone.data.root_lin_vel_w[0]
                         ],
-                        "link4_contact_pairs": sorted(link4_contact_pairs),
                         "eef_target_error_m": target_error_m,
+                        "eef_position_base_m": [
+                            float(value) for value in current_eef[0, :3, 3]
+                        ],
+                        "eef_target_position_base_m": [
+                            float(value) for value in hold_target[0, :3, 3]
+                        ],
+                        "self_collisions_enabled": self_collisions_enabled,
+                        "control_steps": control_steps,
+                        "control_effective_hz": control_steps
+                        / max(time.monotonic() - control_start, 1.0e-9),
                         "jacobian_min_singular": float(
                             jacobian_singular_values.min()
                         ),

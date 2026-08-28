@@ -12,6 +12,8 @@ from rm75_curling_mimic import GripRearmGate  # noqa: E402
 from rm75_curling_mimic.action_codec import (  # noqa: E402
     limit_joint_position_target,
     nullspace_posture_delta,
+    position_priority_ik_delta,
+    rotate_pose_action,
 )
 
 
@@ -47,6 +49,19 @@ class GripRearmGateTest(unittest.TestCase):
         gate.reset(last_sequence=0)
         with self.assertRaises(ValueError):
             gate.observe(grip_active=False, sequence=-1)
+
+
+class PoseActionFrameTest(unittest.TestCase):
+    def test_rotates_both_spatial_vectors_and_preserves_gripper(self):
+        rotation = torch.diag(torch.tensor([1.0, -1.0, -1.0])).unsqueeze(0)
+        action = torch.tensor([[0.1, 0.2, -0.3, 0.4, -0.5, 0.6, -1.0]])
+        rotated = rotate_pose_action(action, rotation)
+        self.assertTrue(
+            torch.allclose(
+                rotated,
+                torch.tensor([[0.1, -0.2, 0.3, 0.4, 0.5, -0.6, -1.0]]),
+            )
+        )
 
 
 class NullspacePostureTest(unittest.TestCase):
@@ -96,6 +111,84 @@ class JointPositionTargetLimiterTest(unittest.TestCase):
         self.assertTrue(torch.all(limited <= limits[..., 1] - 0.03 + 1.0e-6))
         self.assertTrue(torch.all(limited >= limits[..., 0] + 0.03 - 1.0e-6))
         self.assertAlmostEqual(float(limited[0, 2]), -0.2, places=6)
+
+    def test_supports_per_joint_step_limits(self):
+        current = torch.zeros((1, 3))
+        candidate = torch.ones((1, 3))
+        limits = torch.tensor([[[-2.0, 2.0], [-2.0, 2.0], [-2.0, 2.0]]])
+        limited = limit_joint_position_target(
+            candidate,
+            current,
+            limits,
+            max_step_rad=(0.01, 0.02, 0.03),
+            limit_margin_rad=0.0,
+        )
+        self.assertTrue(
+            torch.allclose(limited, torch.tensor([[0.01, 0.01, 0.01]]))
+        )
+
+    def test_rejects_wrong_per_joint_step_shape(self):
+        with self.assertRaises(ValueError):
+            limit_joint_position_target(
+                torch.zeros((1, 3)),
+                torch.zeros((1, 3)),
+                torch.tensor([[[-1.0, 1.0], [-1.0, 1.0], [-1.0, 1.0]]]),
+                max_step_rad=(0.01, 0.02),
+                limit_margin_rad=0.0,
+            )
+
+
+class PositionPriorityIkTest(unittest.TestCase):
+    def test_translation_is_not_disturbed_by_rotation_task(self):
+        jacobian = torch.zeros((1, 6, 7), dtype=torch.float64)
+        jacobian[0, :3, :3] = torch.eye(3, dtype=torch.float64)
+        jacobian[0, 3:, :3] = torch.eye(3, dtype=torch.float64)
+        jacobian[0, 3:, 3:6] = torch.eye(3, dtype=torch.float64)
+        delta = position_priority_ik_delta(
+            jacobian,
+            torch.tensor([[0.01, -0.02, -0.03]], dtype=torch.float64),
+            torch.tensor([[0.4, 0.3, -0.2]], dtype=torch.float64),
+            position_damping=1.0e-4,
+            rotation_damping=1.0e-4,
+            max_position_step_m=0.1,
+            max_rotation_step_rad=1.0,
+        )
+        translated = (jacobian[:, :3] @ delta.unsqueeze(-1)).squeeze(-1)
+        self.assertTrue(
+            torch.allclose(
+                translated,
+                torch.tensor([[0.01, -0.02, -0.03]], dtype=torch.float64),
+                atol=1.0e-6,
+            )
+        )
+
+    def test_singular_jacobian_remains_finite_and_step_bounded(self):
+        delta = position_priority_ik_delta(
+            torch.zeros((1, 6, 7)),
+            torch.ones((1, 3)),
+            torch.ones((1, 3)),
+            position_damping=0.02,
+            rotation_damping=0.05,
+            max_position_step_m=0.012,
+            max_rotation_step_rad=0.04,
+        )
+        self.assertTrue(torch.all(torch.isfinite(delta)))
+        self.assertTrue(torch.allclose(delta, torch.zeros_like(delta)))
+
+    def test_accepts_per_environment_rotation_step(self):
+        jacobian = torch.zeros((2, 6, 7))
+        jacobian[:, :6, :6] = torch.eye(6).expand(2, -1, -1)
+        delta = position_priority_ik_delta(
+            jacobian,
+            torch.zeros((2, 3)),
+            torch.ones((2, 3)),
+            position_damping=0.02,
+            rotation_damping=0.05,
+            max_position_step_m=0.012,
+            max_rotation_step_rad=torch.tensor([0.001, 0.01]),
+        )
+        rotation_motion = torch.linalg.vector_norm(delta[:, 3:6], dim=-1)
+        self.assertLess(float(rotation_motion[0]), float(rotation_motion[1]))
 
 
 if __name__ == "__main__":

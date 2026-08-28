@@ -62,10 +62,10 @@ mux、target adapter 或 trajectory backend。项目沿用参考实现的 HTTP�
 7. 按 B：机械臂、夹爪和冰壶必须回到固定初始状态。保持 Grip 不松时机器人不得立即续动；
    松开一次再重新按下后才能建立新锚并开始下一轮。
 
-## 4. 录制抖动复现信号
+## 4. 录制与回放回归
 
-B 已通过 Quest 验收。机械臂抖动不得先靠提高 stiffness 掩盖；先在 Isaac 和 VR 栈都运行时，
-另开终端执行：
+B 已通过 Quest 验收。当前分层 IK 修复已经用固定原始轨迹回放；新 Quest live 若再次出现
+抖动，先在 Isaac 和 VR 栈都运行时另开终端执行：
 
 ```bash
 cd /storage1t/isaac_sim
@@ -91,7 +91,9 @@ cd /storage1t/isaac_sim
 
 分析会分别给出 Grip 按住/松开时的相邻帧位置、旋转步长和收包间隔。若静止段原始输入就有
 尖峰，处理 Quest 追踪/滤波；若原始信号平稳而原序列回放仍抖，继续查 mapper、D-IK 和
-PhysX drive。需要复现时先让机械臂远离冰壶，再执行：
+PhysX drive。`runtime.eef_actual_step` 用于发现实际跳变，`eef_follow_direction` 比较目标与
+实际增量方向；回放含反向操作时还要按同一动作段比较，不能把整段零时延相关性当作唯一
+结论。需要复现时先让机械臂远离冰壶，再执行：
 
 ```bash
 ./scripts/run_vr_signal_tool.sh replay \

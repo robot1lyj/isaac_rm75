@@ -8,6 +8,115 @@ import torch
 ACTION_DIM = 7
 
 
+def rotate_pose_action(
+    action: torch.Tensor, rotation: torch.Tensor
+) -> torch.Tensor:
+    """Rotate translation and axis-angle vectors while preserving gripper."""
+
+    action = torch.as_tensor(action)
+    rotation = torch.as_tensor(
+        rotation, dtype=action.dtype, device=action.device
+    )
+    if action.shape[-1] != ACTION_DIM:
+        raise ValueError(f"action must end in shape ({ACTION_DIM},)")
+    if rotation.shape != action.shape[:-1] + (3, 3):
+        raise ValueError("rotation must have shape action.shape[:-1] + (3, 3)")
+    result = action.clone()
+    result[..., :3] = (
+        rotation @ action[..., :3].unsqueeze(-1)
+    ).squeeze(-1)
+    result[..., 3:6] = (
+        rotation @ action[..., 3:6].unsqueeze(-1)
+    ).squeeze(-1)
+    return result
+
+
+def _clamp_vector_norm(
+    value: torch.Tensor, max_norm: float | torch.Tensor
+) -> torch.Tensor:
+    max_norm = torch.as_tensor(
+        max_norm, dtype=value.dtype, device=value.device
+    )
+    if not bool(torch.all(torch.isfinite(max_norm))) or bool(
+        torch.any(max_norm <= 0.0)
+    ):
+        raise ValueError("max_norm must be positive")
+    norm = torch.linalg.vector_norm(value, dim=-1, keepdim=True)
+    while max_norm.ndim < norm.ndim:
+        max_norm = max_norm.unsqueeze(-1)
+    scale = torch.clamp(max_norm / torch.clamp(norm, min=1.0e-12), max=1.0)
+    return value * scale
+
+
+def _damped_pseudo_inverse(jacobian: torch.Tensor, damping: float) -> torch.Tensor:
+    if damping <= 0.0:
+        raise ValueError("damping must be positive")
+    task_dim = jacobian.shape[-2]
+    identity = torch.eye(
+        task_dim, dtype=jacobian.dtype, device=jacobian.device
+    ).expand(jacobian.shape[0], -1, -1)
+    jacobian_t = jacobian.transpose(-1, -2)
+    return jacobian_t @ torch.linalg.solve(
+        jacobian @ jacobian_t + damping * damping * identity,
+        identity,
+    )
+
+
+def position_priority_ik_delta(
+    jacobian: torch.Tensor,
+    position_error: torch.Tensor,
+    rotation_error: torch.Tensor,
+    *,
+    position_damping: float,
+    rotation_damping: float,
+    max_position_step_m: float,
+    max_rotation_step_rad: float | torch.Tensor,
+) -> torch.Tensor:
+    """Solve translation first and orientation only in its remaining nullspace."""
+
+    jacobian = torch.as_tensor(jacobian)
+    position_error = torch.as_tensor(
+        position_error, dtype=jacobian.dtype, device=jacobian.device
+    )
+    rotation_error = torch.as_tensor(
+        rotation_error, dtype=jacobian.dtype, device=jacobian.device
+    )
+    if jacobian.ndim != 3 or jacobian.shape[-2] != 6:
+        raise ValueError("jacobian must have shape (N, 6, J)")
+    if position_error.shape != jacobian.shape[:1] + (3,):
+        raise ValueError("position_error must have shape (N, 3)")
+    if rotation_error.shape != position_error.shape:
+        raise ValueError("rotation_error must have shape (N, 3)")
+
+    position_error = _clamp_vector_norm(position_error, max_position_step_m)
+    rotation_error = _clamp_vector_norm(rotation_error, max_rotation_step_rad)
+    position_jacobian = jacobian[:, :3]
+    rotation_jacobian = jacobian[:, 3:]
+    position_inverse = _damped_pseudo_inverse(
+        position_jacobian, position_damping
+    )
+    position_delta = (
+        position_inverse @ position_error.unsqueeze(-1)
+    ).squeeze(-1)
+
+    joint_count = jacobian.shape[-1]
+    identity = torch.eye(
+        joint_count, dtype=jacobian.dtype, device=jacobian.device
+    ).expand(jacobian.shape[0], -1, -1)
+    position_nullspace = identity - position_inverse @ position_jacobian
+    secondary_jacobian = rotation_jacobian @ position_nullspace
+    rotation_residual = rotation_error - (
+        rotation_jacobian @ position_delta.unsqueeze(-1)
+    ).squeeze(-1)
+    rotation_delta = (
+        _damped_pseudo_inverse(secondary_jacobian, rotation_damping)
+        @ rotation_residual.unsqueeze(-1)
+    ).squeeze(-1)
+    return position_delta + (
+        position_nullspace @ rotation_delta.unsqueeze(-1)
+    ).squeeze(-1)
+
+
 def _check_pose(pose: torch.Tensor, name: str) -> torch.Tensor:
     value = torch.as_tensor(pose)
     if value.shape[-2:] != (4, 4):
@@ -63,7 +172,7 @@ def limit_joint_position_target(
     current: torch.Tensor,
     soft_limits: torch.Tensor,
     *,
-    max_step_rad: float,
+    max_step_rad: float | tuple[float, ...] | torch.Tensor,
     limit_margin_rad: float,
 ) -> torch.Tensor:
     """Bound an IK target to finite, joint-safe, per-control-step motion."""
@@ -79,19 +188,25 @@ def limit_joint_position_target(
         raise ValueError("candidate and current must have the same shape")
     if soft_limits.shape != candidate.shape + (2,):
         raise ValueError("soft_limits must have shape candidate.shape + (2,)")
-    if max_step_rad <= 0.0:
-        raise ValueError("max_step_rad must be positive")
+    max_step = torch.as_tensor(
+        max_step_rad, dtype=candidate.dtype, device=candidate.device
+    )
+    if max_step.ndim > 1 or (
+        max_step.ndim == 1 and max_step.shape[0] != candidate.shape[-1]
+    ):
+        raise ValueError("max_step_rad must be scalar or match the joint dimension")
+    if not bool(torch.all(torch.isfinite(max_step))) or bool(torch.any(max_step <= 0.0)):
+        raise ValueError("max_step_rad must be finite and positive")
     if limit_margin_rad < 0.0:
         raise ValueError("limit_margin_rad must be non-negative")
     lower = soft_limits[..., 0] + limit_margin_rad
     upper = soft_limits[..., 1] - limit_margin_rad
     finite_candidate = torch.where(torch.isfinite(candidate), candidate, current)
     bounded_candidate = torch.maximum(torch.minimum(finite_candidate, upper), lower)
-    return current + torch.clamp(
-        bounded_candidate - current,
-        min=-max_step_rad,
-        max=max_step_rad,
-    )
+    delta = bounded_candidate - current
+    ratios = max_step / torch.clamp(torch.abs(delta), min=1.0e-12)
+    step_scale = torch.clamp(torch.amin(ratios, dim=-1, keepdim=True), max=1.0)
+    return current + delta * step_scale
 
 
 def _skew(axis_angle: torch.Tensor) -> torch.Tensor:

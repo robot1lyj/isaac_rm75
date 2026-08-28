@@ -190,6 +190,8 @@ def analyze_runtime_statuses(statuses: list[tuple[int, dict]]) -> dict:
 
     stone_positions = vectors("stone_position_w_m")
     stone_velocities = vectors("stone_linear_velocity_w_mps")
+    eef_positions = vectors("eef_position_base_m")
+    eef_targets = vectors("eef_target_position_base_m")
     first_position = stone_positions[0] if stone_positions else None
     displacements_mm = (
         [
@@ -206,6 +208,17 @@ def analyze_runtime_statuses(statuses: list[tuple[int, dict]]) -> dict:
     finger_forces = []
     arm_forces = []
     target_errors = []
+    saturated_joint_counts = []
+    joint_speed_samples = []
+    effort_limits = {
+        "joint1": 60.0,
+        "joint2": 60.0,
+        "joint3": 30.0,
+        "joint4": 30.0,
+        "joint5": 10.0,
+        "joint6": 10.0,
+        "joint7": 10.0,
+    }
     for _, status in statuses:
         finger = status.get("finger_contact_force_n")
         if isinstance(finger, dict):
@@ -220,6 +233,77 @@ def analyze_runtime_statuses(statuses: list[tuple[int, dict]]) -> dict:
         target_error = status.get("eef_target_error_m")
         if isinstance(target_error, (int, float)):
             target_errors.append(float(target_error))
+        efforts = status.get("arm_joint_effort_nm")
+        if isinstance(efforts, dict):
+            saturated_joint_counts.append(
+                sum(
+                    isinstance(efforts.get(name), (int, float))
+                    and abs(float(efforts[name])) >= 0.99 * limit
+                    for name, limit in effort_limits.items()
+                )
+            )
+        velocities = status.get("arm_joint_velocity_radps")
+        if isinstance(velocities, dict):
+            joint_speed_samples.extend(
+                abs(float(value))
+                for value in velocities.values()
+                if isinstance(value, (int, float))
+            )
+
+    def pose_step_metrics(values: list[tuple[float, ...]]) -> dict:
+        steps_mm = [
+            1000.0 * math.dist(previous, current)
+            for previous, current in zip(values, values[1:])
+        ]
+        return {
+            "p95_mm": _percentile(steps_mm, 0.95),
+            "max_mm": max(steps_mm) if steps_mm else None,
+        }
+
+    follow_cosines = []
+    for (_, previous), (_, current) in zip(statuses, statuses[1:]):
+        if not previous.get("grip_active") or not current.get("grip_active"):
+            continue
+        previous_eef = previous.get("eef_position_base_m")
+        current_eef = current.get("eef_position_base_m")
+        previous_target = previous.get("eef_target_position_base_m")
+        current_target = current.get("eef_target_position_base_m")
+        if not all(
+            isinstance(value, list) and len(value) == 3
+            for value in (
+                previous_eef,
+                current_eef,
+                previous_target,
+                current_target,
+            )
+        ):
+            continue
+        actual_delta = tuple(
+            float(b) - float(a) for a, b in zip(previous_eef, current_eef)
+        )
+        target_delta = tuple(
+            float(b) - float(a)
+            for a, b in zip(previous_target, current_target)
+        )
+        actual_norm = math.sqrt(sum(value * value for value in actual_delta))
+        target_norm = math.sqrt(sum(value * value for value in target_delta))
+        if actual_norm < 1.0e-5 or target_norm < 1.0e-5 or target_norm > 0.08:
+            continue
+        follow_cosines.append(
+            sum(a * b for a, b in zip(actual_delta, target_delta))
+            / (actual_norm * target_norm)
+        )
+
+    self_collision_values = {
+        bool(status["self_collisions_enabled"])
+        for _, status in statuses
+        if isinstance(status.get("self_collisions_enabled"), bool)
+    }
+    control_hz_values = [
+        float(status["control_effective_hz"])
+        for _, status in statuses
+        if isinstance(status.get("control_effective_hz"), (int, float))
+    ]
     return {
         "samples": len(statuses),
         "stone_max_displacement_mm": max(displacements_mm) if displacements_mm else None,
@@ -229,6 +313,27 @@ def analyze_runtime_statuses(statuses: list[tuple[int, dict]]) -> dict:
         "eef_target_error_max_mm": (
             1000.0 * max(target_errors) if target_errors else None
         ),
+        "eef_actual_step": pose_step_metrics(eef_positions),
+        "eef_target_step": pose_step_metrics(eef_targets),
+        "effort_saturated_samples": sum(value > 0 for value in saturated_joint_counts),
+        "max_saturated_joints": max(saturated_joint_counts) if saturated_joint_counts else None,
+        "joint_speed_max_radps": max(joint_speed_samples) if joint_speed_samples else None,
+        "self_collisions_enabled": (
+            next(iter(self_collision_values)) if len(self_collision_values) == 1 else None
+        ),
+        "control_effective_hz_last": (
+            control_hz_values[-1] if control_hz_values else None
+        ),
+        "eef_follow_direction": {
+            "samples": len(follow_cosines),
+            "cosine_p50": _percentile(follow_cosines, 0.5),
+            "positive_fraction": (
+                sum(value > 0.0 for value in follow_cosines)
+                / len(follow_cosines)
+                if follow_cosines
+                else None
+            ),
+        },
     }
 
 
@@ -382,6 +487,15 @@ def _release_frame(payload: bytes) -> bytes:
 
 def replay_capture(args: argparse.Namespace) -> int:
     _, frames = load_capture(args.input)
+    start_ns = int(args.start_s * 1.0e9)
+    end_ns = start_ns + int(args.duration * 1.0e9) if args.duration > 0 else None
+    frames = [
+        (dt_ns, payload)
+        for dt_ns, payload in frames
+        if dt_ns >= start_ns and (end_ns is None or dt_ns < end_ns)
+    ]
+    if not frames:
+        raise ValueError("selected replay interval contains no frames")
     sock = _connect_websocket(args.host, args.port)
     try:
         release = _release_frame(frames[0][1])
@@ -412,6 +526,8 @@ def replay_capture(args: argparse.Namespace) -> int:
                 "host": args.host,
                 "port": args.port,
                 "speed": args.speed,
+                "start_s": args.start_s,
+                "duration_s": args.duration,
                 "buttons_included": args.include_buttons,
             },
             sort_keys=True,
@@ -436,6 +552,8 @@ def build_parser() -> argparse.ArgumentParser:
     replay.add_argument("--host", default="127.0.0.1")
     replay.add_argument("--port", type=int, default=8443)
     replay.add_argument("--speed", type=float, default=1.0)
+    replay.add_argument("--start-s", type=float, default=0.0)
+    replay.add_argument("--duration", type=float, default=0.0)
     replay.add_argument("--include-buttons", action="store_true")
     return parser
 
@@ -449,6 +567,8 @@ def main() -> int:
         parser.error("--wait-timeout must be non-negative")
     if getattr(args, "speed", 1.0) <= 0:
         parser.error("--speed must be positive")
+    if getattr(args, "start_s", 0.0) < 0 or getattr(args, "duration", 0.0) < 0:
+        parser.error("--start-s and --duration must be non-negative")
     if args.command == "record":
         return record_capture(args)
     if args.command == "analyze":

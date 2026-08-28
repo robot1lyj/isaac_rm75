@@ -13,8 +13,13 @@ from isaaclab.envs.mdp.actions.task_space_actions import (
     DifferentialInverseKinematicsAction,
 )
 from isaaclab.utils import configclass
+from isaaclab.utils.math import compute_pose_error
 
-from ...action_codec import limit_joint_position_target, nullspace_posture_delta
+from ...action_codec import (
+    limit_joint_position_target,
+    nullspace_posture_delta,
+    position_priority_ik_delta,
+)
 
 
 class PostureDifferentialInverseKinematicsAction(
@@ -25,6 +30,14 @@ class PostureDifferentialInverseKinematicsAction(
     cfg: "PostureDifferentialInverseKinematicsActionCfg"
 
     def __init__(self, cfg, env):
+        if not 0.0 < cfg.min_rotation_step_rad <= cfg.max_rotation_step_rad:
+            raise ValueError(
+                "rotation step limits must satisfy 0 < min <= max"
+            )
+        if cfg.rotation_priority_position_error_m <= 0.0:
+            raise ValueError(
+                "rotation_priority_position_error_m must be positive"
+            )
         super().__init__(cfg, env)
         self._posture_target = self._asset.data.default_joint_pos[
             :, self._joint_ids
@@ -53,8 +66,35 @@ class PostureDifferentialInverseKinematicsAction(
         joint_pos = self._asset.data.joint_pos[:, self._joint_ids]
         if ee_quat_curr.norm() != 0:
             jacobian = self._compute_frame_jacobian()
-            joint_pos_des = self._ik_controller.compute(
-                ee_pos_curr, ee_quat_curr, jacobian, joint_pos
+            position_error, rotation_error = compute_pose_error(
+                ee_pos_curr,
+                ee_quat_curr,
+                self._ik_controller.ee_pos_des,
+                self._ik_controller.ee_quat_des,
+                rot_error_type="axis_angle",
+            )
+            position_error_norm = torch.linalg.vector_norm(
+                position_error, dim=-1
+            )
+            rotation_priority = torch.clamp(
+                1.0
+                - position_error_norm
+                / self.cfg.rotation_priority_position_error_m,
+                min=0.0,
+                max=1.0,
+            )
+            rotation_step = self.cfg.min_rotation_step_rad + rotation_priority * (
+                self.cfg.max_rotation_step_rad
+                - self.cfg.min_rotation_step_rad
+            )
+            joint_pos_des = joint_pos + position_priority_ik_delta(
+                jacobian,
+                position_error,
+                rotation_error,
+                position_damping=self.cfg.position_damping,
+                rotation_damping=self.cfg.rotation_damping,
+                max_position_step_m=self.cfg.max_position_step_m,
+                max_rotation_step_rad=rotation_step,
             )
             joint_pos_des += nullspace_posture_delta(
                 jacobian,
@@ -85,5 +125,11 @@ class PostureDifferentialInverseKinematicsActionCfg(
     class_type: type = PostureDifferentialInverseKinematicsAction
     posture_gain: float = 0.5
     posture_max_step_rad: float = 0.02
-    joint_target_max_step_rad: float = 0.08
+    joint_target_max_step_rad: float | tuple[float, ...] = 0.08
     joint_limit_margin_rad: float = 0.03
+    position_damping: float = 0.02
+    rotation_damping: float = 0.05
+    max_position_step_m: float = 0.012
+    min_rotation_step_rad: float = 0.001
+    max_rotation_step_rad: float = 0.01
+    rotation_priority_position_error_m: float = 0.04

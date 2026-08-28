@@ -58,11 +58,15 @@ WORK_READY_RAD = {
     "wide3_joint": 0.0,
 }
 
-# The source USD's 600000/60000 gains saturated the physical 10--60 Nm effort
-# limits in the live downward gate.  This local runtime override was measured
-# on the 4060 Ti scene; the USD and its effort limits remain unchanged.
-ARM_CONTROL_STIFFNESS = 4000.0
-ARM_CONTROL_DAMPING = 40.0
+# Per-chain gains keep one target increment below each joint group's physical
+# effort range. A single 4000/40 pair saturated the 10 Nm wrist drives during
+# recorded VR descent even after joint-step limiting.
+ARM_SHOULDER_STIFFNESS = 3000.0
+ARM_SHOULDER_DAMPING = 50.0
+ARM_ELBOW_STIFFNESS = 2000.0
+ARM_ELBOW_DAMPING = 35.0
+ARM_WRIST_STIFFNESS = 1200.0
+ARM_WRIST_DAMPING = 12.0
 
 
 @configclass
@@ -87,10 +91,20 @@ class Rm75CurlingSceneCfg(InteractiveSceneCfg):
             joint_vel={".*": 0.0},
         ),
         actuators={
-            "arm": ImplicitActuatorCfg(
-                joint_names_expr=["joint[1-7]"],
-                stiffness=ARM_CONTROL_STIFFNESS,
-                damping=ARM_CONTROL_DAMPING,
+            "arm_shoulder": ImplicitActuatorCfg(
+                joint_names_expr=["joint[1-2]"],
+                stiffness=ARM_SHOULDER_STIFFNESS,
+                damping=ARM_SHOULDER_DAMPING,
+            ),
+            "arm_elbow": ImplicitActuatorCfg(
+                joint_names_expr=["joint[3-4]"],
+                stiffness=ARM_ELBOW_STIFFNESS,
+                damping=ARM_ELBOW_DAMPING,
+            ),
+            "arm_wrist": ImplicitActuatorCfg(
+                joint_names_expr=["joint[5-7]"],
+                stiffness=ARM_WRIST_STIFFNESS,
+                damping=ARM_WRIST_DAMPING,
             ),
             "gripper_drive": ImplicitActuatorCfg(
                 joint_names_expr=["gripper_joint"],
@@ -163,6 +177,7 @@ class ActionsCfg:
             command_type="pose",
             use_relative_mode=True,
             ik_method="dls",
+            ik_params={"lambda_val": 0.05},
         ),
         scale=1.0,
     )

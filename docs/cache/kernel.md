@@ -7,8 +7,8 @@
 - 产品：纯虚拟的固定 Scout Mini + RM75 + OmniPicker + D405 冰壶手柄操作环境，最终接入
   Isaac Lab Mimic；不开发真机或硬件后端。
 - 第一阶段：夹住冰壶把手并稳定保持；不推动、不抬起、不驱动 Scout。
-- 当前阶段：reset-only 的 15 cm ROS 下行、断流无限持位、Quest B/reset 已过；当前用 VRP1
-  原始录制/回放定位机械臂抖动，修复并通过 Quest live 后再接 RecorderManager。未完成正式
+- 当前阶段：reset-only 的 15 cm ROS 下行、断流无限持位、Quest B/reset 已过；VRP1 同轨迹
+  回放的抖动和反向增量已修复，等待一次 Quest live 复验后接 RecorderManager。未完成正式
   HDF5 回放前不开展 Mimic 生成。
 - 唯一运行基准：RTX 4060 Ti 8 GB，本机仓库 `/storage1t/isaac_sim`，镜像
   `fasim-isaac:5.1.0-rm75-lab232`。
@@ -32,8 +32,9 @@
   不用加 stiffness 掩盖 mapper/轨迹整形延迟。
 - VR 平移比例已固定 `1.0`；只有 B 触发固定 reset，松手/断流/等待无时限只 PAUSE 持位；
   reset 后必须新 Grip release→press 才能动作，重连复用旧 uint8 序号也不能吞首个 B。
-- VR 只允许最新 WebSocket 会话写控制帧；切换会话清锚并要求 Grip release。D-IK 七轴目标
-  受 soft-limit 与 `0.08 rad/20 Hz step` 限幅；人工 reset 审计告警但不退出。
+- VR 只允许最新 WebSocket 会话写控制帧；切换会话清锚并要求 Grip release。VR action 为
+  60 Hz physics/20 Hz render；平移优先 D-IK 依位置误差门控姿态，七轴联合增量保持方向后
+  按肩 `0.015`、肘 `0.012`、腕 `0.006 rad/step` 和 soft-limit 限制。
 - 采集 D-IK 锁存最后末端目标，并在 Jacobian 零空间趋向 `work_ready`；无 Quest 输入 10 s
   门禁为末端 `<0.5 mm`、任一臂关节 `<0.002 rad`，禁止相对零动作跟随重力漂移。
 - 采集：第一次右 Grip 开始；松 Grip 只停止运动；Trigger 控夹爪；右 B 放弃并 reset。

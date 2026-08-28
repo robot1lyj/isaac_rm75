@@ -8,6 +8,7 @@ from .action_codec import actions_to_gripper_actions
 from .action_codec import action_to_target_pose
 from .action_codec import limit_joint_position_target
 from .action_codec import nullspace_posture_delta
+from .action_codec import rotate_pose_action
 from .action_codec import target_pose_to_action
 from .contract import CONTRACT, GraspSuccessConfig, GraspSuccessTracker
 from .collection import (
@@ -43,6 +44,7 @@ __all__ = [
     "actions_to_gripper_actions",
     "limit_joint_position_target",
     "nullspace_posture_delta",
+    "rotate_pose_action",
     "target_pose_to_action",
     "validate_episode_data",
     "validate_episode_hdf5_attributes",

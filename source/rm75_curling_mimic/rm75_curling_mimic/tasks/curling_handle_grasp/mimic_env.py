@@ -10,7 +10,11 @@ import isaaclab.utils.math as PoseUtils
 from isaaclab.envs import ManagerBasedRLMimicEnv
 
 from ...action_codec import actions_to_gripper_actions as extract_gripper
-from ...action_codec import action_to_target_pose, target_pose_to_action
+from ...action_codec import (
+    action_to_target_pose,
+    rotate_pose_action,
+    target_pose_to_action,
+)
 from ...contract import CONTRACT
 
 
@@ -40,13 +44,21 @@ class Rm75CurlingHandleGraspMimicEnv(ManagerBasedRLMimicEnv):
         noise = None
         if action_noise_dict is not None:
             noise = action_noise_dict[CONTRACT.eef_name]
-        return target_pose_to_action(current, target, gripper, noise_scale=noise)
+        action = target_pose_to_action(current, target, gripper, noise_scale=noise)
+        root_rotation_w = PoseUtils.matrix_from_quat(
+            self.scene["robot"].data.root_quat_w[env_id]
+        )
+        return rotate_pose_action(action, root_rotation_w.transpose(-1, -2))
 
     def action_to_target_eef_pose(
         self, action: torch.Tensor
     ) -> dict[str, torch.Tensor]:
         current = self.get_robot_eef_pose(CONTRACT.eef_name, env_ids=None)
-        return {CONTRACT.eef_name: action_to_target_pose(current, action)}
+        root_rotation_w = PoseUtils.matrix_from_quat(
+            self.scene["robot"].data.root_quat_w
+        )
+        action_base = rotate_pose_action(action, root_rotation_w)
+        return {CONTRACT.eef_name: action_to_target_pose(current, action_base)}
 
     def actions_to_gripper_actions(
         self, actions: torch.Tensor
