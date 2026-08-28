@@ -8,8 +8,9 @@
   Isaac Lab Mimic；不开发真机或硬件后端。
 - 第一阶段：夹住冰壶把手并稳定保持；不推动、不抬起、不驱动 Scout。
 - 速度 IK 回退基线为 `f732842`，数学核提交为 `fd844f3`。唯一 runtime 已由速度 IK 接管并
-  通过静止、下行、35 s 持位和 B reset 门禁；下一步是同一 VRP1 前 50 s 原速回放与 Quest
-  跟手/腕部复验，通过后接 RecorderManager。后 30 s 极端下压按用户决定放弃。
+  通过静止、下行、35 s 持位、B reset 和同一 VRP1 前 50 s 原速回放；相对 `f732842` 的
+  全局/p50/p95 平移滞后改善 `47%/53%/30%`。下一步是 Quest 跟手/腕部人工复验，通过后接
+  RecorderManager。后 30 s 极端下压按用户决定放弃。
   未完成正式 HDF5 回放前不开展
   Mimic 生成。
 - 唯一运行基准：RTX 4060 Ti 8 GB，本机仓库 `/storage1t/isaac_sim`，镜像
