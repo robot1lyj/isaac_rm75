@@ -207,8 +207,8 @@
 
 - 状态：部分关闭；正式示教回放仍开放。
 - 已有：离线状态机、A/B latch、HDF5 schema 和临时重开单测。
-- 已完成：ROS A/B callback、20 Hz 门控 RecorderManager adapter、正式 flush/reopen/schema
-  校验；自动门禁确认 B 不增加 demo。
+- 已完成：ROS A/B callback、60 Hz 逐步 RecorderManager adapter、正式 flush/reopen/schema
+  校验和移动回放；自动门禁确认 B 不增加 demo。
 - 缺口：Quest A live 与正式示教确定性 replay。
 - 防复发：A 不能直接 reset；文件写入和重开校验失败时保留场景与 buffer。
 

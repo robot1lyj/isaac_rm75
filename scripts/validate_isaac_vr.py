@@ -276,7 +276,7 @@ def main() -> int:
         f"required_files={len(REQUIRED_SOURCE_FILES)} "
         f"mapped_pose={config['mapped_pose_topic']} websocket=8443 web=8080 "
         "episode_buttons=A-commit+B-reset translation_scale=2.0 "
-        "rotation_scale=2.0 reset_only_runtime=enabled"
+        "rotation_scale=2.0 collection_runtime=enabled"
     )
     return 0
 

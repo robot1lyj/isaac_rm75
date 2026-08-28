@@ -147,7 +147,7 @@ origin 配置 Quest 浏览器可信例外。
 ## 6. VR 与采集语义
 
 - 第一次右 Grip：当前 EEF 与手柄建立锚点并开始 episode。
-- 松 Grip：清锚、停止增量运动；不 reset、不结束 episode。
+- 松 Grip：清锚、停止增量运动；不 reset、不结束 episode，Recorder 继续写同步 hold step。
 - Trigger：开合 OmniPicker。
 - 坐标：进入 VR 时面对机器人 `+X`；向前/向右/向上分别映射为机器人
   `+X/-Y/+Z`。退出再进入 VR 会重新标定 yaw。
@@ -168,8 +168,9 @@ origin 配置 Quest 浏览器可信例外。
 - 采集 runtime 已关闭 `time_out` 和石体掉落自动 termination，没有 READY 或 episode
   时限。B 丢弃并 reset；A 只在已有采样的 RECORDING/PAUSED episode 中导出。
 
-动作是 `base_footprint` 下的相对末端 6D + 1D gripper；20 Hz action，每个 action 对应
-3 个 60 Hz PhysX step。正式 HDF5 由 RecorderManager 写入，具体字段见
+动作是 `base_footprint` 下的相对末端 6D + 1D gripper；60 Hz action 与 60 Hz PhysX
+逐步对应。速度 IK 有内部参考状态，不能事后丢掉两个控制步伪装成 20 Hz。正式 HDF5 由
+RecorderManager 写入，具体字段见
 `docs/core/04_collection_state_and_dataset.md`。
 
 ## 7. 测试命令
@@ -214,10 +215,20 @@ ACCEPT_EULA=Y ISAACSIM_GUI_MODE=headless RM75_AUTO_RECORD_STEPS=9 \
   ./scripts/run_rm75_vr_reset_runtime.sh
 ```
 
-放行标志是 `RM75_COLLECTION_RUNTIME_OK`：9 个 60 Hz 控制步必须写成 3 个 20 Hz sample，
+放行标志是 `RM75_COLLECTION_RUNTIME_OK`：9 个 60 Hz 控制步必须写成 9 个 sample，
 A 导出成功且重开校验通过，随后 B 放弃的第二个 episode 不得增加 demo。正式文件默认写到
 `outputs/datasets/rm75_curling_state_<timestamp>.hdf5`；可用 `RM75_DATASET_HOST` 指定
 `outputs/` 下尚不存在的新文件，绝不覆盖旧数据集。
+
+确定性回放刚生成的数据集：
+
+```bash
+ACCEPT_EULA=Y ./scripts/replay_rm75_collection.sh \
+  outputs/datasets/<file>.hdf5
+```
+
+放行标志是 `RM75_COLLECTION_REPLAY_OK`；逐步 pose/position 最大误差阈值 `0.01`，速度状态
+阈值 `0.02`。回放会恢复自定义速度 IK 的内部 controller state，不只恢复 PhysX scene。
 
 local runtime 运行后，可在同一容器用真实 ROS 话题验证 15 cm 下行、断流保持和重复 B：
 

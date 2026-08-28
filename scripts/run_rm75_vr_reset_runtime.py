@@ -2,7 +2,7 @@
 """Run the RM75 Isaac Lab environment as the sole VR collection writer.
 
 It owns stage load, simulation play, fixed work-ready reset, synchronous 60 Hz
-VR control, and the 20 Hz RecorderManager boundary.  The normal
+VR control, and the synchronous 60 Hz RecorderManager boundary.  The normal
 Mink/trajectory control stack must not run at the same time.
 """
 
@@ -221,6 +221,7 @@ def main() -> int:
 
     from rm75_curling_mimic import (
         CollectionEvent,
+        CollectionEffect,
         CollectionState,
         CollectionStateMachine,
         CONTRACT,
@@ -237,6 +238,7 @@ def main() -> int:
     )
     from rm75_curling_mimic.tasks.curling_handle_grasp.env_cfg import (
         Rm75CurlingHandleGraspMimicEnvCfg,
+        apply_vr_velocity_ik_profile,
     )
 
     event_latch = OperatorEventLatch()
@@ -455,46 +457,12 @@ def main() -> int:
     cfg = Rm75CurlingHandleGraspMimicEnvCfg()
     cfg.scene.num_envs = 1
     cfg.sim.device = "cuda:0"
-    # The task dataset remains 20 Hz, while live VR execution runs at the
-    # 60 Hz physics rate. RecorderManager will retain every third step later.
+    # Preserve every stateful velocity-IK action for deterministic replay.
     cfg.decimation = 1
     cfg.sim.render_interval = 4
-    cfg.actions.arm_action.controller.ik_params = {"lambda_val": 0.05}
-    cfg.actions.arm_action.posture_velocity_gain_s = 0.4
-    cfg.actions.arm_action.posture_max_velocity_radps = 0.36
-    cfg.actions.arm_action.posture_damping = 0.05
-    cfg.actions.arm_action.position_damping = 0.02
-    cfg.actions.arm_action.rotation_damping = 0.08
-    cfg.actions.arm_action.position_error_gain_s = 6.0
-    cfg.actions.arm_action.rotation_error_gain_s = 4.0
-    cfg.actions.arm_action.max_linear_velocity_mps = 0.50
-    cfg.actions.arm_action.max_angular_velocity_radps = 1.6
-    cfg.actions.arm_action.rotation_priority_position_error_m = 0.08
-    cfg.actions.arm_action.minimum_rotation_priority = 0.35
-    cfg.actions.arm_action.joint_reference_max_tracking_error_rad = (
-        0.018,
-        0.018,
-        0.014,
-        0.014,
-        0.0055,
-        0.0055,
-        0.0055,
-    )
-    cfg.actions.arm_action.control_dt_s = STEP_PERIOD_S
-    cfg.actions.arm_action.joint_velocity_target_max_radps = (
-        1.5,
-        1.5,
-        1.5,
-        1.5,
-        1.5,
-        1.5,
-        1.5,
-    )
-    cfg.actions.arm_action.joint_limit_margin_rad = 0.15
-    cfg.actions.arm_action.joint_limit_avoidance_influence_rad = 0.20
-    cfg.actions.arm_action.joint_limit_avoidance_max_velocity_radps = 0.12
+    apply_vr_velocity_ik_profile(cfg, control_dt_s=STEP_PERIOD_S)
     # Manual teleoperation has no automatic episode boundary. Only the
-    # operator B event resets this reset-only runtime; transport loss holds.
+    # Operator B resets this collection runtime; transport loss only holds.
     cfg.terminations.time_out = None
     cfg.terminations.stone_below_ground = None
     cfg.viewer.eye = (1.25, 1.10, 0.95)
@@ -506,13 +474,12 @@ def main() -> int:
     env = gym.make(CONTRACT.env_id, cfg=cfg, render_mode="human").unwrapped
     recorder = None
     if RECORDER_ENABLED:
-        if VR_CONTROL_HZ % CONTRACT.action_hz:
-            raise RuntimeError("VR control rate must be divisible by dataset action rate")
+        if VR_CONTROL_HZ != CONTRACT.action_hz:
+            raise RuntimeError("source demonstrations must retain every control action")
         recorder = Rm75CollectionRecorder(
             env,
             DATASET_PATH,
             seed=FIXED_SEED,
-            stride=VR_CONTROL_HZ // CONTRACT.action_hz,
         )
     machine = CollectionStateMachine()
     gate = GripRearmGate()
@@ -606,10 +573,8 @@ def main() -> int:
     def set_recording_for_transition(transition) -> None:
         if recorder is None:
             return
-        if transition.event is CollectionEvent.START:
-            recorder.begin()
-        elif transition.event is CollectionEvent.STOP:
-            recorder.pause()
+        if CollectionEffect.BEGIN_EPISODE in transition.effects:
+            recorder.begin_episode()
 
     def finalize_success():
         if recorder is None:
@@ -658,18 +623,18 @@ def main() -> int:
             transition = machine.dispatch(CollectionEvent.START)
             set_recording_for_transition(transition)
             open_gripper = torch.ones((1, 1), device=env.device)
+            auto_target = hold_target.detach().clone()
             for _ in range(ARGS.auto_record_steps):
+                auto_target[:, 0, 3] += 0.001
                 observation, _, terminated, truncated, _ = env.step(
-                    pose_target_action(hold_target, open_gripper)
+                    pose_target_action(auto_target, open_gripper)
                 )
                 if bool(torch.any(terminated)) or bool(torch.any(truncated)):
                     raise RuntimeError("automatic recorder gate terminated early")
-            expected_samples = (
-                ARGS.auto_record_steps + VR_CONTROL_HZ // CONTRACT.action_hz - 1
-            ) // (VR_CONTROL_HZ // CONTRACT.action_hz)
+            expected_samples = ARGS.auto_record_steps
             if recorder.sampled_steps != expected_samples:
                 raise RuntimeError(
-                    "20 Hz recorder stride mismatch: "
+                    "recorder/control step mismatch: "
                     f"expected={expected_samples} actual={recorder.sampled_steps}"
                 )
 

@@ -140,6 +140,34 @@ class PostureDifferentialInverseKinematicsAction(
 
         return self._last_rotation_priority
 
+    def get_controller_state(self) -> dict[str, torch.Tensor]:
+        """Return the state required to replay this stateful action term."""
+
+        return {
+            "joint_position_reference": (
+                self._joint_position_reference.detach().clone()
+            ),
+            "posture_target": self._posture_target.detach().clone(),
+            "previous_target_position": (
+                self._previous_target_position.detach().clone()
+            ),
+            "previous_target_quaternion": (
+                self._previous_target_quaternion.detach().clone()
+            ),
+            "target_initialized": self._target_initialized.detach().clone(),
+        }
+
+    def set_controller_state(self, state: dict[str, torch.Tensor]) -> None:
+        """Restore state captured by :meth:`get_controller_state`."""
+
+        self._joint_position_reference.copy_(state["joint_position_reference"])
+        self._posture_target.copy_(state["posture_target"])
+        self._previous_target_position.copy_(state["previous_target_position"])
+        self._previous_target_quaternion.copy_(state["previous_target_quaternion"])
+        self._target_initialized.copy_(state["target_initialized"].bool())
+        self._last_joint_pos_des.copy_(self._joint_position_reference)
+        self._last_joint_vel_des.zero_()
+
     def reset(self, env_ids: Sequence[int] | None = None) -> None:
         super().reset(env_ids)
         ids = slice(None) if env_ids is None else env_ids

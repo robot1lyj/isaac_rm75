@@ -1,6 +1,6 @@
 # RM75 冰壶把手 Mimic 单环境
 
-本目录是 Isaac Lab 2.3.2 官方 Mimic 接口的第一阶段实现（S3），任务固定为
+本目录是 Isaac Lab 2.3.2 官方 Mimic 接口的第一阶段实现（S4），任务固定为
 `grasp_handle`：夹爪闭合并稳定抓住冰壶把手，不推动、不抬起冰壶。
 
 ## 已实现
@@ -14,7 +14,7 @@
 - `reset → 3×physics → observation` 的同步单环境生命周期；
 - Quest A 成功提交/B 放弃、保存失败保留的采集状态机；
 - 官方 raw/annotated `EpisodeData`、demo attributes、正式 HDF5 重开和双相机 shape 校验；
-- 60 Hz 控制/20 Hz 门控 Recorder、ROS A 导出与 ROS B 丢弃闭环。
+- 60 Hz 控制逐步 Recorder、ROS A 导出、ROS B 丢弃和 controller-state 回放闭环。
 
 最后一个也是唯一一个子任务将 `subtask_term_signal` 设为 `None`。它的终点就是成功
 episode 的终点，不需要人为添加一个用于切段的尾部信号；环境仍必须在

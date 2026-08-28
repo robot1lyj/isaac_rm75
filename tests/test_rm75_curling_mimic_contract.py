@@ -24,7 +24,8 @@ class CurlingMimicActionCodecTest(unittest.TestCase):
         self.assertEqual(CONTRACT.action_dim, 7)
         self.assertEqual(CONTRACT.object_ref, "curling_handle")
         self.assertEqual(CONTRACT.subtask_name, "grasp_handle")
-        self.assertEqual(CONTRACT.decimation, 3)
+        self.assertEqual(CONTRACT.action_hz, 60)
+        self.assertEqual(CONTRACT.decimation, 1)
 
     def test_relative_pose_round_trip(self):
         current = torch.eye(4, dtype=torch.float64).repeat(2, 1, 1)

@@ -25,7 +25,7 @@ VR 当前链路见 [`vr_teleop.md`](vr_teleop.md)。
 | 目标合并 | `rm75_target_mux` | 防止夹爪消息续命过期臂目标，单元门禁通过 |
 | 连续目标 | target adapter + trajectory compatibility backend | v002 joint1/夹爪 live 门禁通过 |
 | Mimic 环境 | `source/rm75_curling_mimic/` | Gym + 单环境 manager 已加载 v003 并通过 100 reset、step、观测/双指过滤接触张量；禁止碰撞和真实抓持 live 校准待做 |
-| 数据录制 | 人工边界状态机 + 官方 HDF5 契约 | RecorderManager 20 Hz、A commit/B abort 与正式 HDF5 重开已测；Quest A/正式回放待验收 |
+| 数据录制 | 人工边界状态机 + 官方 HDF5 契约 | RecorderManager 60 Hz、A/B、HDF5 重开与移动回放已测；Quest A/真实示教待验收 |
 
 ## 两条链必须互斥
 
@@ -38,7 +38,7 @@ Quest/WebXR
   → rm75_vr_reset_runtime（状态机、固定 reset、7D relative action）
   → Isaac Lab action manager + 带 work_ready 零空间正则的 D-IK action term
   → PhysX articulation
-  → RecorderManager（Grip 门控、20 Hz、A 导出/B 丢弃）
+  → RecorderManager（Grip 门控、60 Hz、A 导出/B 丢弃）
 ```
 
 七轴关节对 6D 末端任务有一个冗余自由度。采集执行端必须锁存最后末端目标，并把姿态回正

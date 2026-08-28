@@ -27,7 +27,8 @@ RESETTING → READY → RECORDING → FINALIZING → RESETTING
 FINALIZING -- write failed --> SAVE_ERROR -- retry --> FINALIZING
 ```
 
-- 第一次 Grip 才创建 active episode；松 Grip 可暂停操作但保留 buffer。
+- 第一次 Grip 才创建 active episode；松 Grip 只暂停人工增量，Recorder 继续逐步记录 hold
+  action/state，避免 replay 时间轴断裂；buffer 不切段。
 - A 只请求 finalize。只有 export、flush、重开和字段校验全部成功后才 reset。
 - 写盘失败保留场景和 buffer，允许重试；不得自动清场。
 - B 在活动 episode 中丢弃 buffer；在 READY 中只执行一次干净 reset。当前阶段不随机化。
@@ -52,6 +53,7 @@ runtime 关闭所有自动 termination：松 Grip/断流只 PAUSE 并无限期�
 data/                                      # attrs: total, env_args(JSON)
   demo_0/                                  # attrs: num_samples, seed, success
     initial_state/...
+    initial_controller_state/...           # stateful velocity-IK replay state
     states/...
     actions                                # (T, 7), float
     processed_actions                      # (T, 7), optional
@@ -64,8 +66,9 @@ data/                                      # attrs: total, env_args(JSON)
 ```
 
 成功源数据均为 `success=true`；`num_samples` 必须与逐步字段第一维一致，seed 必须存在，
-所有浮点数 finite。action 是 `20 Hz` 的 7D relative pose + gripper，每个 action 严格对应
-三个 `60 Hz` PhysX step。操作原因和写盘错误写运行日志，不向官方 demo group 私加字段。
+所有浮点数 finite。action 是 `60 Hz` 的 7D relative pose + gripper，与 `60 Hz` PhysX
+逐步对应。速度 IK 的 `q_ref/previous_target` 另存 `initial_controller_state`，回放在官方
+`reset_to(initial_state)` 后恢复。操作原因和写盘错误写运行日志。
 
 双相机扩展仍写在同一步 observation：
 
@@ -87,11 +90,13 @@ obs/wrist_rgb   (T, 225, 225, 3), uint8
 6. 每条成功示教立即用官方回放工具验证；累计至少 10 条全部通过才进入 Mimic。
 
 当前已完成 A/B 协议、latch、状态机、RecorderManager adapter 和正式 HDF5 写盘重开门禁：
-9 个 60 Hz 控制步得到 3 个 20 Hz sample，ROS A 导出 `demo_0`，第二个 episode 经 ROS B
-放弃后文件仍只有一个 demo。待完成 Quest A live 与正式示教确定性回放。
+9 个 60 Hz 控制步得到 9 个 sample，ROS A 导出 `demo_0`，第二个 episode 经 ROS B 放弃后
+文件仍只有一个 demo。9 mm 移动回放的 pose/position 最大误差 `0.00132`、速度最大误差
+`0.01586`，分别通过 `0.01/0.02` 门禁。待完成 Quest A live 与真实示教回放。
 
 官方依据：
 
 - [Isaac Lab 2.3.2 Teleoperation and Mimic](https://isaac-sim.github.io/IsaacLab/v2.3.2/source/overview/imitation-learning/teleop_imitation.html)
 - [Isaac Lab 2.3.2 record_demos.py](https://github.com/isaac-sim/IsaacLab/blob/v2.3.2/scripts/tools/record_demos.py)
+- [Isaac Lab 2.3.2 replay_demos.py](https://github.com/isaac-sim/IsaacLab/blob/v2.3.2/scripts/tools/replay_demos.py)
 - [HDF5DatasetFileHandler](https://github.com/isaac-sim/IsaacLab/blob/v2.3.2/source/isaaclab/isaaclab/utils/datasets/hdf5_dataset_file_handler.py)

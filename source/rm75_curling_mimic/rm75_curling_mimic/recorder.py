@@ -22,14 +22,6 @@ from .collection import EpisodeHdf5Summary, validate_episode_data, validate_epis
 
 
 _ENABLED = "_rm75_collection_recording_enabled"
-_STEP_INDEX = "_rm75_collection_recording_step"
-_STRIDE = "_rm75_collection_recording_stride"
-
-
-def _sample_this_step(env) -> bool:
-    return bool(getattr(env, _ENABLED, False)) and (
-        int(getattr(env, _STEP_INDEX, 0)) % int(getattr(env, _STRIDE, 1)) == 0
-    )
 
 
 class Rm75InitialStateRecorder(RecorderTerm):
@@ -44,25 +36,21 @@ class Rm75InitialStateRecorder(RecorderTerm):
 
 class Rm75GatedActionsRecorder(RecorderTerm):
     def record_pre_step(self):
-        if not _sample_this_step(self._env):
+        if not bool(getattr(self._env, _ENABLED, False)):
             return None, None
         return "actions", self._env.action_manager.action
 
 
 class Rm75GatedPolicyObservationsRecorder(RecorderTerm):
     def record_pre_step(self):
-        if not _sample_this_step(self._env):
+        if not bool(getattr(self._env, _ENABLED, False)):
             return None, None
         return "obs", self._env.obs_buf["policy"]
 
 
 class Rm75GatedStatesRecorder(RecorderTerm):
     def record_post_step(self):
-        enabled = bool(getattr(self._env, _ENABLED, False))
-        sampled = _sample_this_step(self._env)
-        if enabled:
-            setattr(self._env, _STEP_INDEX, int(getattr(self._env, _STEP_INDEX, 0)) + 1)
-        if not sampled:
+        if not bool(getattr(self._env, _ENABLED, False)):
             return None, None
         return "states", self._env.scene.get_state(is_relative=True)
 
@@ -122,9 +110,7 @@ class RecorderExportResult:
 class Rm75CollectionRecorder:
     """Small adapter keeping episode lifetime outside asynchronous ROS callbacks."""
 
-    def __init__(self, env, dataset_path: Path, *, seed: int, stride: int = 3):
-        if stride < 1:
-            raise ValueError("recorder stride must be positive")
+    def __init__(self, env, dataset_path: Path, *, seed: int):
         self.env = env
         self.manager = env.recorder_manager
         if len(self.manager.active_terms) != 4:
@@ -137,8 +123,6 @@ class Rm75CollectionRecorder:
         self.seed = int(seed)
         self._pending_demo_name: str | None = None
         setattr(self.env, _ENABLED, False)
-        setattr(self.env, _STEP_INDEX, 0)
-        setattr(self.env, _STRIDE, int(stride))
 
     @property
     def sampled_steps(self) -> int:
@@ -146,7 +130,19 @@ class Rm75CollectionRecorder:
         actions = episode.data.get("actions", [])
         return len(actions)
 
-    def begin(self) -> None:
+    def begin_episode(self) -> None:
+        self.manager.reset([0])
+        self.manager.add_to_episodes(
+            "initial_state", self.env.scene.get_state(is_relative=True), [0]
+        )
+        self.manager.add_to_episodes(
+            "initial_controller_state",
+            self.env.action_manager.get_term("arm_action").get_controller_state(),
+            [0],
+        )
+        self.resume()
+
+    def resume(self) -> None:
         setattr(self.env, _ENABLED, True)
 
     def pause(self) -> None:
@@ -154,7 +150,6 @@ class Rm75CollectionRecorder:
 
     def prepare_reset(self) -> None:
         self.pause()
-        setattr(self.env, _STEP_INDEX, 0)
         self._pending_demo_name = None
 
     def _demo_names(self) -> set[str]:

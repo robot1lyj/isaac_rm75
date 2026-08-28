@@ -43,13 +43,13 @@
   任务地面净空只限制 EEF `z>=-0.055 m`；门禁只取原轨迹前 50 s。
 - 采集速度 IK 锁存最后末端目标，并在 Jacobian 零空间趋向 `work_ready`；无 Quest 输入 10 s
   门禁为末端 `<0.5 mm`、任一臂关节 `<0.002 rad`，禁止相对零动作跟随重力漂移。
-- 采集：第一次右 Grip 开始；松 Grip 只停止运动；Trigger 控夹爪；右 B 放弃并 reset；
+- 采集：第一次右 Grip 开始；松 Grip 只停止运动但继续记录同步 hold step；Trigger 控夹爪；右 B 放弃并 reset；
   右 A 只有在 Recorder 写盘、flush、重开校验完成后才自动 reset。
-- 数据：第一批 state-only，7D relative action、20 Hz action/60 Hz physics；正式文件由
+- 数据：第一批 state-only，7D relative action/physics 均为 60 Hz，逐控制步原样记录；正式文件由
   Isaac Lab RecorderManager 写入。双 RGB 在 state-only 回放通过后启用。
 - 已完成：v003 manager、观测/接触、采集 runtime 自动加载/Play、速度 IK 静止/下行/35 s
-  持位、ROS B reset、Grip 重武装、单 writer，以及 Recorder 20 Hz/A 导出/B 丢弃/HDF5
-  重开门禁。
+  持位、ROS B reset、Grip 重武装、单 writer，以及 Recorder 60 Hz/A 导出/B 丢弃/HDF5
+  重开和移动回放门禁。
 - 待完成：Quest 跟手/腕部/水平推石复验、真实抓持阈值和连续 10 步校准、底盘/地面禁止碰撞、
   正式 HDF5 回放，以及双相机采集显存门禁。
 

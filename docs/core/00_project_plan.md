@@ -32,7 +32,7 @@ ROS 2 适合承载实时遥操作与仿真控制接口；Recorder 和 Mimic 必�
 | S1 | VRP1、Grip/Trigger、A/B、超时保护 | 离线完成 | 协议和节点测试全过 |
 | S2 | 本机 Quest 遥操作 | 速度 IK headless/前 50 s 回放完成 | Quest 跟手/腕部复测 |
 | S3 | 单环境 manager + B reset | ROS live 完成，Quest B 待复测 | 自动 Play、单 writer、无时限持位、B reset、Grip 重武装 |
-| S4 | Recorder 采集闭环 | A/B 写盘门禁完成，待 Quest/回放 | A 成功落盘、B 丢弃、失败不清场、HDF5 可回放 |
+| S4 | Recorder 采集闭环 | A/B+移动回放完成，待 Quest/真实示教 | A 成功落盘、B 丢弃、失败不清场、HDF5 可回放 |
 | S5 | 源示教 | 待采集 | 至少 10 条成功、逐条确定性回放 |
 | S6 | Mimic 小批生成 | 待开始 | 1 条可视 + 10 条小集均可回放 |
 | S7 | 扩展视觉/随机化/并行 | 后置 | 显存和成功率实测后逐项开启 |

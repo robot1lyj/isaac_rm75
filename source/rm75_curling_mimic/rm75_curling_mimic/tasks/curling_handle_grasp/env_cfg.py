@@ -58,6 +58,38 @@ WORK_READY_RAD = {
     "wide3_joint": 0.0,
 }
 
+
+def apply_vr_velocity_ik_profile(cfg, *, control_dt_s: float) -> None:
+    """Apply frozen VR velocity-IK gains with the caller's physics timestep."""
+
+    arm = cfg.actions.arm_action
+    arm.controller.ik_params = {"lambda_val": 0.05}
+    arm.posture_velocity_gain_s = 0.4
+    arm.posture_max_velocity_radps = 0.36
+    arm.posture_damping = 0.05
+    arm.position_damping = 0.02
+    arm.rotation_damping = 0.08
+    arm.position_error_gain_s = 6.0
+    arm.rotation_error_gain_s = 4.0
+    arm.max_linear_velocity_mps = 0.50
+    arm.max_angular_velocity_radps = 1.6
+    arm.rotation_priority_position_error_m = 0.08
+    arm.minimum_rotation_priority = 0.35
+    arm.joint_reference_max_tracking_error_rad = (
+        0.018,
+        0.018,
+        0.014,
+        0.014,
+        0.0055,
+        0.0055,
+        0.0055,
+    )
+    arm.control_dt_s = control_dt_s
+    arm.joint_velocity_target_max_radps = (1.5,) * 7
+    arm.joint_limit_margin_rad = 0.15
+    arm.joint_limit_avoidance_influence_rad = 0.20
+    arm.joint_limit_avoidance_max_velocity_radps = 0.12
+
 # Per-chain gains keep one target increment below each joint group's physical
 # effort range. A single 4000/40 pair saturated the 10 Nm wrist drives during
 # recorded VR descent even after joint-step limiting.

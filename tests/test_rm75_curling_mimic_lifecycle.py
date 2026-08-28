@@ -61,21 +61,19 @@ class CurlingMimicLifecycleTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.lifecycle.step(torch.full((1, 7), float("nan")))
 
-    def test_one_action_advances_exactly_three_physics_steps(self):
+    def test_one_action_advances_exactly_one_physics_step(self):
         obs, info = self.lifecycle.reset(seed=7)
         self.assertEqual(info, {"seed": 7, "reset_index": 1})
         self.assertEqual(tuple(obs["policy"]["eef_pos"].shape), (1, 3))
         self.events.clear()
         self.lifecycle.step(torch.zeros(1, 7))
-        self.assertEqual([event[0] for event in self.events], [
-            "action", "physics", "physics", "physics"
-        ])
+        self.assertEqual([event[0] for event in self.events], ["action", "physics"])
         self.assertEqual(self.lifecycle.action_steps, 1)
-        self.assertEqual(self.lifecycle.physics_steps, 3)
+        self.assertEqual(self.lifecycle.physics_steps, 1)
         self.assertEqual(self.lifecycle.total_action_steps, 1)
-        self.assertEqual(self.lifecycle.total_physics_steps, 3)
+        self.assertEqual(self.lifecycle.total_physics_steps, 1)
         self.assertAlmostEqual(self.lifecycle.physics_dt, 1.0 / 60.0)
-        self.assertAlmostEqual(self.lifecycle.step_dt, 1.0 / 20.0)
+        self.assertAlmostEqual(self.lifecycle.step_dt, 1.0 / 60.0)
 
     def test_one_hundred_same_seed_resets_are_identical(self):
         reference = None

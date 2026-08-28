@@ -117,15 +117,19 @@
 
 ## 2026-08-28：state-only Recorder A/B 与 HDF5 重开门禁
 
-- 采集 runtime 接入 Isaac Lab 2.3.2 RecorderManager：控制继续 60 Hz，只有 Grip 对应的
-  RECORDING 步按 3:1 保留为 20 Hz；松 Grip 暂停但不切 episode。
-- 真实无头门禁录制 9 个控制步，ROS A 导出 `demo_0` 的 3 个 sample；flush 后从磁盘重开，
-  `actions=(3,7)`、EEF observation、initial/state tree、`seed=20260826`、`success=true` 和
-  `num_samples=3` 全部通过校验。
+- 采集 runtime 接入 Isaac Lab 2.3.2 RecorderManager：Grip 对应的 RECORDING 步按真实控制
+  频率 60 Hz 逐步记录；松 Grip 只停人工增量，hold step 仍连续记录且不切 episode。实测证明有状态速度 IK 不能事后按
+  3:1 丢 action，因此不生成伪 20 Hz 数据。
+- 真实无头门禁录制 9 个移动控制步，ROS A 导出 `demo_0` 的 9 个 sample；flush 后从磁盘
+  重开，`actions=(9,7)`、EEF observation、initial/state tree、`seed=20260826`、
+  `success=true` 和 `num_samples=9` 全部通过校验。
 - reset 后开始第二个 episode，经真实 ROS B 放弃；再次重开时仍只有 `demo_0`，证明 B 不会
   写入失败或未确认示教。门禁标志为 `RM75_COLLECTION_RUNTIME_OK`。
 - HDF5 采用官方 recorder 布局 `obs/eef_pos`、`obs/eef_quat`，不是环境运行时字典的
   `policy` group 路径。生成文件位于 `outputs/datasets/`，不进入 Git。
+- 自定义速度 IK 的 `q_ref/previous_target` 随 initial state 保存并在 replay `reset_to` 后恢复。
+  9 mm 移动回放 9 步通过：pose/position 最大误差 `0.001316 rad`，速度最大误差
+  `0.015853 rad/s`，门禁分别为 `0.01/0.02`；标志为 `RM75_COLLECTION_REPLAY_OK`。
 
 ## 2026-08-27：VR 下行、无时限持位与 B 重连修复
 

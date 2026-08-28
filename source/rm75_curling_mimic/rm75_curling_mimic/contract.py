@@ -17,8 +17,8 @@ class CurlingMimicContract:
     action_dim: int = 7
     action_frame: str = "base_footprint"
     physics_hz: int = 60
-    action_hz: int = 20
-    decimation: int = 3
+    action_hz: int = 60
+    decimation: int = 1
 
 
 CONTRACT = CurlingMimicContract()

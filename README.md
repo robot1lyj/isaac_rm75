@@ -14,7 +14,7 @@ Isaac Sim 场景。当前目标是先跑通 VR 示教采集：操作者用 Quest
 - 第一阶段：只夹住并稳定保持冰壶把手，不推动、不抬起、不控制底盘。
 - 相机：场景 RGB `720×640`，腕部 RGB `225×225`。
 - 采集控制：Quest → `isaac_vr` mapper → Isaac Lab 7D action → PhysX；环境进程是唯一写入者。
-- 数据：20 Hz 的 7D relative action；60 Hz physics；第一批 state-only。
+- 数据：60 Hz 的 7D relative action，与 60 Hz physics 同步；第一批 state-only。
 
 单环境 state-only headless manager 的采样峰值约 4,617 MiB。当前测试默认使用本机 X11
 GUI `1280×720`，不启动 WebRTC；state-only Recorder 已通过，双相机仍需逐级测量。
@@ -101,8 +101,8 @@ outputs/                         可再生成场景、截图和数据，不进 G
 
 已完成 v003、双相机样图、VR 遥操作、状态机/HDF5 schema、单环境 manager，以及
 采集 runtime 的自动加载、自动 Play、15 cm 下行、无时限断流持位、重复序号 B 重置
-和 Grip 重武装门禁；RecorderManager 的 20 Hz 取样、ROS A 落盘重开和 ROS B 丢弃也已通过
-自动门禁。下一步是本机 Quest 验收 A/B，并录 1 条真实示教做确定性回放，再累计 10 条
+和 Grip 重武装门禁；RecorderManager 的逐控制步记录、ROS A 落盘重开、ROS B 丢弃和移动
+回放也已通过自动门禁。下一步是本机 Quest 验收 A/B，并录 1 条真实示教做确定性回放，再累计 10 条
 成功示教；未完成回放前不启动 Mimic 生成。
 
 官方版本资料：

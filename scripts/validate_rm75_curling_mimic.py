@@ -206,7 +206,7 @@ def main() -> int:
     print(
         "RM75_CURLING_MIMIC_S4_BOOTSTRAP_OK "
         "action_dim=7 object=curling_handle subtask=grasp_handle quality_hold_steps=10 "
-        "lifecycle=reset+3xphysics+observation "
+        "lifecycle=reset+1xphysics+observation "
         "collection=manual-a-commit+b-abort+hdf5-contract "
         "manager=registered+runtime-gate contact=finger-filtered+10-step"
     )

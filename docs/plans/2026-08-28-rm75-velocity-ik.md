@@ -23,7 +23,8 @@ position D-IK；需要回退时对速度 IK 的独立提交执行 `git revert`�
 - Quest/ROS mapper、1.5 倍平移和旋转比例、Grip 重锚、Trigger、A/B 语义不变。
 - `0.08 m / 0.30 rad` 移动领先窗口和 `EEF z >= -0.055 m` 地面净空不变。
 - Isaac Lab 对外 action 继续是 7D relative EEF pose + gripper，Recorder/Mimic 数据格式不变。
-- 60 Hz physics、20 Hz 数据记录和单一 articulation writer 不变。
+- 60 Hz physics/control 和单一 articulation writer 不变；源示教按 60 Hz 原样记录，避免
+  丢失有状态速度 IK 的中间控制步。
 - 夹爪继续用现有 BinaryJointPositionAction；速度 IK 只改 RM75 的 `joint1..joint7`。
 - 第一版不改 USD、碰撞、质量、摩擦、effort limit 和现有 drive gains。
 - 不增加固定工作球，不追逐已被领先窗口丢弃的历史手柄位移。

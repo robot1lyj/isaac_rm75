@@ -6,7 +6,7 @@ ROS 2 节点与 Isaac 使用同一 `fasim-isaac:5.1.0-rm75-lab232` 容器。
 ## 唯一当前路线
 
 1. 读取 `docs/core/README.md`、`docs/architecture/ros2_mimicgen.md` 和相关官方资料。
-2. 用 v003 场景启动单环境，验证 reset、20 Hz action/60 Hz physics、观测和接触。
+2. 用 v003 场景启动单环境，验证 reset、60 Hz action/physics、观测和接触。
 3. 通过 `isaac_vr` 接收 Quest 输入，经 Mink 和连续目标后端驱动 Isaac PhysX。
 4. 依 `04_collection_state_and_dataset.md` 完成人工 A/B 边界和 RecorderManager 写盘。
 5. 回放至少 10 条成功示教，再按官方 Mimic 单条、十条、小批顺序生成。

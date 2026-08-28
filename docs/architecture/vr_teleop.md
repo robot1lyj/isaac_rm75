@@ -110,8 +110,8 @@ C++ IK 或 ROS 2 composition；当前 Python Mink 不能直接做 C++ intra-proc
 - 夹爪单独目标立即穿过 mux；机械臂或夹爪目标超时后，控制器保持最后一次已发送位置，
   不再用受重力/接触影响的测量值反写目标，避免位置驱动目标逐步漂移。
 - 只消费最新帧，不在网络恢复后重放积压动作。
-- VR action 在 60 Hz physics 上执行，viewport 每 3 个 physics step 渲染一次；Recorder
-  后续仍只保留每第三步的 20 Hz 数据。
+- VR action 在 60 Hz physics 上执行，Recorder 逐控制步保留 60 Hz action/state；不能对
+  有状态速度 IK 事后每三步抽一帧。viewport 仍可低频渲染，不影响 state-only 同步链。
 - 完整运行状态诊断降为 5 Hz，避免逐项 GPU 读回拖慢控制；它只用于回放指标，不改变每个
   physics step 的 action。当前 4060 Ti 本机 GUI 实测约 43 Hz，回放始终保持 `speed=1.0`。
 - D-IK 先解平移，再只在平移零空间内解姿态；位置误差大或完整 Jacobian 接近奇异时姿态
