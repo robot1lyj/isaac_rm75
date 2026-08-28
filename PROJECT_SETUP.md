@@ -152,8 +152,9 @@ origin 配置 Quest 浏览器可信例外。
   `+X/-Y/+Z`。退出再进入 VR 会重新标定 yaw。
 - 超时/未连接：锁存最后末端目标并进入 PAUSED，不 reset；不用测量值连续反写目标。七轴 D-IK 的冗余自由度通过
   Jacobian 零空间姿态正则趋向 `work_ready`，不能用相对零动作代替持位。
-- 响应：mapper `translation_scale=1.0`，即手柄平移与目标平移 1:1；安全单步位移/旋转仍在
-  runtime 中限制为 `0.03 m / 0.20 rad`。
+- 响应：mapper `translation_scale=1.0`，即手柄增量与目标增量 1:1；每次 Grip 以实测 EEF
+  重锚，目标领先窗口为 `0.08 m / 0.30 rad`。窗口随 EEF 移动，不是固定工作球；超出窗口
+  的高速/不可达增量丢弃，不积累成远端绝对目标。
 - 右 A：未来 Recorder 模式人工确认成功；当前 reset-only runtime 明确忽略，不导出、不 reset。
 - 右 B：丢弃当前 episode 并 reset。
 - 每次 reset：清除 mapper 锚点并锁住动作；只有收到 reset 之后的新 Grip 松开帧，再重新

@@ -1,3 +1,4 @@
+import math
 import sys
 from pathlib import Path
 import unittest
@@ -8,7 +9,7 @@ import torch
 PACKAGE_ROOT = Path(__file__).resolve().parents[1] / "source/rm75_curling_mimic"
 sys.path.insert(0, str(PACKAGE_ROOT))
 
-from rm75_curling_mimic import GripRearmGate  # noqa: E402
+from rm75_curling_mimic import GripRearmGate, IncrementalPoseServo  # noqa: E402
 from rm75_curling_mimic.action_codec import (  # noqa: E402
     limit_joint_position_target,
     nullspace_posture_delta,
@@ -51,6 +52,94 @@ class GripRearmGateTest(unittest.TestCase):
             gate.observe(grip_active=False, sequence=-1)
 
 
+class IncrementalPoseServoTest(unittest.TestCase):
+    @staticmethod
+    def pose(position=(0.0, 0.0, 0.4), rotation=None):
+        value = torch.eye(4).unsqueeze(0)
+        value[0, :3, 3] = torch.tensor(position)
+        if rotation is not None:
+            value[0, :3, :3] = rotation
+        return value
+
+    @staticmethod
+    def servo(max_lead=0.08):
+        return IncrementalPoseServo(
+            max_lead_m=max_lead,
+            max_rotation_lead_rad=0.3,
+        )
+
+    def test_reanchors_each_grip_interval_at_measured_eef(self):
+        servo = self.servo()
+        first_input = self.pose((1.0, 2.0, 3.0))
+        current = self.pose((0.43, 0.0, 0.46))
+        anchored = servo.reanchor(first_input, current)
+        self.assertTrue(torch.allclose(anchored, current))
+
+        moved_input = self.pose((1.02, 1.99, 2.97))
+        target = servo.update(moved_input, current)
+        self.assertTrue(
+            torch.allclose(
+                target[0, :3, 3], torch.tensor([0.45, -0.01, 0.43]), atol=1e-6
+            )
+        )
+
+        new_current = self.pose((0.40, 0.03, 0.31))
+        target = servo.reanchor(moved_input, new_current)
+        self.assertTrue(torch.allclose(target, new_current))
+
+    def test_discards_translation_beyond_tracking_horizon(self):
+        servo = self.servo(max_lead=0.08)
+        current = self.pose((0.43, 0.0, 0.46))
+        servo.reanchor(self.pose((0.0, 0.0, 0.0)), current)
+        target = servo.update(self.pose((0.5, 0.0, 0.0)), current)
+        lead = torch.linalg.vector_norm(
+            target[0, :3, 3] - current[0, :3, 3]
+        )
+        self.assertAlmostEqual(float(lead), 0.08, places=6)
+        self.assertEqual(servo.lead_clamp_count, 1)
+        self.assertGreater(servo.dropped_translation_m, 0.4)
+
+        # The next reverse increment acts from the bounded target, rather than
+        # forcing the arm to catch the discarded 0.42 m first.
+        previous_x = float(target[0, 0, 3])
+        target = servo.update(self.pose((0.45, 0.0, 0.0)), current)
+        self.assertLess(float(target[0, 0, 3]), previous_x - 0.045)
+
+    def test_integrates_rotation_increment_without_cartesian_workspace(self):
+        servo = self.servo(max_lead=2.0)
+        current = self.pose((0.43, 0.0, 0.46))
+        initial_input = self.pose()
+        servo.reanchor(initial_input, current)
+        angle = torch.tensor(0.2)
+        rotation = torch.tensor(
+            [
+                [torch.cos(angle), -torch.sin(angle), 0.0],
+                [torch.sin(angle), torch.cos(angle), 0.0],
+                [0.0, 0.0, 1.0],
+            ]
+        )
+        moved_input = self.pose((0.2, 0.0, 0.2), rotation)
+        target = servo.update(moved_input, current)
+        self.assertTrue(
+            torch.allclose(
+                target[0, :3, 3], torch.tensor([0.63, 0.0, 0.26]), atol=1e-6
+            )
+        )
+        self.assertTrue(torch.allclose(target[0, :3, :3], rotation, atol=1e-6))
+
+    def test_discards_rotation_beyond_tracking_horizon(self):
+        servo = self.servo()
+        current = self.pose()
+        servo.reanchor(self.pose(), current)
+        rotation = torch.diag(torch.tensor([-1.0, -1.0, 1.0]))
+        target = servo.update(self.pose(rotation=rotation), current)
+        relative = target[0, :3, :3] @ current[0, :3, :3].T
+        angle = torch.acos(torch.clamp((torch.trace(relative) - 1.0) / 2.0, -1.0, 1.0))
+        self.assertAlmostEqual(float(angle), 0.3, places=5)
+        self.assertEqual(servo.rotation_lead_clamp_count, 1)
+        self.assertGreater(servo.dropped_rotation_rad, 2.8)
+
+
 class PoseActionFrameTest(unittest.TestCase):
     def test_rotates_both_spatial_vectors_and_preserves_gripper(self):
         rotation = torch.diag(torch.tensor([1.0, -1.0, -1.0])).unsqueeze(0)
@@ -90,6 +179,22 @@ class NullspacePostureTest(unittest.TestCase):
             nullspace_posture_delta(
                 jacobian, joints, joints, gain=0.0, max_step_rad=0.02
             )
+
+    def test_position_only_nullspace_uses_extra_redundancy(self):
+        jacobian = torch.zeros((1, 3, 7), dtype=torch.float64)
+        jacobian[0, :, :3] = torch.eye(3, dtype=torch.float64)
+        current = torch.zeros((1, 7), dtype=torch.float64)
+        target = torch.ones((1, 7), dtype=torch.float64)
+        delta = nullspace_posture_delta(
+            jacobian,
+            current,
+            target,
+            gain=0.25,
+            max_step_rad=0.02,
+            damping=1.0e-6,
+        )
+        self.assertTrue(torch.allclose(delta[0, :3], torch.zeros(3, dtype=torch.float64), atol=1e-10))
+        self.assertTrue(torch.allclose(delta[0, 3:], torch.full((4,), 0.02, dtype=torch.float64)))
 
 
 class JointPositionTargetLimiterTest(unittest.TestCase):
@@ -189,6 +294,46 @@ class PositionPriorityIkTest(unittest.TestCase):
         )
         rotation_motion = torch.linalg.vector_norm(delta[:, 3:6], dim=-1)
         self.assertLess(float(rotation_motion[0]), float(rotation_motion[1]))
+
+    def test_zero_rotation_weight_does_not_cancel_translation_rotation(self):
+        jacobian = torch.zeros((1, 6, 7), dtype=torch.float64)
+        jacobian[0, :3, :3] = torch.eye(3, dtype=torch.float64)
+        jacobian[0, 3:, :3] = torch.eye(3, dtype=torch.float64)
+        jacobian[0, 3:, 3:6] = torch.eye(3, dtype=torch.float64)
+        delta = position_priority_ik_delta(
+            jacobian,
+            torch.tensor([[0.01, 0.0, 0.0]], dtype=torch.float64),
+            torch.tensor([[0.4, 0.0, 0.0]], dtype=torch.float64),
+            position_damping=1.0e-4,
+            rotation_damping=1.0e-4,
+            max_position_step_m=0.1,
+            max_rotation_step_rad=0.1,
+            rotation_weight=0.0,
+        )
+        self.assertTrue(torch.allclose(delta[0, 3:], torch.zeros(4, dtype=torch.float64)))
+        self.assertAlmostEqual(float(delta[0, 0]), 0.01, places=6)
+
+    def test_zero_rotation_step_is_a_valid_position_only_command(self):
+        jacobian = torch.zeros((1, 6, 7), dtype=torch.float64)
+        jacobian[0, :6, :6] = torch.eye(6, dtype=torch.float64)
+        delta = position_priority_ik_delta(
+            jacobian,
+            torch.tensor([[0.01, -0.02, 0.0]], dtype=torch.float64),
+            torch.tensor([[0.4, 0.3, -0.2]], dtype=torch.float64),
+            position_damping=1.0e-4,
+            rotation_damping=1.0e-4,
+            max_position_step_m=0.1,
+            max_rotation_step_rad=0.0,
+            rotation_weight=0.0,
+        )
+        self.assertTrue(torch.allclose(delta[0, 3:], torch.zeros(4, dtype=torch.float64)))
+        self.assertTrue(
+            torch.allclose(
+                delta[0, :3],
+                torch.tensor([0.01, -0.02, 0.0], dtype=torch.float64),
+                atol=1.0e-6,
+            )
+        )
 
 
 if __name__ == "__main__":

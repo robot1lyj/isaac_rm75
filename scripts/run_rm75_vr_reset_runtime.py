@@ -57,6 +57,8 @@ STEP_PERIOD_S = 1.0 / VR_CONTROL_HZ
 INPUT_TIMEOUT_S = 0.25
 MAX_POSITION_ACTION_M = 0.012
 MAX_ROTATION_ACTION_RAD = 0.08
+VR_SERVO_MAX_LEAD_M = 0.08
+VR_SERVO_MAX_ROTATION_LEAD_RAD = 0.30
 STATUS_PERIOD_S = 0.05
 IDLE_HOLD_STEPS = 10 * VR_CONTROL_HZ
 NO_AUTO_RESET_STEPS = 35 * VR_CONTROL_HZ
@@ -192,6 +194,7 @@ def main() -> int:
         CollectionStateMachine,
         CONTRACT,
         GripRearmGate,
+        IncrementalPoseServo,
         OperatorEventLatch,
         rotate_pose_action,
         target_pose_to_action,
@@ -373,6 +376,8 @@ def main() -> int:
         gate,
         gripper_barrier: int,
         hold_target,
+        servo,
+        motion_was_allowed: bool,
     ):
         gripper_action = torch.ones((1, 1), device=env.device)
         if gate.armed and snapshot.gripper_sequence > gripper_barrier:
@@ -384,7 +389,12 @@ def main() -> int:
             and time.monotonic() - snapshot.target_stamp <= INPUT_TIMEOUT_S
         )
         if motion_allowed and target_fresh and snapshot.target_position is not None:
-            hold_target = target_matrix(snapshot).detach().clone()
+            input_pose = target_matrix(snapshot)
+            current_pose = env.get_robot_eef_pose(CONTRACT.eef_name)
+            if not motion_was_allowed or not servo.initialized:
+                hold_target = servo.reanchor(input_pose, current_pose)
+            else:
+                hold_target = servo.update(input_pose, current_pose)
         return pose_target_action(hold_target, gripper_action), hold_target
 
     if not rclpy.ok():
@@ -403,20 +413,24 @@ def main() -> int:
     cfg.decimation = 1
     cfg.sim.render_interval = 3
     cfg.actions.arm_action.controller.ik_params = {"lambda_val": 0.05}
-    cfg.actions.arm_action.posture_gain = 0.2
-    cfg.actions.arm_action.posture_max_step_rad = 0.004
-    cfg.actions.arm_action.min_rotation_step_rad = 0.001
-    cfg.actions.arm_action.max_rotation_step_rad = 0.01
+    cfg.actions.arm_action.posture_gain = 0.4
+    cfg.actions.arm_action.posture_max_step_rad = 0.006
+    cfg.actions.arm_action.posture_damping = 0.05
+    cfg.actions.arm_action.position_damping = 0.05
+    cfg.actions.arm_action.rotation_damping = 0.08
+    cfg.actions.arm_action.min_rotation_step_rad = 0.0
+    cfg.actions.arm_action.max_rotation_step_rad = 0.008
     cfg.actions.arm_action.rotation_priority_position_error_m = 0.04
     cfg.actions.arm_action.joint_target_max_step_rad = (
-        0.015,
-        0.015,
-        0.012,
-        0.012,
-        0.006,
-        0.006,
-        0.006,
+        0.010,
+        0.010,
+        0.008,
+        0.008,
+        0.003,
+        0.003,
+        0.003,
     )
+    cfg.actions.arm_action.joint_limit_margin_rad = 0.15
     # Manual teleoperation has no automatic episode boundary. Only the
     # operator B event resets this reset-only runtime; transport loss holds.
     cfg.terminations.time_out = None
@@ -427,6 +441,10 @@ def main() -> int:
     env = gym.make(CONTRACT.env_id, cfg=cfg, render_mode="human").unwrapped
     machine = CollectionStateMachine()
     gate = GripRearmGate()
+    servo = IncrementalPoseServo(
+        max_lead_m=VR_SERVO_MAX_LEAD_M,
+        max_rotation_lead_rad=VR_SERVO_MAX_ROTATION_LEAD_RAD,
+    )
     audit = ResetAudit()
     robot = env.scene["robot"]
     stone = env.scene["stone"]
@@ -449,10 +467,14 @@ def main() -> int:
     gripper_barrier = 0
     observation = None
     hold_target = None
+    motion_was_allowed = False
 
     def perform_reset() -> None:
         nonlocal observation, reset_count, gripper_barrier, hold_target
+        nonlocal motion_was_allowed
         observation, _ = env.reset(seed=FIXED_SEED)
+        servo.clear()
+        motion_was_allowed = False
         hold_target = env.get_robot_eef_pose(CONTRACT.eef_name).detach().clone()
         open_gripper = torch.ones((1, 1), device=env.device)
         for _ in range(12):
@@ -770,7 +792,10 @@ def main() -> int:
                 gate,
                 gripper_barrier,
                 hold_target,
+                servo,
+                motion_was_allowed,
             )
+            motion_was_allowed = motion_allowed
             observation, _, terminated, truncated, _ = env.step(action)
             control_steps += 1
             bridge.publish_eef(observation)
@@ -866,6 +891,21 @@ def main() -> int:
                         "eef_target_position_base_m": [
                             float(value) for value in hold_target[0, :3, 3]
                         ],
+                        "eef_raw_input_position_base_m": (
+                            [float(value) for value in snapshot.target_position]
+                            if snapshot.target_position is not None
+                            else None
+                        ),
+                        "servo_max_lead_m": VR_SERVO_MAX_LEAD_M,
+                        "servo_max_rotation_lead_rad": (
+                            VR_SERVO_MAX_ROTATION_LEAD_RAD
+                        ),
+                        "servo_lead_clamps": servo.lead_clamp_count,
+                        "servo_rotation_lead_clamps": (
+                            servo.rotation_lead_clamp_count
+                        ),
+                        "servo_dropped_translation_m": servo.dropped_translation_m,
+                        "servo_dropped_rotation_rad": servo.dropped_rotation_rad,
                         "self_collisions_enabled": self_collisions_enabled,
                         "control_steps": control_steps,
                         "control_effective_hz": control_steps

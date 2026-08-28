@@ -8,8 +8,8 @@
   Isaac Lab Mimic；不开发真机或硬件后端。
 - 第一阶段：夹住冰壶把手并稳定保持；不推动、不抬起、不驱动 Scout。
 - 当前阶段：reset-only 的 15 cm ROS 下行、断流无限持位、Quest B/reset 已过；VRP1 同轨迹
-  回放的抖动和反向增量已修复，等待一次 Quest live 复验后接 RecorderManager。未完成正式
-  HDF5 回放前不开展 Mimic 生成。
+  90 s 回放已无饱和/乱甩，正在用夹爪—地面明确接触时刻拆分自由跟随和碰撞止推；之后做
+  Quest live 复验再接 RecorderManager。未完成正式 HDF5 回放前不开展 Mimic 生成。
 - 唯一运行基准：RTX 4060 Ti 8 GB，本机仓库 `/storage1t/isaac_sim`，镜像
   `fasim-isaac:5.1.0-rm75-lab232`。
 - 当前显存证据：单环境、state-only、headless manager 的采样峰值约 4,617 MiB；这不等于
@@ -33,8 +33,9 @@
 - VR 平移比例已固定 `1.0`；只有 B 触发固定 reset，松手/断流/等待无时限只 PAUSE 持位；
   reset 后必须新 Grip release→press 才能动作，重连复用旧 uint8 序号也不能吞首个 B。
 - VR 只允许最新 WebSocket 会话写控制帧；切换会话清锚并要求 Grip release。VR action 为
-  60 Hz physics/20 Hz render；平移优先 D-IK 依位置误差门控姿态，七轴联合增量保持方向后
-  按肩 `0.015`、肘 `0.012`、腕 `0.006 rad/step` 和 soft-limit 限制。
+  60 Hz physics/20 Hz render；Grip 以实测 EEF 重锚并积分增量，目标领先 `0.08 m/0.30 rad`，
+  无固定工作球。加权平移优先 D-IK/阻尼零空间后，按肩 `0.010`、肘 `0.008`、腕
+  `0.003 rad/step` 和 soft-limit 限制。
 - 采集 D-IK 锁存最后末端目标，并在 Jacobian 零空间趋向 `work_ready`；无 Quest 输入 10 s
   门禁为末端 `<0.5 mm`、任一臂关节 `<0.002 rad`，禁止相对零动作跟随重力漂移。
 - 采集：第一次右 Grip 开始；松 Grip 只停止运动；Trigger 控夹爪；右 B 放弃并 reset。

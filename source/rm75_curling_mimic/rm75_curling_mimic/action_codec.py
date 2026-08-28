@@ -8,6 +8,132 @@ import torch
 ACTION_DIM = 7
 
 
+class IncrementalPoseServo:
+    """Integrate controller pose deltas without chasing a distant raw target.
+
+    A new Grip interval is anchored at the measured end-effector pose.  Later
+    controller deltas are accumulated into a bounded servo target. Translation
+    and rotation that would lead the measured EEF by more than their configured
+    tracking horizons are deliberately discarded. No artificial Cartesian
+    workspace shape is imposed here; joint and collision limits remain the
+    robot model's responsibility.
+    """
+
+    def __init__(
+        self,
+        *,
+        max_lead_m: float,
+        max_rotation_lead_rad: float,
+    ) -> None:
+        if max_lead_m <= 0.0:
+            raise ValueError("max_lead_m must be positive")
+        if max_rotation_lead_rad <= 0.0:
+            raise ValueError("max_rotation_lead_rad must be positive")
+        self.max_lead_m = float(max_lead_m)
+        self.max_rotation_lead_rad = float(max_rotation_lead_rad)
+        self._last_input_pose: torch.Tensor | None = None
+        self._target_pose: torch.Tensor | None = None
+        self.lead_clamp_count = 0
+        self.rotation_lead_clamp_count = 0
+        self.dropped_translation_m = 0.0
+        self.dropped_rotation_rad = 0.0
+
+    @property
+    def initialized(self) -> bool:
+        return self._target_pose is not None
+
+    @property
+    def target_pose(self) -> torch.Tensor:
+        if self._target_pose is None:
+            raise RuntimeError("incremental pose servo has not been anchored")
+        return self._target_pose
+
+    def clear(self) -> None:
+        self._last_input_pose = None
+        self._target_pose = None
+
+    def reanchor(
+        self, input_pose: torch.Tensor, current_pose: torch.Tensor
+    ) -> torch.Tensor:
+        input_value = _check_pose(input_pose, "input_pose")
+        current_value = _check_pose(current_pose, "current_pose")
+        if input_value.shape != current_value.shape:
+            raise ValueError("input_pose and current_pose must have the same shape")
+        self._last_input_pose = input_value.detach().clone()
+        self._target_pose = current_value.detach().clone()
+        return self._target_pose
+
+    def update(
+        self, input_pose: torch.Tensor, current_pose: torch.Tensor
+    ) -> torch.Tensor:
+        input_value = _check_pose(input_pose, "input_pose")
+        current_value = _check_pose(current_pose, "current_pose")
+        if input_value.shape != current_value.shape:
+            raise ValueError("input_pose and current_pose must have the same shape")
+        if self._last_input_pose is None or self._target_pose is None:
+            return self.reanchor(input_value, current_value)
+
+        input_value = input_value.to(
+            dtype=current_value.dtype, device=current_value.device
+        )
+        previous_input = self._last_input_pose.to(
+            dtype=current_value.dtype, device=current_value.device
+        )
+        target = self._target_pose.to(
+            dtype=current_value.dtype, device=current_value.device
+        ).clone()
+        target[..., :3, 3] += (
+            input_value[..., :3, 3] - previous_input[..., :3, 3]
+        )
+        input_rotation_delta = (
+            input_value[..., :3, :3]
+            @ previous_input[..., :3, :3].transpose(-1, -2)
+        )
+        target[..., :3, :3] = input_rotation_delta @ target[..., :3, :3]
+
+        rotation_lead = matrix_to_axis_angle(
+            target[..., :3, :3]
+            @ current_value[..., :3, :3].transpose(-1, -2)
+        )
+        rotation_lead_norm = torch.linalg.vector_norm(
+            rotation_lead, dim=-1, keepdim=True
+        )
+        rotation_scale = torch.clamp(
+            self.max_rotation_lead_rad
+            / torch.clamp(rotation_lead_norm, min=1.0e-12),
+            max=1.0,
+        )
+        bounded_rotation_lead = rotation_lead * rotation_scale
+        rotation_drop = rotation_lead_norm - torch.linalg.vector_norm(
+            bounded_rotation_lead, dim=-1, keepdim=True
+        )
+        if bool(torch.any(rotation_drop > 1.0e-9)):
+            self.rotation_lead_clamp_count += 1
+        self.dropped_rotation_rad += float(torch.sum(rotation_drop))
+        target[..., :3, :3] = (
+            axis_angle_to_matrix(bounded_rotation_lead)
+            @ current_value[..., :3, :3]
+        )
+
+        lead = target[..., :3, 3] - current_value[..., :3, 3]
+        lead_norm = torch.linalg.vector_norm(lead, dim=-1, keepdim=True)
+        lead_scale = torch.clamp(
+            self.max_lead_m / torch.clamp(lead_norm, min=1.0e-12), max=1.0
+        )
+        before_lead = target[..., :3, 3].clone()
+        target[..., :3, 3] = current_value[..., :3, 3] + lead * lead_scale
+        lead_drop = torch.linalg.vector_norm(
+            before_lead - target[..., :3, 3], dim=-1
+        )
+        if bool(torch.any(lead_drop > 1.0e-9)):
+            self.lead_clamp_count += 1
+        self.dropped_translation_m += float(torch.sum(lead_drop))
+
+        self._last_input_pose = input_value.detach().clone()
+        self._target_pose = target.detach().clone()
+        return self._target_pose
+
+
 def rotate_pose_action(
     action: torch.Tensor, rotation: torch.Tensor
 ) -> torch.Tensor:
@@ -38,9 +164,9 @@ def _clamp_vector_norm(
         max_norm, dtype=value.dtype, device=value.device
     )
     if not bool(torch.all(torch.isfinite(max_norm))) or bool(
-        torch.any(max_norm <= 0.0)
+        torch.any(max_norm < 0.0)
     ):
-        raise ValueError("max_norm must be positive")
+        raise ValueError("max_norm must be non-negative")
     norm = torch.linalg.vector_norm(value, dim=-1, keepdim=True)
     while max_norm.ndim < norm.ndim:
         max_norm = max_norm.unsqueeze(-1)
@@ -71,6 +197,7 @@ def position_priority_ik_delta(
     rotation_damping: float,
     max_position_step_m: float,
     max_rotation_step_rad: float | torch.Tensor,
+    rotation_weight: float | torch.Tensor = 1.0,
 ) -> torch.Tensor:
     """Solve translation first and orientation only in its remaining nullspace."""
 
@@ -90,6 +217,17 @@ def position_priority_ik_delta(
 
     position_error = _clamp_vector_norm(position_error, max_position_step_m)
     rotation_error = _clamp_vector_norm(rotation_error, max_rotation_step_rad)
+    rotation_weight = torch.as_tensor(
+        rotation_weight, dtype=jacobian.dtype, device=jacobian.device
+    )
+    if rotation_weight.ndim == 0:
+        rotation_weight = rotation_weight.expand(jacobian.shape[0])
+    if rotation_weight.shape != (jacobian.shape[0],):
+        raise ValueError("rotation_weight must be scalar or have shape (N,)")
+    if not bool(torch.all(torch.isfinite(rotation_weight))) or bool(
+        torch.any((rotation_weight < 0.0) | (rotation_weight > 1.0))
+    ):
+        raise ValueError("rotation_weight must be finite and in [0, 1]")
     position_jacobian = jacobian[:, :3]
     rotation_jacobian = jacobian[:, 3:]
     position_inverse = _damped_pseudo_inverse(
@@ -104,10 +242,12 @@ def position_priority_ik_delta(
         joint_count, dtype=jacobian.dtype, device=jacobian.device
     ).expand(jacobian.shape[0], -1, -1)
     position_nullspace = identity - position_inverse @ position_jacobian
-    secondary_jacobian = rotation_jacobian @ position_nullspace
-    rotation_residual = rotation_error - (
+    secondary_jacobian = (
+        rotation_jacobian @ position_nullspace
+    ) * rotation_weight[:, None, None]
+    rotation_residual = (rotation_error - (
         rotation_jacobian @ position_delta.unsqueeze(-1)
-    ).squeeze(-1)
+    ).squeeze(-1)) * rotation_weight[:, None]
     rotation_delta = (
         _damped_pseudo_inverse(secondary_jacobian, rotation_damping)
         @ rotation_residual.unsqueeze(-1)
@@ -133,6 +273,7 @@ def nullspace_posture_delta(
     *,
     gain: float,
     max_step_rad: float,
+    damping: float = 1.0e-6,
 ) -> torch.Tensor:
     """Return a joint-centering step projected outside the 6D EEF task."""
 
@@ -143,8 +284,8 @@ def nullspace_posture_delta(
     posture_target = torch.as_tensor(
         posture_target, dtype=jacobian.dtype, device=jacobian.device
     )
-    if jacobian.ndim != 3 or jacobian.shape[-2] != 6:
-        raise ValueError("jacobian must have shape (N, 6, J)")
+    if jacobian.ndim != 3 or not 1 <= jacobian.shape[-2] <= 6:
+        raise ValueError("jacobian must have shape (N, T, J), with 1 <= T <= 6")
     if joint_position.shape != jacobian.shape[:1] + jacobian.shape[-1:]:
         raise ValueError("joint_position shape must match jacobian joints")
     if posture_target.shape != joint_position.shape:
@@ -153,8 +294,10 @@ def nullspace_posture_delta(
         raise ValueError("gain must be in (0, 1]")
     if max_step_rad <= 0.0:
         raise ValueError("max_step_rad must be positive")
+    if damping <= 0.0:
+        raise ValueError("damping must be positive")
 
-    jacobian_pinv = torch.linalg.pinv(jacobian)
+    jacobian_pinv = _damped_pseudo_inverse(jacobian, damping)
     identity = torch.eye(
         jacobian.shape[-1], dtype=jacobian.dtype, device=jacobian.device
     ).expand(jacobian.shape[0], -1, -1)

@@ -210,6 +210,15 @@ def analyze_runtime_statuses(statuses: list[tuple[int, dict]]) -> dict:
     target_errors = []
     saturated_joint_counts = []
     joint_speed_samples = []
+    joint_effort_max = {}
+    joint_speed_max = {}
+    joint_limit_margin_min = {}
+    joint_position_min = {}
+    joint_position_max = {}
+    jacobian_min_singular = []
+    saturated_times_s = []
+    singular_min_sample = None
+    joint_speed_peak_sample = None
     effort_limits = {
         "joint1": 60.0,
         "joint2": 60.0,
@@ -219,7 +228,16 @@ def analyze_runtime_statuses(statuses: list[tuple[int, dict]]) -> dict:
         "joint6": 10.0,
         "joint7": 10.0,
     }
-    for _, status in statuses:
+    position_limits = {
+        "joint1": (-3.1, 3.1),
+        "joint2": (-2.268, 2.268),
+        "joint3": (-3.1, 3.1),
+        "joint4": (-2.355, 2.355),
+        "joint5": (-3.1, 3.1),
+        "joint6": (-2.233, 2.233),
+        "joint7": (-6.28, 6.28),
+    }
+    for dt_ns, status in statuses:
         finger = status.get("finger_contact_force_n")
         if isinstance(finger, dict):
             finger_forces.extend(
@@ -235,13 +253,19 @@ def analyze_runtime_statuses(statuses: list[tuple[int, dict]]) -> dict:
             target_errors.append(float(target_error))
         efforts = status.get("arm_joint_effort_nm")
         if isinstance(efforts, dict):
-            saturated_joint_counts.append(
-                sum(
+            saturated_count = sum(
                     isinstance(efforts.get(name), (int, float))
                     and abs(float(efforts[name])) >= 0.99 * limit
                     for name, limit in effort_limits.items()
                 )
-            )
+            saturated_joint_counts.append(saturated_count)
+            if saturated_count:
+                saturated_times_s.append(dt_ns / 1.0e9)
+            for name, value in efforts.items():
+                if isinstance(value, (int, float)):
+                    joint_effort_max[name] = max(
+                        joint_effort_max.get(name, 0.0), abs(float(value))
+                    )
         velocities = status.get("arm_joint_velocity_radps")
         if isinstance(velocities, dict):
             joint_speed_samples.extend(
@@ -249,6 +273,41 @@ def analyze_runtime_statuses(statuses: list[tuple[int, dict]]) -> dict:
                 for value in velocities.values()
                 if isinstance(value, (int, float))
             )
+            for name, value in velocities.items():
+                if isinstance(value, (int, float)):
+                    speed = abs(float(value))
+                    joint_speed_max[name] = max(
+                        joint_speed_max.get(name, 0.0), speed
+                    )
+                    if (
+                        joint_speed_peak_sample is None
+                        or speed > joint_speed_peak_sample[1]
+                    ):
+                        joint_speed_peak_sample = (dt_ns / 1.0e9, speed, name)
+        positions = status.get("arm_joint_pos_rad")
+        if isinstance(positions, dict):
+            for name, value in positions.items():
+                if name in position_limits and isinstance(value, (int, float)):
+                    joint_position_min[name] = min(
+                        joint_position_min.get(name, float("inf")), float(value)
+                    )
+                    joint_position_max[name] = max(
+                        joint_position_max.get(name, -float("inf")), float(value)
+                    )
+                    lower, upper = position_limits[name]
+                    margin = min(float(value) - lower, upper - float(value))
+                    joint_limit_margin_min[name] = min(
+                        joint_limit_margin_min.get(name, float("inf")), margin
+                    )
+        singular = status.get("jacobian_min_singular")
+        if isinstance(singular, (int, float)):
+            singular_value = float(singular)
+            jacobian_min_singular.append(singular_value)
+            if (
+                singular_min_sample is None
+                or singular_value < singular_min_sample[1]
+            ):
+                singular_min_sample = (dt_ns / 1.0e9, singular_value)
 
     def pose_step_metrics(values: list[tuple[float, ...]]) -> dict:
         steps_mm = [
@@ -316,8 +375,35 @@ def analyze_runtime_statuses(statuses: list[tuple[int, dict]]) -> dict:
         "eef_actual_step": pose_step_metrics(eef_positions),
         "eef_target_step": pose_step_metrics(eef_targets),
         "effort_saturated_samples": sum(value > 0 for value in saturated_joint_counts),
+        "effort_saturation_time_range_s": (
+            [min(saturated_times_s), max(saturated_times_s)]
+            if saturated_times_s
+            else None
+        ),
         "max_saturated_joints": max(saturated_joint_counts) if saturated_joint_counts else None,
         "joint_speed_max_radps": max(joint_speed_samples) if joint_speed_samples else None,
+        "joint_effort_max_nm": joint_effort_max,
+        "joint_speed_max_by_name_radps": joint_speed_max,
+        "joint_limit_margin_min_rad": joint_limit_margin_min,
+        "joint_position_range_rad": {
+            name: [joint_position_min[name], joint_position_max[name]]
+            for name in sorted(joint_position_min)
+        },
+        "jacobian_min_singular": (
+            min(jacobian_min_singular) if jacobian_min_singular else None
+        ),
+        "jacobian_min_sample": singular_min_sample,
+        "joint_speed_peak_sample": joint_speed_peak_sample,
+        "servo_lead_clamps": statuses[-1][1].get("servo_lead_clamps"),
+        "servo_rotation_lead_clamps": statuses[-1][1].get(
+            "servo_rotation_lead_clamps"
+        ),
+        "servo_dropped_translation_m": statuses[-1][1].get(
+            "servo_dropped_translation_m"
+        ),
+        "servo_dropped_rotation_rad": statuses[-1][1].get(
+            "servo_dropped_rotation_rad"
+        ),
         "self_collisions_enabled": (
             next(iter(self_collision_values)) if len(self_collision_values) == 1 else None
         ),
