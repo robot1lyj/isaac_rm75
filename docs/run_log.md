@@ -115,6 +115,18 @@
 - 固定保留 DLS、正常分组 drive gains 和 USD 力矩上限；没有用 `600000/50000` 高增益掩盖
   控制问题。Quest 主观下探/腕部手感仍需人工复验。
 
+## 2026-08-28：state-only Recorder A/B 与 HDF5 重开门禁
+
+- 采集 runtime 接入 Isaac Lab 2.3.2 RecorderManager：控制继续 60 Hz，只有 Grip 对应的
+  RECORDING 步按 3:1 保留为 20 Hz；松 Grip 暂停但不切 episode。
+- 真实无头门禁录制 9 个控制步，ROS A 导出 `demo_0` 的 3 个 sample；flush 后从磁盘重开，
+  `actions=(3,7)`、EEF observation、initial/state tree、`seed=20260826`、`success=true` 和
+  `num_samples=3` 全部通过校验。
+- reset 后开始第二个 episode，经真实 ROS B 放弃；再次重开时仍只有 `demo_0`，证明 B 不会
+  写入失败或未确认示教。门禁标志为 `RM75_COLLECTION_RUNTIME_OK`。
+- HDF5 采用官方 recorder 布局 `obs/eef_pos`、`obs/eef_quat`，不是环境运行时字典的
+  `policy` group 路径。生成文件位于 `outputs/datasets/`，不进入 Git。
+
 ## 2026-08-27：VR 下行、无时限持位与 B 重连修复
 
 - 从用户日志定位到 stale 输入每约 30 s 触发 TIMEOUT reset；同时复现浏览器重连后的

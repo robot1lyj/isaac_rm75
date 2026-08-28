@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# 唯一正式 VR reset-only 入口：自动加载 runtime layer、自动 Play，并由 Isaac Lab 独占机器人。
+# 唯一正式 VR 采集入口：自动加载 runtime layer、自动 Play，并由 Isaac Lab 独占机器人。
 # 本脚本不启动 Quest mapper；运行后在另一个终端执行 start_rm75_vr_reset_stack.sh。
 
-REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 IMAGE="${FASIM_IMAGE:-fasim-isaac:5.1.0-rm75-lab232}"
 CONTAINER_NAME="${FASIM_CONTAINER_NAME:-rm75-isaac-sim}"
 CACHE_ROOT="$REPO_ROOT/.cache/isaac-sim"
@@ -23,6 +23,8 @@ MODE="${ISAACSIM_GUI_MODE:-local}"
 WIDTH="${ISAACSIM_GUI_WIDTH:-1280}"
 HEIGHT="${ISAACSIM_GUI_HEIGHT:-720}"
 AUTO_RESET_COUNT="${RM75_AUTO_RESET_COUNT:-0}"
+AUTO_RECORD_STEPS="${RM75_AUTO_RECORD_STEPS:-0}"
+DATASET_HOST="${RM75_DATASET_HOST:-}"
 
 usage() {
     cat <<'EOF'
@@ -30,10 +32,12 @@ usage() {
   ACCEPT_EULA=Y ./scripts/run_rm75_vr_reset_runtime.sh
   ACCEPT_EULA=Y ISAACSIM_GUI_MODE=headless RM75_AUTO_RESET_COUNT=10 \
     ./scripts/run_rm75_vr_reset_runtime.sh
+  ACCEPT_EULA=Y ISAACSIM_GUI_MODE=headless RM75_AUTO_RECORD_STEPS=9 \
+    ./scripts/run_rm75_vr_reset_runtime.sh
 
 说明：
   local（默认）自动加载 runtime layer、自动 Play、固定 work_ready reset，不手工打开 USD。
-  headless 用于自动化 reset 门禁；RM75_AUTO_RESET_COUNT>0 时完成后自动退出。
+  headless 可运行 reset 门禁或 Recorder A/B+HDF5 门禁，完成后自动退出。
   live 运行后，另开终端执行 ./scripts/start_rm75_vr_reset_stack.sh。
   采集模式禁止运行 start_isaac_vr_stack.sh 的默认 Mink/trajectory 控制链。
 
@@ -42,6 +46,8 @@ usage() {
   ISAACSIM_GUI_MODE=local|headless
   ISAACSIM_GUI_WIDTH/HEIGHT（默认 1280×720）
   RM75_AUTO_RESET_COUNT（默认 0）
+  RM75_AUTO_RECORD_STEPS（默认 0；建议门禁值 9）
+  RM75_DATASET_HOST（可选，必须是 outputs/ 下尚不存在的 .hdf5）
 EOF
 }
 
@@ -81,6 +87,14 @@ if ! [[ "$AUTO_RESET_COUNT" =~ ^[0-9]+$ ]]; then
     echo "RM75_AUTO_RESET_COUNT 必须是非负整数" >&2
     exit 4
 fi
+if ! [[ "$AUTO_RECORD_STEPS" =~ ^[0-9]+$ ]]; then
+    echo "RM75_AUTO_RECORD_STEPS 必须是非负整数" >&2
+    exit 4
+fi
+if [ "$AUTO_RESET_COUNT" -gt 0 ] && [ "$AUTO_RECORD_STEPS" -gt 0 ]; then
+    echo "RM75_AUTO_RESET_COUNT 与 RM75_AUTO_RECORD_STEPS 不能同时启用" >&2
+    exit 4
+fi
 
 case "$MODE" in
     local|headless) ;;
@@ -90,9 +104,29 @@ case "$MODE" in
         exit 4
         ;;
 esac
-if [ "$AUTO_RESET_COUNT" -gt 0 ] && [ "$MODE" != "headless" ]; then
-    echo "RM75_AUTO_RESET_COUNT>0 必须配合 ISAACSIM_GUI_MODE=headless" >&2
+if { [ "$AUTO_RESET_COUNT" -gt 0 ] || [ "$AUTO_RECORD_STEPS" -gt 0 ]; } \
+    && [ "$MODE" != "headless" ]; then
+    echo "自动门禁必须配合 ISAACSIM_GUI_MODE=headless" >&2
     exit 4
+fi
+
+dataset_args=()
+if [ -n "$DATASET_HOST" ]; then
+    DATASET_HOST="$(realpath -m "$DATASET_HOST")"
+    case "$DATASET_HOST" in
+        "$OUTPUT_ROOT"/*)
+            DATASET_CONTAINER="/workspace/FaSim-Isaac/outputs/${DATASET_HOST#"$OUTPUT_ROOT"/}"
+            ;;
+        *)
+            echo "RM75_DATASET_HOST 必须位于 $OUTPUT_ROOT 下" >&2
+            exit 4
+            ;;
+    esac
+    if [ -e "$DATASET_HOST" ]; then
+        echo "拒绝覆盖已有数据集: $DATASET_HOST" >&2
+        exit 4
+    fi
+    dataset_args=(--dataset-file "$DATASET_CONTAINER")
 fi
 
 mkdir -p \
@@ -158,4 +192,6 @@ exec docker "${docker_args[@]}" "$IMAGE" \
     --mode "$MODE" \
     --width "$WIDTH" \
     --height "$HEIGHT" \
-    --auto-reset-count "$AUTO_RESET_COUNT"
+    --auto-reset-count "$AUTO_RESET_COUNT" \
+    --auto-record-steps "$AUTO_RECORD_STEPS" \
+    "${dataset_args[@]}"

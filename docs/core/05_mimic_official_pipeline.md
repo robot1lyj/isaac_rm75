@@ -10,7 +10,8 @@ gripper action 提取、对象 pose 和 subtask signals。Mimic 生成、回放�
 
 当前 Gym manager 已接入 v003、6D relative D-IK + 1D gripper、reset、timeout、EEF/把手
 observation、冰壶掉落 termination 和双指 ContactSensor。已通过单环境 100 次 reset 与短
-step，但真实抓持阈值、禁止碰撞、Recorder adapter 和正式回放尚未放行。
+step；Recorder 的 A/B、20 Hz 取样和 HDF5 重开门禁已通过，但真实抓持阈值、禁止碰撞和
+正式示教回放尚未放行。
 
 ## 固定数据语义
 

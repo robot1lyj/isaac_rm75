@@ -7,6 +7,8 @@
 - 仓库 `/storage1t/isaac_sim`；镜像 `fasim-isaac:5.1.0-rm75-lab232`。
 - 容器用户 `ubuntu`，项目只读挂载；output 与 Kit cache/data/logs 单独可写。
 - 采集入口 `scripts/run_rm75_vr_reset_runtime.sh`，自动加载 v003/Play，默认 local `1280×720`。
+- 正式 state-only HDF5 默认写 `outputs/datasets/rm75_curling_state_<timestamp>.hdf5`；
+  `RM75_AUTO_RECORD_STEPS=9` 是 A/B/重开门禁。
 - 空 Stage 装配/诊断入口 `scripts/run_isaac_gui.sh`；保留显式 WebRTC 模式。
 - local 复用本机 `DISPLAY`、Xauthority 和 X socket，不使用 WebRTC 或 `xhost +`。
 - 可选 `ISAACSIM_GUI_MODE=webrtc` 保留远程 Streaming Client 能力。

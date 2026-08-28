@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
-"""Run the RM75 Isaac Lab environment as the sole VR/reset robot writer.
+"""Run the RM75 Isaac Lab environment as the sole VR collection writer.
 
-This is intentionally a reset-only collection runtime.  It owns stage load,
-simulation play, fixed work-ready reset, synchronous 60 Hz VR control, and the
-future RecorderManager boundary.  The normal Mink/trajectory control stack
-must not run at the same time.
+It owns stage load, simulation play, fixed work-ready reset, synchronous 60 Hz
+VR control, and the 20 Hz RecorderManager boundary.  The normal
+Mink/trajectory control stack must not run at the same time.
 """
 
 from __future__ import annotations
 
 import argparse
 from dataclasses import dataclass
+from datetime import datetime
 import json
 import math
 import os
@@ -91,17 +91,46 @@ def parse_args() -> argparse.Namespace:
         default=0,
         help="publish this many synthetic ROS B events, audit reset, then exit",
     )
+    parser.add_argument(
+        "--auto-record-steps",
+        type=int,
+        default=0,
+        help="record this many synthetic 60 Hz steps, test A/B, then exit",
+    )
+    parser.add_argument(
+        "--dataset-file",
+        type=Path,
+        default=None,
+        help="new state-only HDF5 file; defaults to outputs/datasets/<timestamp>.hdf5",
+    )
     args = parser.parse_args()
     if not args.scene.is_file():
         parser.error(f"scene does not exist: {args.scene}")
-    if args.width < 1 or args.height < 1 or args.auto_reset_count < 0:
-        parser.error("width/height must be positive and auto-reset-count non-negative")
-    if args.auto_reset_count and args.mode != "headless":
-        parser.error("--auto-reset-count requires --mode headless")
+    if (
+        args.width < 1
+        or args.height < 1
+        or args.auto_reset_count < 0
+        or args.auto_record_steps < 0
+    ):
+        parser.error("dimensions and automatic gate counts must be non-negative")
+    if args.auto_reset_count and args.auto_record_steps:
+        parser.error("--auto-reset-count and --auto-record-steps are mutually exclusive")
+    if (args.auto_reset_count or args.auto_record_steps) and args.mode != "headless":
+        parser.error("automatic gates require --mode headless")
     return args
 
 
 ARGS = parse_args()
+RECORDER_ENABLED = ARGS.auto_reset_count == 0
+if RECORDER_ENABLED:
+    DATASET_PATH = ARGS.dataset_file or (
+        ROOT
+        / "outputs/datasets"
+        / f"rm75_curling_state_{datetime.now().strftime('%Y%m%dT%H%M%S')}.hdf5"
+    )
+    DATASET_PATH = DATASET_PATH.resolve()
+else:
+    DATASET_PATH = None
 os.environ["RM75_CURLING_SCENE_USD"] = str(ARGS.scene.resolve())
 APP = SimulationApp(
     {
@@ -202,6 +231,10 @@ def main() -> int:
         target_pose_to_action,
     )
     import rm75_curling_mimic.tasks  # noqa: F401
+    from rm75_curling_mimic.recorder import (
+        Rm75CollectionRecorder,
+        make_state_recorder_cfg,
+    )
     from rm75_curling_mimic.tasks.curling_handle_grasp.env_cfg import (
         Rm75CurlingHandleGraspMimicEnvCfg,
     )
@@ -250,6 +283,9 @@ def main() -> int:
             )
             self.test_abort_pub = self.create_publisher(
                 UInt8, "/isaac_vr/collection/abort", 10
+            )
+            self.test_commit_pub = self.create_publisher(
+                UInt8, "/isaac_vr/collection/commit_success", 10
             )
             self.test_grip_pub = self.create_publisher(
                 Bool, "/isaac_vr/right_grip_active", 10
@@ -464,7 +500,20 @@ def main() -> int:
     cfg.viewer.eye = (1.25, 1.10, 0.95)
     cfg.viewer.lookat = (0.42, 0.0, 0.28)
     cfg.viewer.resolution = (ARGS.width, ARGS.height)
+    cfg.env_name = CONTRACT.env_id
+    if RECORDER_ENABLED:
+        cfg.recorders = make_state_recorder_cfg(DATASET_PATH)
     env = gym.make(CONTRACT.env_id, cfg=cfg, render_mode="human").unwrapped
+    recorder = None
+    if RECORDER_ENABLED:
+        if VR_CONTROL_HZ % CONTRACT.action_hz:
+            raise RuntimeError("VR control rate must be divisible by dataset action rate")
+        recorder = Rm75CollectionRecorder(
+            env,
+            DATASET_PATH,
+            seed=FIXED_SEED,
+            stride=VR_CONTROL_HZ // CONTRACT.action_hz,
+        )
     machine = CollectionStateMachine()
     gate = GripRearmGate()
     servo = IncrementalPoseServo(
@@ -498,6 +547,8 @@ def main() -> int:
     def perform_reset() -> None:
         nonlocal observation, reset_count, gripper_barrier, hold_target
         nonlocal motion_was_allowed
+        if recorder is not None:
+            recorder.prepare_reset()
         observation, _ = env.reset(seed=FIXED_SEED)
         servo.clear()
         motion_was_allowed = False
@@ -543,9 +594,58 @@ def main() -> int:
             time.sleep(0.005)
         raise TimeoutError("synthetic Grip event was not received")
 
+    def wait_for_operator_event(timeout_s: float = 2.0):
+        deadline = time.monotonic() + timeout_s
+        while time.monotonic() < deadline:
+            pending = event_latch.pop()
+            if pending is not None:
+                return pending
+            time.sleep(0.005)
+        raise TimeoutError("synthetic operator event was not received")
+
+    def set_recording_for_transition(transition) -> None:
+        if recorder is None:
+            return
+        if transition.event is CollectionEvent.START:
+            recorder.begin()
+        elif transition.event is CollectionEvent.STOP:
+            recorder.pause()
+
+    def finalize_success():
+        if recorder is None:
+            raise RuntimeError("success export requested without RecorderManager")
+        if machine.state is CollectionState.SAVE_ERROR:
+            machine.dispatch(CollectionEvent.RETRY_EXPORT)
+        else:
+            machine.dispatch(CollectionEvent.COMMIT_SUCCESS)
+        try:
+            result = recorder.export_success()
+        except Exception as exc:
+            machine.dispatch(CollectionEvent.EXPORT_FAILED)
+            print(
+                "RM75_COLLECTION_EXPORT_FAILED "
+                f"state={machine.state.value} error={type(exc).__name__}:{exc}",
+                flush=True,
+            )
+            return None
+        machine.dispatch(CollectionEvent.EXPORT_COMPLETE)
+        print(
+            "RM75_COLLECTION_EXPORT_OK "
+            f"demo={result.episode.demo_name} "
+            f"samples={result.episode.data.num_samples} "
+            f"dataset={result.dataset_path}",
+            flush=True,
+        )
+        perform_reset()
+        return result
+
     try:
-        if len(env.recorder_manager.active_terms) != 0:
-            raise RuntimeError("reset-only runtime must not activate RecorderManager terms")
+        expected_recorder_terms = 4 if RECORDER_ENABLED else 0
+        if len(env.recorder_manager.active_terms) != expected_recorder_terms:
+            raise RuntimeError(
+                "unexpected RecorderManager terms: "
+                f"{env.recorder_manager.active_terms}"
+            )
         perform_reset()
         time.sleep(0.25)
         writers = forbidden_writers(bridge)
@@ -553,6 +653,72 @@ def main() -> int:
             raise RuntimeError(f"external articulation writers detected: {writers}")
         if not env.sim.is_playing():
             raise RuntimeError("Isaac Lab did not start the simulation timeline")
+
+        if ARGS.auto_record_steps:
+            transition = machine.dispatch(CollectionEvent.START)
+            set_recording_for_transition(transition)
+            open_gripper = torch.ones((1, 1), device=env.device)
+            for _ in range(ARGS.auto_record_steps):
+                observation, _, terminated, truncated, _ = env.step(
+                    pose_target_action(hold_target, open_gripper)
+                )
+                if bool(torch.any(terminated)) or bool(torch.any(truncated)):
+                    raise RuntimeError("automatic recorder gate terminated early")
+            expected_samples = (
+                ARGS.auto_record_steps + VR_CONTROL_HZ // CONTRACT.action_hz - 1
+            ) // (VR_CONTROL_HZ // CONTRACT.action_hz)
+            if recorder.sampled_steps != expected_samples:
+                raise RuntimeError(
+                    "20 Hz recorder stride mismatch: "
+                    f"expected={expected_samples} actual={recorder.sampled_steps}"
+                )
+
+            commit = UInt8()
+            commit.data = 1
+            bridge.test_commit_pub.publish(commit)
+            operator_event = wait_for_operator_event()
+            if operator_event.event is not CollectionEvent.COMMIT_SUCCESS:
+                raise RuntimeError("synthetic ROS A did not reach collection runtime")
+            result = finalize_success()
+            if result is None:
+                raise RuntimeError("automatic success export failed")
+
+            # A second attempt is deliberately discarded through the real ROS
+            # B topic. It must not add another demo to the HDF5 file.
+            transition = machine.dispatch(CollectionEvent.START)
+            set_recording_for_transition(transition)
+            for _ in range(3):
+                env.step(pose_target_action(hold_target, open_gripper))
+            abort = UInt8()
+            abort.data = 1
+            bridge.test_abort_pub.publish(abort)
+            operator_event = wait_for_operator_event()
+            if operator_event.event is not CollectionEvent.ABORT:
+                raise RuntimeError("synthetic ROS B did not reach collection runtime")
+            machine.dispatch(operator_event.event)
+            perform_reset()
+
+            import h5py
+
+            with h5py.File(result.dataset_path, "r") as dataset:
+                demo_names = sorted(dataset["data"].keys())
+            if demo_names != [result.episode.demo_name]:
+                raise RuntimeError(f"B discard changed dataset demos: {demo_names}")
+            payload = {
+                "control_hz": VR_CONTROL_HZ,
+                "dataset_hz": CONTRACT.action_hz,
+                "dataset": str(result.dataset_path),
+                "demo": result.episode.demo_name,
+                "samples": result.episode.data.num_samples,
+                "operator_a_export": True,
+                "operator_b_discard": True,
+                "reopen_validation": True,
+            }
+            print(
+                "RM75_COLLECTION_RUNTIME_OK " + json.dumps(payload, sort_keys=True),
+                flush=True,
+            )
+            return 0
 
         if ARGS.auto_reset_count:
             idle_eef_reference = env.get_robot_eef_pose(CONTRACT.eef_name).clone()
@@ -798,7 +964,7 @@ def main() -> int:
         print(
             "RM75_VR_RESET_RUNTIME_READY "
             "auto_stage=true auto_play=true control_stack=false "
-            "Quest=http://172.31.1.196:8080",
+            f"dataset={DATASET_PATH} Quest=http://172.31.1.196:8080",
             flush=True,
         )
         next_tick = time.monotonic()
@@ -815,9 +981,18 @@ def main() -> int:
                     perform_reset()
                     next_tick = time.monotonic()
                     continue
+                if machine.state in (
+                    CollectionState.RECORDING,
+                    CollectionState.PAUSED,
+                    CollectionState.SAVE_ERROR,
+                ):
+                    result = finalize_success()
+                    if result is not None:
+                        next_tick = time.monotonic()
+                    continue
                 print(
-                    "RM75_VR_RESET_COMMIT_IGNORED "
-                    "reason=recorder_not_enabled mode=reset-only",
+                    "RM75_COLLECTION_COMMIT_IGNORED "
+                    f"reason=no_active_episode state={machine.state.value}",
                     flush=True,
                 )
 
@@ -836,15 +1011,18 @@ def main() -> int:
                 CollectionState.READY,
                 CollectionState.PAUSED,
             ):
-                machine.dispatch(CollectionEvent.START)
+                transition = machine.dispatch(CollectionEvent.START)
+                set_recording_for_transition(transition)
             elif (
                 grip_fresh
                 and not snapshot.grip_active
                 and machine.state is CollectionState.RECORDING
             ):
-                machine.dispatch(CollectionEvent.STOP)
+                transition = machine.dispatch(CollectionEvent.STOP)
+                set_recording_for_transition(transition)
             elif not grip_fresh and machine.state is CollectionState.RECORDING:
-                machine.dispatch(CollectionEvent.STOP)
+                transition = machine.dispatch(CollectionEvent.STOP)
+                set_recording_for_transition(transition)
                 print(
                     "RM75_VR_INPUT_STALE_HOLD state=paused reset=false",
                     flush=True,
@@ -952,7 +1130,9 @@ def main() -> int:
                         "grip_armed": gate.armed,
                         "grip_active": snapshot.grip_active if grip_fresh else False,
                         "sole_articulation_writer": True,
-                        "recorder_enabled": False,
+                        "recorder_enabled": recorder is not None,
+                        "recorder_sampled_steps": recorder.sampled_steps,
+                        "dataset_path": str(DATASET_PATH),
                         "automatic_reset": False,
                         "arm_joint_pos_rad": arm_joint_positions,
                         "arm_joint_target_rad": arm_joint_targets,

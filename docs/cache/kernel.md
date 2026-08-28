@@ -9,10 +9,9 @@
 - 第一阶段：夹住冰壶把手并稳定保持；不推动、不抬起、不驱动 Scout。
 - 速度 IK 回退基线为 `f732842`，数学核提交为 `fd844f3`。唯一 runtime 已由速度 IK 接管并
   通过静止、下行、35 s 持位、B reset 和同一 VRP1 前 50 s 原速回放；scale=2 最终门禁
-  全局滞后约 `50 ms`、方向一致率 `95.4%`。下一步是 Quest 跟手/腕部人工复验，通过后接
-  RecorderManager。后 30 s 极端下压按用户决定放弃。
-  未完成正式 HDF5 回放前不开展
-  Mimic 生成。
+  全局滞后约 `50 ms`、方向一致率 `95.4%`。Recorder A/B 与 HDF5 重开门禁也已通过；
+  下一步是 Quest A/B 人工复验和正式示教回放。后 30 s 极端下压按用户决定放弃；未完成
+  正式 HDF5 回放前不开展 Mimic 生成。
 - 唯一运行基准：RTX 4060 Ti 8 GB，本机仓库 `/storage1t/isaac_sim`，镜像
   `fasim-isaac:5.1.0-rm75-lab232`。
 - 当前显存证据：单环境、state-only、headless manager 的采样峰值约 4,617 MiB；这不等于
@@ -44,14 +43,15 @@
   任务地面净空只限制 EEF `z>=-0.055 m`；门禁只取原轨迹前 50 s。
 - 采集速度 IK 锁存最后末端目标，并在 Jacobian 零空间趋向 `work_ready`；无 Quest 输入 10 s
   门禁为末端 `<0.5 mm`、任一臂关节 `<0.002 rad`，禁止相对零动作跟随重力漂移。
-- 采集：第一次右 Grip 开始；松 Grip 只停止运动；Trigger 控夹爪；右 B 放弃并 reset。
-  Recorder 未启用前 A 明确忽略；启用后只有写盘、flush、重开校验完成才自动 reset。
+- 采集：第一次右 Grip 开始；松 Grip 只停止运动；Trigger 控夹爪；右 B 放弃并 reset；
+  右 A 只有在 Recorder 写盘、flush、重开校验完成后才自动 reset。
 - 数据：第一批 state-only，7D relative action、20 Hz action/60 Hz physics；正式文件由
   Isaac Lab RecorderManager 写入。双 RGB 在 state-only 回放通过后启用。
-- 已完成：v003 manager、观测/接触、reset-only 自动加载/Play、速度 IK 静止/下行/35 s 下位
-  持位、ROS B reset、Grip 重武装和单 writer 门禁；Recorder 当前关闭。
+- 已完成：v003 manager、观测/接触、采集 runtime 自动加载/Play、速度 IK 静止/下行/35 s
+  持位、ROS B reset、Grip 重武装、单 writer，以及 Recorder 20 Hz/A 导出/B 丢弃/HDF5
+  重开门禁。
 - 待完成：Quest 跟手/腕部/水平推石复验、真实抓持阈值和连续 10 步校准、底盘/地面禁止碰撞、
-  RecorderManager adapter、正式 HDF5 回放，以及双相机采集显存门禁。
+  正式 HDF5 回放，以及双相机采集显存门禁。
 
 ## 硬边界
 

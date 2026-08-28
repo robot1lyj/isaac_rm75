@@ -1,7 +1,7 @@
 # RM75 冰壶 VR 遥操作架构
 
 状态：Quest 方向、Trigger、静止保持、低延迟手感和 B 已通过操作者验收；同一原始轨迹的
-前 50 s 回放已通过，等待一次 Quest live 复验后进入 RecorderManager；后 30 s 极端下压
+前 50 s 回放已通过，RecorderManager 自动门禁已接入，等待 Quest A live 复验；后 30 s 极端下压
 不再作为当前遥操作门禁。
 
 ## 决策
@@ -15,7 +15,7 @@
   `base_footprint` Z-up 的轴映射，不使用上一台设备的绝对朝向。
 - `teleop` 只有 trajectory backend 能写 `/joint_command`；Mimic 的
   `record/generate/replay` 后续改为环境 action term 单写，二者不并发。
-- 采集/reset-only launch 不启动 Mink/trajectory；Isaac Lab runtime 自动加载场景、自动 Play，
+- 采集 launch 不启动 Mink/trajectory；Isaac Lab runtime 自动加载场景、自动 Play，
   并把 mapped pose 转成同步 7D action。
 - 同时存在旧、新 Quest 页面时，只有最新 WebSocket 会话能写控制帧；会话切换立即清空
   mapper/button 状态并要求一次 Grip release，旧连接只保留到自行关闭，不能混流。

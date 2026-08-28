@@ -26,10 +26,12 @@ from .collection import (
     CollectionStateMachine,
     EpisodeDataSummary,
     EpisodeHdf5Attributes,
+    EpisodeHdf5Summary,
     OperatorEpisodeEvent,
     OperatorEventLatch,
     validate_episode_data,
     validate_episode_hdf5_attributes,
+    validate_episode_hdf5,
 )
 from .lifecycle import SynchronizedSingleEnvLifecycle, validate_observation
 from .vr_reset import GripRearmGate
@@ -49,6 +51,7 @@ __all__ = [
     "CollectionStateMachine",
     "EpisodeDataSummary",
     "EpisodeHdf5Attributes",
+    "EpisodeHdf5Summary",
     "OperatorEpisodeEvent",
     "OperatorEventLatch",
     "SynchronizedSingleEnvLifecycle",
@@ -64,5 +67,6 @@ __all__ = [
     "task_space_velocity_command",
     "validate_episode_data",
     "validate_episode_hdf5_attributes",
+    "validate_episode_hdf5",
     "validate_observation",
 ]

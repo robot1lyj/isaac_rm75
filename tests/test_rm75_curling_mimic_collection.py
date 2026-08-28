@@ -19,6 +19,7 @@ from rm75_curling_mimic import (  # noqa: E402
     OperatorEventLatch,
     validate_episode_data,
     validate_episode_hdf5_attributes,
+    validate_episode_hdf5,
 )
 
 
@@ -28,10 +29,8 @@ def episode(steps=3, *, datagen=False, images=False):
         "states": {"robot": torch.zeros(steps, 15)},
         "actions": torch.zeros(steps, 7),
         "obs": {
-            "policy": {
-                "eef_pos": torch.zeros(steps, 3),
-                "eef_quat": torch.tensor([[1.0, 0.0, 0.0, 0.0]]).repeat(steps, 1),
-            }
+            "eef_pos": torch.zeros(steps, 3),
+            "eef_quat": torch.tensor([[1.0, 0.0, 0.0, 0.0]]).repeat(steps, 1),
         },
     }
     if datagen:
@@ -43,10 +42,10 @@ def episode(steps=3, *, datagen=False, images=False):
             "subtask_term_signals": {},
         }
     if images:
-        payload["obs"]["policy"]["scene_rgb"] = torch.zeros(
+        payload["obs"]["scene_rgb"] = torch.zeros(
             steps, 720, 640, 3, dtype=torch.uint8
         )
-        payload["obs"]["policy"]["wrist_rgb"] = torch.zeros(
+        payload["obs"]["wrist_rgb"] = torch.zeros(
             steps, 225, 225, 3, dtype=torch.uint8
         )
     return payload
@@ -148,7 +147,7 @@ class EpisodeDataContractTest(unittest.TestCase):
         summary = validate_episode_data(episode(images=True), require_images=True)
         self.assertTrue(summary.has_images)
         missing = episode()
-        missing["obs"]["policy"]["scene_rgb"] = torch.zeros(
+        missing["obs"]["scene_rgb"] = torch.zeros(
             3, 720, 640, 3, dtype=torch.uint8
         )
         with self.assertRaises(ValueError):
@@ -191,6 +190,12 @@ class EpisodeDataContractTest(unittest.TestCase):
                 self.assertEqual(reopened.num_samples, 3)
                 self.assertEqual(reopened.seed, 42)
                 self.assertTrue(reopened.success)
+            reopened_file = validate_episode_hdf5(
+                str(path), "demo_0", require_datagen_info=True
+            )
+            self.assertEqual(reopened_file.demo_name, "demo_0")
+            self.assertEqual(reopened_file.data.num_samples, 3)
+            self.assertEqual(reopened_file.attributes.seed, 42)
 
     def test_hdf5_attributes_reject_failed_or_mismatched_episode(self):
         summary = validate_episode_data(episode())
@@ -203,11 +208,11 @@ class EpisodeDataContractTest(unittest.TestCase):
                 {"num_samples": 3, "seed": 7, "success": False}, summary
             )
         bad = episode()
-        bad["obs"]["policy"]["eef_quat"] = torch.zeros(3, 4)
+        bad["obs"]["eef_quat"] = torch.zeros(3, 4)
         with self.assertRaises(ValueError):
             validate_episode_data(bad)
         bad = episode(images=True)
-        bad["obs"]["policy"]["wrist_rgb"] = torch.zeros(
+        bad["obs"]["wrist_rgb"] = torch.zeros(
             3, 224, 224, 3, dtype=torch.uint8
         )
         with self.assertRaises(ValueError):

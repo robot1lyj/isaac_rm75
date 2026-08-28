@@ -124,8 +124,8 @@ PhysX drive。`runtime.eef_actual_step` 用于发现实际跳变，`eef_follow_d
 6. 完成一次 post-reset 松开→按下后，Trigger 可在松 Grip 时继续保持/开合夹爪；重武装前
    强制保持打开。
 7. 右 B 每次按下都 reset 一次；浏览器/mapper 重连后即使序号从旧值重新开始，第一次 B 也
-   必须有效。长按、回绕和页面重载无幽灵事件。A 当前只验证事件，
-   reset-only 阶段明确忽略，不伪造成功文件。
+   必须有效。长按、回绕和页面重载无幽灵事件。完成一段有效动作后按 A，应打印
+   `RM75_COLLECTION_EXPORT_OK`，文件重开校验成功后才自动 reset。
 8. 腕部 `225×225` 与场景 `720×640` 真实像素同时检查；全局图确认物体身份和碰撞关系。
 9. 每增加场景、相机和 Recorder 一级功能，记录显存峰值与控制周期；WebRTC 另测。
 10. `ros2 node list` 只能看到 `/isaac_vr_control_node` 和 `/rm75_vr_reset_runtime`；出现

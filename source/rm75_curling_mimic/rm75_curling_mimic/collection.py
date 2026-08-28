@@ -11,9 +11,11 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import Enum
+import json
 from threading import Lock
 from typing import Any
 
+import h5py
 import torch
 
 from .contract import CONTRACT, CurlingMimicContract
@@ -244,6 +246,15 @@ class EpisodeHdf5Attributes:
     success: bool
 
 
+@dataclass(frozen=True)
+class EpisodeHdf5Summary:
+    """Result of reopening and validating one exported source demo."""
+
+    demo_name: str
+    data: EpisodeDataSummary
+    attributes: EpisodeHdf5Attributes
+
+
 def _get(data: Mapping[str, Any], path: str) -> Any:
     value: Any = data
     for key in path.split("/"):
@@ -333,11 +344,11 @@ def validate_episode_data(
             shape=(steps, contract.action_dim),
         )
 
-    _episode_tensor(data, "obs/policy/eef_pos", shape=(steps, 3))
-    eef_quat = _episode_tensor(data, "obs/policy/eef_quat", shape=(steps, 4))
+    _episode_tensor(data, "obs/eef_pos", shape=(steps, 3))
+    eef_quat = _episode_tensor(data, "obs/eef_quat", shape=(steps, 4))
     quat_norm = torch.linalg.vector_norm(eef_quat.float(), dim=-1)
     if not bool(torch.allclose(quat_norm, torch.ones_like(quat_norm), atol=1.0e-3)):
-        raise ValueError("obs/policy/eef_quat must contain normalized wxyz quaternions")
+        raise ValueError("obs/eef_quat must contain normalized wxyz quaternions")
 
     has_datagen_info = (
         isinstance(data.get("obs"), Mapping)
@@ -360,22 +371,22 @@ def validate_episode_data(
             shape=(steps, 4, 4),
         )
 
-    policy = _get(data, "obs/policy")
-    has_scene = isinstance(policy, Mapping) and "scene_rgb" in policy
-    has_wrist = isinstance(policy, Mapping) and "wrist_rgb" in policy
+    observations = _get(data, "obs")
+    has_scene = isinstance(observations, Mapping) and "scene_rgb" in observations
+    has_wrist = isinstance(observations, Mapping) and "wrist_rgb" in observations
     if has_scene != has_wrist:
         raise ValueError("scene_rgb and wrist_rgb must be recorded together")
     has_images = has_scene and has_wrist
     if require_images or has_images:
         _episode_tensor(
             data,
-            "obs/policy/scene_rgb",
+            "obs/scene_rgb",
             shape=(steps, 720, 640, 3),
             dtype=torch.uint8,
         )
         _episode_tensor(
             data,
-            "obs/policy/wrist_rgb",
+            "obs/wrist_rgb",
             shape=(steps, 225, 225, 3),
             dtype=torch.uint8,
         )
@@ -427,3 +438,55 @@ def validate_episode_hdf5_attributes(
     if raw_success != success_int or success_int != 1:
         raise ValueError("source demonstration must be operator-committed success=true")
     return EpisodeHdf5Attributes(num_samples, seed, True)
+
+
+def validate_episode_hdf5(
+    dataset_path: str,
+    demo_name: str,
+    *,
+    require_datagen_info: bool = False,
+    require_images: bool = False,
+    contract: CurlingMimicContract = CONTRACT,
+) -> EpisodeHdf5Summary:
+    """Reopen one Isaac Lab HDF5 demo and validate payload plus attributes."""
+
+    def read_tree(group) -> dict[str, Any]:
+        result: dict[str, Any] = {}
+        for key, value in group.items():
+            result[key] = read_tree(value) if isinstance(value, h5py.Group) else value[()]
+        return result
+
+    with h5py.File(dataset_path, "r") as dataset:
+        if "data" not in dataset:
+            raise ValueError("dataset is missing root group: data")
+        data_group = dataset["data"]
+        try:
+            env_args = json.loads(data_group.attrs["env_args"])
+        except (KeyError, TypeError, json.JSONDecodeError) as exc:
+            raise ValueError("dataset env_args must be valid JSON") from exc
+        if env_args.get("env_name") != contract.env_id:
+            raise ValueError(
+                f"dataset env_name must be {contract.env_id}, got {env_args.get('env_name')!r}"
+            )
+        if demo_name not in data_group:
+            raise ValueError(f"dataset is missing episode: {demo_name}")
+        demo = data_group[demo_name]
+        payload = read_tree(demo)
+        summary = validate_episode_data(
+            payload,
+            require_datagen_info=require_datagen_info,
+            require_images=require_images,
+            contract=contract,
+        )
+        attributes = validate_episode_hdf5_attributes(demo.attrs, summary)
+        declared_total = int(data_group.attrs.get("total", -1))
+        actual_total = sum(
+            int(value.attrs.get("num_samples", 0))
+            for value in data_group.values()
+            if isinstance(value, h5py.Group)
+        )
+        if declared_total != actual_total:
+            raise ValueError(
+                f"dataset total attribute {declared_total} does not match demos {actual_total}"
+            )
+    return EpisodeHdf5Summary(demo_name, summary, attributes)

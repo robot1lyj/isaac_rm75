@@ -34,16 +34,16 @@ FINALIZING -- write failed --> SAVE_ERROR -- retry --> FINALIZING
 - 当前第一阶段 reset 使用固定 seed 和固定状态，不做随机化。reset 后必须收到一帧新的
   Grip release，再次 press 才能重新动作；旧输入或一直按住的 Grip 不能穿过 reset。
 
-## 当前 reset-only runtime
+## 当前采集 runtime
 
 `run_rm75_vr_reset_runtime.sh` 是采集链的唯一 Isaac 入口：自动加载 v003、自动 Play，环境
 action manager 独占 articulation。`start_rm75_vr_reset_stack.sh` 只启动 Quest mapper；若 ROS
-图出现 Mink/trajectory/`/joint_command` writer，runtime 失败关闭。当前 A 明确忽略，因为
-RecorderManager 尚未启用；B 已接到真实 `env.reset(seed=20260826)`。
+图出现 Mink/trajectory/`/joint_command` writer，runtime 失败关闭。A 已接
+RecorderManager 成功导出；B 丢弃内存 episode 后执行真实 `env.reset(seed=20260826)`。
 
 自动门禁已连续发布 10 个 ROS B 事件，完成累计 11 次 reset audit；EEF、冰壶和关节状态
 最大误差均为 0，Grip release→re-press 门禁通过。该结果不代替 Quest 按键 live 验收。
-reset-only runtime 关闭所有自动 termination：松 Grip/断流只 PAUSE 并无限期持位，只有 B
+runtime 关闭所有自动 termination：松 Grip/断流只 PAUSE 并无限期持位，只有 B
 触发 reset。15 cm ROS 下行、2 s 断流持位和相同序号的两次 B 已通过进程间 live 门禁。
 
 ## 正式 HDF5 契约
@@ -55,8 +55,8 @@ data/                                      # attrs: total, env_args(JSON)
     states/...
     actions                                # (T, 7), float
     processed_actions                      # (T, 7), optional
-    obs/policy/eef_pos                     # (T, 3)
-    obs/policy/eef_quat                    # (T, 4), wxyz
+    obs/eef_pos                            # (T, 3)
+    obs/eef_quat                           # (T, 4), wxyz
     obs/datagen_info/eef_pose/rm75         # (T, 4, 4), annotated
     obs/datagen_info/object_pose/curling_handle
                                              # (T, 4, 4), annotated
@@ -70,8 +70,8 @@ data/                                      # attrs: total, env_args(JSON)
 双相机扩展仍写在同一步 observation：
 
 ```text
-obs/policy/scene_rgb   (T, 720, 640, 3), uint8
-obs/policy/wrist_rgb   (T, 225, 225, 3), uint8
+obs/scene_rgb   (T, 720, 640, 3), uint8
+obs/wrist_rgb   (T, 225, 225, 3), uint8
 ```
 
 第一批先录 state-only 并通过回放；再启用双 RGB，不改变动作或 episode 语义。
@@ -86,8 +86,9 @@ obs/policy/wrist_rgb   (T, 225, 225, 3), uint8
    只暂停，不结束、不丢弃、也不 reset；故障进入可审计错误路径，不能伪装成超时清场。
 6. 每条成功示教立即用官方回放工具验证；累计至少 10 条全部通过才进入 Mimic。
 
-当前已完成 A/B 协议、latch、状态机、B→runtime reset、固定 reset 审计、schema 和临时
-HDF5 重开单测；待完成 Quest B live、RecorderManager adapter、正式 HDF5 回放。
+当前已完成 A/B 协议、latch、状态机、RecorderManager adapter 和正式 HDF5 写盘重开门禁：
+9 个 60 Hz 控制步得到 3 个 20 Hz sample，ROS A 导出 `demo_0`，第二个 episode 经 ROS B
+放弃后文件仍只有一个 demo。待完成 Quest A live 与正式示教确定性回放。
 
 官方依据：
 

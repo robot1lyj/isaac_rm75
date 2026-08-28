@@ -13,7 +13,8 @@
 - 官方 `SubTaskConfig` 的单段生成配置；
 - `reset → 3×physics → observation` 的同步单环境生命周期；
 - Quest A 成功提交/B 放弃、保存失败保留的采集状态机；
-- 官方 raw/annotated `EpisodeData`、demo attributes、临时 HDF5 重开和双相机 shape 校验。
+- 官方 raw/annotated `EpisodeData`、demo attributes、正式 HDF5 重开和双相机 shape 校验；
+- 60 Hz 控制/20 Hz 门控 Recorder、ROS A 导出与 ROS B 丢弃闭环。
 
 最后一个也是唯一一个子任务将 `subtask_term_signal` 设为 `None`。它的终点就是成功
 episode 的终点，不需要人为添加一个用于切段的尾部信号；环境仍必须在
@@ -43,17 +44,17 @@ obs_buf["subtask_terms"]["grasp_handle"]           # (N,), bool
 
 S4 还没有全部放行：双指真实夹持力阈值、抓持连续 10 步和禁止碰撞需要下午 live
 校准；底盘/地面禁止碰撞传感器尚未接入，当前这两个条件 fail-open 为 false；
-RecorderManager adapter、真实 HDF5 导出和回放也未实现。录制、生成、回放必须直接调用
+RecorderManager adapter 与真实 HDF5 导出已实现，正式示教回放尚未完成。录制、生成、回放必须直接调用
 同步 `env.step(action)`；ROS 2 只把 VR 操作者的目标送到示教入口，不能充当 Mimic 每一步
 的内部数据总线。
 
 采集状态机和 HDF5 字段见 `docs/core/04_collection_state_and_dataset.md`。当前 84-byte
 VRP1 已在右手块 `+33/+34` 携带 A/B 按下沿，C++ 发布成功/放弃 ROS 请求；
-15 cm 下行、断流无限持位及重复序号 B 已通过 ROS live；Quest 按键与 RecorderManager
-runtime callback 仍未验收。
+15 cm 下行、断流无限持位及重复序号 B 已通过 ROS live；Recorder runtime callback 已通过
+合成 ROS A/B live 门禁，Quest A 按键仍待验收。
 
 本机 `fasim-isaac:5.1.0-rm75-lab232` 已验证官方 Mimic/Recorder/Dataset/DataGenerator
-接口、空场景物理步和上述 v003 manager 闭环。Quest、Recorder 和真实抓持仍待 live 验收。
+接口、空场景物理步和上述 v003 manager 闭环。Quest A、正式回放和真实抓持仍待 live 验收。
 
 ## 本地门禁
 
@@ -87,8 +88,8 @@ docker run --rm --gpus all --network host --user ubuntu \
 ```
 
 前两项是宿主机单测和静态门禁；第三项验证官方运行栈；第四项是真实 v003
-manager/Gym/reset/step/observation/ContactSensor 门禁。RecorderManager 和 live 抓持校准
-通过后才算 S4 全部放行。
+manager/Gym/reset/step/observation/ContactSensor 门禁。Recorder 自动门禁命令见
+`PROJECT_SETUP.md`；正式示教回放和 live 抓持校准通过后才算 S4 全部放行。
 
 ## 官方基准
 

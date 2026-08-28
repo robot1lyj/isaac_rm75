@@ -25,7 +25,7 @@ VR 当前链路见 [`vr_teleop.md`](vr_teleop.md)。
 | 目标合并 | `rm75_target_mux` | 防止夹爪消息续命过期臂目标，单元门禁通过 |
 | 连续目标 | target adapter + trajectory compatibility backend | v002 joint1/夹爪 live 门禁通过 |
 | Mimic 环境 | `source/rm75_curling_mimic/` | Gym + 单环境 manager 已加载 v003 并通过 100 reset、step、观测/双指过滤接触张量；禁止碰撞和真实抓持 live 校准待做 |
-| 数据录制 | 人工边界状态机 + 官方 HDF5 契约 | A commit/B abort、写盘失败保留、raw/annotated shape 和临时 HDF5 重开已测；RecorderManager/live 回放待接 |
+| 数据录制 | 人工边界状态机 + 官方 HDF5 契约 | RecorderManager 20 Hz、A commit/B abort 与正式 HDF5 重开已测；Quest A/正式回放待验收 |
 
 ## 两条链必须互斥
 
@@ -38,7 +38,7 @@ Quest/WebXR
   → rm75_vr_reset_runtime（状态机、固定 reset、7D relative action）
   → Isaac Lab action manager + 带 work_ready 零空间正则的 D-IK action term
   → PhysX articulation
-  → RecorderManager（下一阶段启用）
+  → RecorderManager（Grip 门控、20 Hz、A 导出/B 丢弃）
 ```
 
 七轴关节对 6D 末端任务有一个冗余自由度。采集执行端必须锁存最后末端目标，并把姿态回正
@@ -49,12 +49,12 @@ Quest/WebXR
 同一个 Isaac Lab 进程。采集 runtime 每秒检查 ROS 图；发现 Mink target、trajectory 或
 `/joint_command` publisher 就失败关闭，防止两个控制器同时写机器人。
 
-普通链证明了 ROS 2 目标可以驱动仿真；reset-only 链已经证明自动加载/Play、ROS B reset、
-固定状态与单 writer。还不能录正式源示教，因为缺少：
+普通链证明了 ROS 2 目标可以驱动仿真；采集链已经证明自动加载/Play、ROS A/B、固定状态、
+单 writer 与 HDF5 重开。还不能批量录正式源示教，因为缺少：
 
 1. Quest B 与 reset 后 Grip 重武装实机门禁；
 2. 底盘/地面禁止碰撞传感器，以及双指力阈值与连续 10 步真实抓持校准；
-3. 状态机到 Isaac Lab RecorderManager 的 adapter、双相机同步 HDF5 和回放门禁。
+3. 正式示教回放门禁；双相机同步 HDF5 后置到 state-only 稳定之后。
 
 ## 为什么暂不把正式 Controller Manager 当成 Mimic 前置条件
 
@@ -68,7 +68,7 @@ VR 全链更划算；是否安装正式 Controller Manager 不应阻塞 Mimic �
 1. 使用已验收的 v003 `work_ready` 和双相机作为统一场景入口。
 2. 跑通 VR → Mink → Isaac 的完整抓持遥操作，不录正式数据。
 3. 对已接通的单环境 `reset/step/quality-metrics` manager 做真实抓持和禁止碰撞校准。
-4. 把 A/B 事件 latch 和采集状态机接到 RecorderManager，用 VR 人工提交并回放少量成功示教。
+4. 用已接通的 A/B + Recorder 录一条 VR 成功示教并做确定性回放。
 5. 标注唯一 `grasp_handle` 段，先生成 1 集，再做 10 集小批量。
 6. 状态数据稳定后再把已启用的 D405/全局 RGB 同步写入 visuomotor 数据集。
 

@@ -32,7 +32,7 @@ ROS 2 适合承载实时遥操作与仿真控制接口；Recorder 和 Mimic 必�
 | S1 | VRP1、Grip/Trigger、A/B、超时保护 | 离线完成 | 协议和节点测试全过 |
 | S2 | 本机 Quest 遥操作 | 速度 IK headless/前 50 s 回放完成 | Quest 跟手/腕部复测 |
 | S3 | 单环境 manager + B reset | ROS live 完成，Quest B 待复测 | 自动 Play、单 writer、无时限持位、B reset、Grip 重武装 |
-| S4 | Recorder 采集闭环 | 待实现 | A 成功落盘、B 丢弃、失败不清场、HDF5 可回放 |
+| S4 | Recorder 采集闭环 | A/B 写盘门禁完成，待 Quest/回放 | A 成功落盘、B 丢弃、失败不清场、HDF5 可回放 |
 | S5 | 源示教 | 待采集 | 至少 10 条成功、逐条确定性回放 |
 | S6 | Mimic 小批生成 | 待开始 | 1 条可视 + 10 条小集均可回放 |
 | S7 | 扩展视觉/随机化/并行 | 后置 | 显存和成功率实测后逐项开启 |
@@ -56,12 +56,12 @@ WebRTC 保留为可选远程显示能力，单独测量，不纳入本机采集�
 
 ## 进入测试阶段的执行顺序
 
-1. 按 `03_vr_teleop_readiness.md` 启动自动加载/自动 Play 的 reset-only runtime。
+1. 按 `03_vr_teleop_readiness.md` 启动自动加载/自动 Play 的采集 runtime。
 2. 空载验证 `/clock`、关节、末端、A/B、断流无限持位和显存。
 3. 低速完成小幅平移/旋转和夹爪开合，不靠近冰壶。
 4. 检查两路真实图像，再进行把手抓取。
-5. Quest 实测 B reset 和 reset 后 Grip release→re-press，再接 Recorder adapter。
-6. 先录 1 条，flush、重开、回放；再录满 10 条成功示教。
+5. Quest 实测 B reset、A export 和 reset 后 Grip release→re-press。
+6. 先录 1 条真实示教，重开并回放；再录满 10 条成功示教。
 7. 依 `05_mimic_official_pipeline.md` 开展生成。
 
 完整阶段门禁见 `06_acceptance_sequence.md`；稳定命令和路径只在 `PROJECT_SETUP.md` 维护。

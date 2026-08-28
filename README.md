@@ -17,7 +17,7 @@ Isaac Sim 场景。当前目标是先跑通 VR 示教采集：操作者用 Quest
 - 数据：20 Hz 的 7D relative action；60 Hz physics；第一批 state-only。
 
 单环境 state-only headless manager 的采样峰值约 4,617 MiB。当前测试默认使用本机 X11
-GUI `1280×720`，不启动 WebRTC；双相机和 Recorder 仍需逐级测量。
+GUI `1280×720`，不启动 WebRTC；state-only Recorder 已通过，双相机仍需逐级测量。
 
 ## 文档阅读顺序
 
@@ -46,7 +46,7 @@ python3 scripts/validate_isaac_vr.py
 python3 scripts/validate_rm75_image.py
 ```
 
-当前采集/reset-only 入口会自己加载受 Git 管理的 runtime layer（引用 v003）、启动 timeline
+当前采集入口会自己加载受 Git 管理的 runtime layer（引用 v003）、启动 timeline
 并进入固定 `work_ready`，禁止再
 手工打开 USD 或点 Play：
 
@@ -100,9 +100,9 @@ outputs/                         可再生成场景、截图和数据，不进 G
 ## 当前完成与下一步
 
 已完成 v003、双相机样图、VR 遥操作、状态机/HDF5 schema、单环境 manager，以及
-reset-only runtime 的自动加载、自动 Play、15 cm 下行、无时限断流持位、重复序号 B 重置
-和 Grip 重武装门禁。下一步是
-本机 Quest 验收 B/reset，再接 RecorderManager：先录 1 条、落盘重开并回放，再累计 10 条
+采集 runtime 的自动加载、自动 Play、15 cm 下行、无时限断流持位、重复序号 B 重置
+和 Grip 重武装门禁；RecorderManager 的 20 Hz 取样、ROS A 落盘重开和 ROS B 丢弃也已通过
+自动门禁。下一步是本机 Quest 验收 A/B，并录 1 条真实示教做确定性回放，再累计 10 条
 成功示教；未完成回放前不启动 Mimic 生成。
 
 官方版本资料：

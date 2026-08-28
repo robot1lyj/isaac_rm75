@@ -160,13 +160,13 @@ origin 配置 Quest 浏览器可信例外。
   `EEF z >= -0.055 m`（`base_footprint`），它不是球形工作区。
 - 回放与 live 输入都不主动降速；完整状态诊断为 5 Hz，避免 GPU 逐项读回拖慢每步控制。
   当前正式回放门禁取已录轨迹前 50 s，后段极端下压不纳入。
-- 右 A：未来 Recorder 模式人工确认成功；当前 reset-only runtime 明确忽略，不导出、不 reset。
+- 右 A：人工确认成功；Recorder export、flush、重开校验通过后自动 reset。
 - 右 B：丢弃当前 episode 并 reset。
 - 每次 reset：清除 mapper 锚点并锁住动作；只有收到 reset 之后的新 Grip 松开帧，再重新
   按下 Grip，才允许机械臂和夹爪继续动作。
 - 同一步 A/B 冲突：B 优先；连接超时 `0.25 s` 后旧目标不得重放，也不得自动 reset。
-- reset-only runtime 已关闭 `time_out` 和石体掉落自动 termination，没有 READY 或 episode
-  时限。只有 B 能丢弃并 reset；A 在 Recorder 接通前仍明确忽略。
+- 采集 runtime 已关闭 `time_out` 和石体掉落自动 termination，没有 READY 或 episode
+  时限。B 丢弃并 reset；A 只在已有采样的 RECORDING/PAUSED episode 中导出。
 
 动作是 `base_footprint` 下的相对末端 6D + 1D gripper；20 Hz action，每个 action 对应
 3 个 60 Hz PhysX step。正式 HDF5 由 RecorderManager 写入，具体字段见
@@ -206,6 +206,18 @@ ACCEPT_EULA=Y ISAACSIM_GUI_MODE=headless RM75_AUTO_RESET_COUNT=10 \
 
 放行标志是 `RM75_VR_RESET_RUNTIME_OK`；当前基线为 10 个 B reset、累计 11 次 reset audit，
 EEF、冰壶和 15 个关节的最大误差均为 0；另包含下行后 35 s 仿真保持且不自动 reset。
+
+Recorder A/B 与正式 HDF5 重开门禁：
+
+```bash
+ACCEPT_EULA=Y ISAACSIM_GUI_MODE=headless RM75_AUTO_RECORD_STEPS=9 \
+  ./scripts/run_rm75_vr_reset_runtime.sh
+```
+
+放行标志是 `RM75_COLLECTION_RUNTIME_OK`：9 个 60 Hz 控制步必须写成 3 个 20 Hz sample，
+A 导出成功且重开校验通过，随后 B 放弃的第二个 episode 不得增加 demo。正式文件默认写到
+`outputs/datasets/rm75_curling_state_<timestamp>.hdf5`；可用 `RM75_DATASET_HOST` 指定
+`outputs/` 下尚不存在的新文件，绝不覆盖旧数据集。
 
 local runtime 运行后，可在同一容器用真实 ROS 话题验证 15 cm 下行、断流保持和重复 B：
 
