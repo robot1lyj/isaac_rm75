@@ -165,6 +165,21 @@ ARM_ELBOW_DAMPING = 35.0
 ARM_WRIST_STIFFNESS = 1200.0
 ARM_WRIST_DAMPING = 12.0
 
+# Scripted source generation keeps the validated velocity-IK gains and only
+# widens the integrated-reference lead enough to overcome the measured
+# gravity lag in the accepted v003 work posture.  Joint soft limits,
+# velocity limits, and the physical collision/success gates remain active.
+SCRIPTED_JOINT_REFERENCE_MAX_TRACKING_ERROR_RAD = (2.0,) * 7
+
+
+def apply_scripted_source_ik_profile(cfg, *, control_dt_s: float) -> None:
+    """Apply the frozen source-generation IK profile without changing drives."""
+
+    apply_vr_velocity_ik_profile(cfg, control_dt_s=control_dt_s)
+    cfg.actions.arm_action.joint_reference_max_tracking_error_rad = (
+        SCRIPTED_JOINT_REFERENCE_MAX_TRACKING_ERROR_RAD
+    )
+
 
 @configclass
 class Rm75CurlingSceneCfg(InteractiveSceneCfg):
@@ -429,6 +444,10 @@ class ObservationsCfg:
 @configclass
 class EventCfg:
     reset_all = EventTerm(func=standard_mdp.reset_scene_to_default, mode="reset")
+    reset_scripted_stone_pose = EventTerm(
+        func=mdp.reset_curling_stone_pose,
+        mode="reset",
+    )
 
 
 @configclass
@@ -463,6 +482,10 @@ class Rm75CurlingHandleGraspEnvCfg(ManagerBasedRLEnvCfg):
     def __post_init__(self):
         self.decimation = CONTRACT.decimation
         self.episode_length_s = 30.0
+        # RecorderManager reads this metadata from the config.  Gym's spec id
+        # is the same contract value, but it is not copied into ``env.cfg``
+        # automatically by Isaac Lab 2.3.2.
+        self.env_name = CONTRACT.env_id
         self.sim.dt = 1.0 / CONTRACT.physics_hz
         self.sim.render_interval = CONTRACT.decimation
         self.sim.physx.bounce_threshold_velocity = 0.2

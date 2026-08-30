@@ -14,7 +14,7 @@ from isaaclab.envs.mdp.actions.task_space_actions import (
     DifferentialInverseKinematicsAction,
 )
 from isaaclab.utils import configclass
-from isaaclab.utils.math import compute_pose_error
+from isaaclab.utils.math import compute_pose_error, quat_from_matrix
 
 from ...action_codec import (
     integrate_joint_velocity_reference,
@@ -167,6 +167,35 @@ class PostureDifferentialInverseKinematicsAction(
         self._target_initialized.copy_(state["target_initialized"].bool())
         self._last_joint_pos_des.copy_(self._joint_position_reference)
         self._last_joint_vel_des.zero_()
+
+    def reanchor_to_measured_pose(self, eef_pose: torch.Tensor) -> None:
+        """Re-anchor the stateful IK reference after a reset settle interval.
+
+        Gravity and the implicit drives can move the arm a small amount while
+        the task is settling.  Starting the scripted source from the settled
+        measured joint/EEF state avoids asking the integrated reference to
+        recover a stale reset-time posture.  This only changes controller
+        bookkeeping; all subsequent motion still goes through ``env.step``.
+        """
+
+        pose = torch.as_tensor(
+            eef_pose,
+            dtype=self._joint_position_reference.dtype,
+            device=self._joint_position_reference.device,
+        )
+        if pose.shape != (self.num_envs, 4, 4):
+            raise ValueError(
+                f"eef_pose must have shape ({self.num_envs}, 4, 4)"
+            )
+        if not bool(torch.all(torch.isfinite(pose))):
+            raise ValueError("eef_pose must be finite")
+        joint_position = self._asset.data.joint_pos[:, self._joint_ids]
+        self._joint_position_reference.copy_(joint_position)
+        self._last_joint_pos_des.copy_(joint_position)
+        self._last_joint_vel_des.zero_()
+        self._previous_target_position.copy_(pose[:, :3, 3])
+        self._previous_target_quaternion.copy_(quat_from_matrix(pose[:, :3, :3]))
+        self._target_initialized.fill_(True)
 
     def reset(self, env_ids: Sequence[int] | None = None) -> None:
         super().reset(env_ids)

@@ -19,6 +19,7 @@ if TYPE_CHECKING:
 
 BASE_FOOTPRINT_POS_IN_ENV = (0.0, 0.0, 0.1810304715818296)
 HANDLE_POS_IN_STONE = (0.028, 0.0, 0.123)
+GRASP_FINGER_BODY_NAMES = ("narrow3_Link", "wide3_Link")
 FORBIDDEN_CONTACT_SENSOR_BODY_NAMES = (
     "link1",
     "link2",
@@ -160,6 +161,11 @@ class GraspHandleQualityTerm(ManagerTermBase):
             )
         self.robot: Articulation = env.scene[self.robot_cfg.name]
         self.stone: RigidObject = env.scene[self.stone_cfg.name]
+        self.finger_body_ids, _ = self.robot.find_bodies(GRASP_FINGER_BODY_NAMES)
+        if len(self.finger_body_ids) != len(GRASP_FINGER_BODY_NAMES):
+            raise RuntimeError(
+                "formal success requires both distal picker finger bodies"
+            )
         self.left_sensor: ContactSensor = env.scene[self.left_sensor_cfg.name]
         self.right_sensor: ContactSensor = env.scene[self.right_sensor_cfg.name]
         self.ground_sensors = tuple(
@@ -233,8 +239,19 @@ class GraspHandleQualityTerm(ManagerTermBase):
         gripper_position = self.robot.data.joint_pos[:, gripper_id]
         eef_position, _ = _eef_pose_in_base_footprint(env, self.robot_cfg)
         handle_pose = curling_handle_pose_in_base_footprint(env, self.stone_cfg)
-        handle_distance = torch.linalg.vector_norm(
+        eef_handle_distance = torch.linalg.vector_norm(
             handle_pose[:, :3] - eef_position, dim=-1
+        )
+        base_position, _ = _base_footprint_pose(env)
+        finger_midpoint = (
+            self.robot.data.body_pos_w[:, self.finger_body_ids].mean(dim=1)
+            - base_position
+        )
+        # The picker fingers, rather than the gripper base, are the physical
+        # grasp point.  This accepts a valid clamp whose wrist/EEF origin is
+        # offset from the handle by the calibrated tool geometry.
+        handle_distance = torch.linalg.vector_norm(
+            handle_pose[:, :3] - finger_midpoint, dim=-1
         )
         handle_in_region = handle_distance <= self.grasp_region_radius_m
         left_force = self._contact_force_max(
@@ -287,6 +304,7 @@ class GraspHandleQualityTerm(ManagerTermBase):
         self._cached_metrics = {
             "gripper_position": gripper_position.detach().clone(),
             "handle_distance_m": handle_distance.detach().clone(),
+            "eef_handle_distance_m": eef_handle_distance.detach().clone(),
             "left_contact_force_n": left_force.detach().clone(),
             "right_contact_force_n": right_force.detach().clone(),
             "ground_contact_force_n": ground_force.detach().clone(),
@@ -386,3 +404,48 @@ def stone_below_ground(
 
     stone: RigidObject = env.scene[stone_cfg.name]
     return stone.data.root_pos_w[:, 2] < minimum_height
+
+
+def reset_curling_stone_pose(env: ManagerBasedRLEnv, env_ids: torch.Tensor) -> None:
+    """Apply a reset-only XY/yaw sample supplied by a pipeline runner.
+
+    The default task remains deterministic because the hook is a no-op unless
+    a runner installs ``_rm75_reset_pose_sequence`` before ``env.reset``.  The
+    event is intentionally reset-only; it is never called from a scripted
+    trajectory step.
+    """
+
+    sequence = getattr(env, "_rm75_reset_pose_sequence", None)
+    if not sequence:
+        return
+    if not isinstance(sequence, (list, tuple)):
+        raise TypeError("_rm75_reset_pose_sequence must be a list or tuple")
+    index = int(getattr(env, "_rm75_reset_pose_index", 0))
+    entry = sequence[index % len(sequence)]
+    setattr(env, "_rm75_reset_pose_index", index + 1)
+    if len(entry) != 3:
+        raise ValueError("reset stone pose entries must be (x_offset_m, y_offset_m, yaw_rad)")
+    offsets = torch.as_tensor(entry, dtype=torch.float32, device=env.device)
+    if offsets.shape != (3,) or not bool(torch.all(torch.isfinite(offsets))):
+        raise ValueError("reset stone pose offsets must be finite")
+    ids = torch.as_tensor(env_ids, dtype=torch.long, device=env.device).reshape(-1)
+    stone: RigidObject = env.scene["stone"]
+    default_pose = stone.data.default_root_state[ids, :7].clone()
+    default_pose[:, :3] = default_pose[:, :3] + torch.stack(
+        (
+            offsets[0].expand(ids.numel()),
+            offsets[1].expand(ids.numel()),
+            torch.zeros(ids.numel(), device=env.device),
+        ),
+        dim=-1,
+    )
+    yaw = offsets[2]
+    default_pose[:, 3] = torch.cos(yaw / 2.0)
+    default_pose[:, 4] = 0.0
+    default_pose[:, 5] = 0.0
+    default_pose[:, 6] = torch.sin(yaw / 2.0)
+    stone.write_root_pose_to_sim(default_pose, env_ids=ids)
+    stone.write_root_velocity_to_sim(
+        torch.zeros((ids.numel(), 6), dtype=torch.float32, device=env.device),
+        env_ids=ids,
+    )
