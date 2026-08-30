@@ -19,6 +19,32 @@ if TYPE_CHECKING:
 
 BASE_FOOTPRINT_POS_IN_ENV = (0.0, 0.0, 0.1810304715818296)
 HANDLE_POS_IN_STONE = (0.028, 0.0, 0.123)
+FORBIDDEN_CONTACT_SENSOR_BODY_NAMES = (
+    "link1",
+    "link2",
+    "link3",
+    "link4",
+    "link5",
+    "link6",
+    "link7",
+    "narrow1_Link",
+    "narrow_loop_Link",
+    "wide1_Link",
+    "wide_loop_Link",
+    "narrow2_Link",
+    "wide2_Link",
+    "narrow3_Link",
+    "wide3_Link",
+)
+FORBIDDEN_GROUND_SENSOR_NAMES = tuple(
+    f"{name}_ground_contact" for name in FORBIDDEN_CONTACT_SENSOR_BODY_NAMES
+)
+FORBIDDEN_SCOUT_SENSOR_NAMES = tuple(
+    f"{name}_scout_contact" for name in FORBIDDEN_CONTACT_SENSOR_BODY_NAMES
+)
+GRASP_CONTACT_FORCE_THRESHOLD_N = 0.5
+FORBIDDEN_COLLISION_FORCE_THRESHOLD_N = 0.1
+_QUALITY_TERM_ATTR = "_rm75_grasp_quality_term"
 
 
 def _base_footprint_pose(env: ManagerBasedRLEnv) -> tuple[torch.Tensor, torch.Tensor]:
@@ -92,7 +118,13 @@ def curling_handle_pose_in_base_footprint(
 
 
 class GraspHandleQualityTerm(ManagerTermBase):
-    """Contact-aware ten-step grasp quality signal used for offline auditing."""
+    """Contact-aware ten-step grasp quality signal and formal success source.
+
+    ``ManagerBasedRLEnv.step`` evaluates terminations before observations.  The
+    result is therefore cached by Isaac Lab's common step counter so the
+    observation and the formal ``terminations.success`` term advance exactly
+    one shared tracker state per physics action.
+    """
 
     def __init__(self, cfg, env: ManagerBasedRLEnv):
         super().__init__(cfg, env)
@@ -104,15 +136,54 @@ class GraspHandleQualityTerm(ManagerTermBase):
             cfg.params["contact_force_threshold_n"]
         )
         self.grasp_region_radius_m = float(cfg.params["grasp_region_radius_m"])
+        self.forbidden_collision_force_threshold_n = float(
+            cfg.params.get(
+                "forbidden_collision_force_threshold_n",
+                FORBIDDEN_COLLISION_FORCE_THRESHOLD_N,
+            )
+        )
+        self.ground_sensor_cfgs: tuple[SceneEntityCfg, ...] = tuple(
+            cfg.params.get("ground_sensor_cfgs", ())
+        )
+        self.scout_sensor_cfgs: tuple[SceneEntityCfg, ...] = tuple(
+            cfg.params.get("scout_sensor_cfgs", ())
+        )
+        if len(self.ground_sensor_cfgs) != len(FORBIDDEN_GROUND_SENSOR_NAMES):
+            raise RuntimeError(
+                "formal success requires one ground contact sensor per RM75 "
+                f"body, got {len(self.ground_sensor_cfgs)}"
+            )
+        if len(self.scout_sensor_cfgs) != len(FORBIDDEN_SCOUT_SENSOR_NAMES):
+            raise RuntimeError(
+                "formal success requires one Scout contact sensor per RM75 "
+                f"body, got {len(self.scout_sensor_cfgs)}"
+            )
         self.robot: Articulation = env.scene[self.robot_cfg.name]
         self.stone: RigidObject = env.scene[self.stone_cfg.name]
         self.left_sensor: ContactSensor = env.scene[self.left_sensor_cfg.name]
         self.right_sensor: ContactSensor = env.scene[self.right_sensor_cfg.name]
+        self.ground_sensors = tuple(
+            env.scene[sensor_cfg.name] for sensor_cfg in self.ground_sensor_cfgs
+        )
+        self.scout_sensors = tuple(
+            env.scene[sensor_cfg.name] for sensor_cfg in self.scout_sensor_cfgs
+        )
         self.arm_joint_ids, _ = self.robot.find_joints(["joint[1-7]"])
         self.tracker = GraspSuccessTracker(env.num_envs, device=env.device)
         self.tracker.reset(self.stone.data.root_pos_w)
+        self._last_step_key: int | None = None
+        self._cached_instantaneous = torch.zeros(
+            env.num_envs, dtype=torch.bool, device=env.device
+        )
+        self._cached_success = torch.zeros(
+            env.num_envs, dtype=torch.bool, device=env.device
+        )
+        self._cached_metrics: dict[str, torch.Tensor] = {}
+        setattr(env, _QUALITY_TERM_ATTR, self)
 
     def reset(self, env_ids=None) -> None:
+        self._last_step_key = None
+        self._cached_metrics = {}
         if env_ids is None:
             self.tracker.reset(self.stone.data.root_pos_w)
             return
@@ -133,34 +204,58 @@ class GraspHandleQualityTerm(ManagerTermBase):
             dim=-1
         ) >= threshold_n
 
-    def __call__(
-        self,
-        env: ManagerBasedRLEnv,
-        robot_cfg: SceneEntityCfg,
-        stone_cfg: SceneEntityCfg,
-        left_sensor_cfg: SceneEntityCfg,
-        right_sensor_cfg: SceneEntityCfg,
-        contact_force_threshold_n: float,
-        grasp_region_radius_m: float,
+    @staticmethod
+    def _contact_force_max(
+        sensors: tuple[ContactSensor, ...],
+        *,
+        num_envs: int,
+        device: str,
     ) -> torch.Tensor:
-        del robot_cfg, stone_cfg, left_sensor_cfg, right_sensor_cfg
+        result = torch.zeros(num_envs, dtype=torch.float32, device=device)
+        for sensor in sensors:
+            forces = sensor.data.force_matrix_w
+            if forces is None:
+                continue
+            result = torch.maximum(
+                result,
+                torch.linalg.vector_norm(forces, dim=-1)
+                .reshape(num_envs, -1)
+                .amax(dim=-1),
+            )
+        return result
+
+    def _evaluate(self, env: ManagerBasedRLEnv) -> torch.Tensor:
+        step_key = int(getattr(env, "common_step_counter", -1))
+        if self._last_step_key == step_key:
+            return self._cached_success.clone()
+
         gripper_id = self.robot_cfg.joint_ids[0]
         gripper_position = self.robot.data.joint_pos[:, gripper_id]
         eef_position, _ = _eef_pose_in_base_footprint(env, self.robot_cfg)
         handle_pose = curling_handle_pose_in_base_footprint(env, self.stone_cfg)
-        handle_in_region = (
-            torch.linalg.vector_norm(handle_pose[:, :3] - eef_position, dim=-1)
-            <= grasp_region_radius_m
+        handle_distance = torch.linalg.vector_norm(
+            handle_pose[:, :3] - eef_position, dim=-1
         )
-        left_contact = self._has_filtered_contact(
-            self.left_sensor,
-            threshold_n=contact_force_threshold_n,
+        handle_in_region = handle_distance <= self.grasp_region_radius_m
+        left_force = self._contact_force_max(
+            (self.left_sensor,),
             num_envs=env.num_envs,
             device=env.device,
         )
-        right_contact = self._has_filtered_contact(
-            self.right_sensor,
-            threshold_n=contact_force_threshold_n,
+        right_force = self._contact_force_max(
+            (self.right_sensor,),
+            num_envs=env.num_envs,
+            device=env.device,
+        )
+        left_contact = left_force >= self.contact_force_threshold_n
+        right_contact = right_force >= self.contact_force_threshold_n
+        ground_force = self._contact_force_max(
+            self.ground_sensors,
+            num_envs=env.num_envs,
+            device=env.device,
+        )
+        scout_force = self._contact_force_max(
+            self.scout_sensors,
             num_envs=env.num_envs,
             device=env.device,
         )
@@ -174,7 +269,7 @@ class GraspHandleQualityTerm(ManagerTermBase):
             (joint_position >= limits[..., 0]) & (joint_position <= limits[..., 1]),
             dim=-1,
         )
-        _, success = self.tracker.update(
+        instantaneous, success = self.tracker.update(
             gripper_position=gripper_position,
             handle_in_grasp_region=handle_in_region,
             left_finger_contact=left_contact,
@@ -182,11 +277,104 @@ class GraspHandleQualityTerm(ManagerTermBase):
             stone_position=self.stone.data.root_pos_w,
             stone_tilt_rad=stone_tilt,
             joint_limits_ok=joint_limits_ok,
-            # Dedicated forbidden-contact sensors are the next live calibration gate.
-            base_collision=torch.zeros_like(left_contact),
-            ground_collision=torch.zeros_like(left_contact),
+            base_collision=scout_force >= self.forbidden_collision_force_threshold_n,
+            ground_collision=ground_force
+            >= self.forbidden_collision_force_threshold_n,
         )
-        return success
+        displacement = self.stone.data.root_pos_w - self.tracker.initial_stone_position
+        self._cached_instantaneous = instantaneous.clone()
+        self._cached_success = success.clone()
+        self._cached_metrics = {
+            "gripper_position": gripper_position.detach().clone(),
+            "handle_distance_m": handle_distance.detach().clone(),
+            "left_contact_force_n": left_force.detach().clone(),
+            "right_contact_force_n": right_force.detach().clone(),
+            "ground_contact_force_n": ground_force.detach().clone(),
+            "scout_contact_force_n": scout_force.detach().clone(),
+            "stone_horizontal_displacement_m": torch.linalg.vector_norm(
+                displacement[:, :2], dim=-1
+            ).detach().clone(),
+            "stone_height_change_m": displacement[:, 2].abs().detach().clone(),
+            "stone_tilt_rad": stone_tilt.detach().clone(),
+            "handle_in_region": handle_in_region.detach().clone(),
+            "left_finger_contact": left_contact.detach().clone(),
+            "right_finger_contact": right_contact.detach().clone(),
+            "ground_collision": (
+                ground_force >= self.forbidden_collision_force_threshold_n
+            ).detach().clone(),
+            "scout_collision": (
+                scout_force >= self.forbidden_collision_force_threshold_n
+            ).detach().clone(),
+            "joint_limits_ok": joint_limits_ok.detach().clone(),
+            "instantaneous": instantaneous.detach().clone(),
+            "success": success.detach().clone(),
+            "consecutive_steps": self.tracker.consecutive_steps.detach().clone(),
+        }
+        self._last_step_key = step_key
+        return success.clone()
+
+    def metrics(self) -> dict[str, torch.Tensor]:
+        return {key: value.clone() for key, value in self._cached_metrics.items()}
+
+    def __call__(
+        self,
+        env: ManagerBasedRLEnv,
+        robot_cfg: SceneEntityCfg,
+        stone_cfg: SceneEntityCfg,
+        left_sensor_cfg: SceneEntityCfg,
+        right_sensor_cfg: SceneEntityCfg,
+        contact_force_threshold_n: float,
+        grasp_region_radius_m: float,
+        ground_sensor_cfgs: tuple[SceneEntityCfg, ...],
+        scout_sensor_cfgs: tuple[SceneEntityCfg, ...],
+        forbidden_collision_force_threshold_n: float,
+    ) -> torch.Tensor:
+        del (
+            robot_cfg,
+            stone_cfg,
+            left_sensor_cfg,
+            right_sensor_cfg,
+            contact_force_threshold_n,
+            grasp_region_radius_m,
+            ground_sensor_cfgs,
+            scout_sensor_cfgs,
+            forbidden_collision_force_threshold_n,
+        )
+        return self._evaluate(env)
+
+
+def grasp_handle_success(
+    env: ManagerBasedRLEnv,
+    robot_cfg: SceneEntityCfg,
+    stone_cfg: SceneEntityCfg,
+    left_sensor_cfg: SceneEntityCfg,
+    right_sensor_cfg: SceneEntityCfg,
+    contact_force_threshold_n: float,
+    grasp_region_radius_m: float,
+    ground_sensor_cfgs: tuple[SceneEntityCfg, ...],
+    scout_sensor_cfgs: tuple[SceneEntityCfg, ...],
+    forbidden_collision_force_threshold_n: float,
+) -> torch.Tensor:
+    """Return the same tracker-backed signal exposed in ``subtask_terms``."""
+
+    del (
+        robot_cfg,
+        stone_cfg,
+        left_sensor_cfg,
+        right_sensor_cfg,
+        contact_force_threshold_n,
+        grasp_region_radius_m,
+        ground_sensor_cfgs,
+        scout_sensor_cfgs,
+        forbidden_collision_force_threshold_n,
+    )
+    term = getattr(env, _QUALITY_TERM_ATTR, None)
+    if not isinstance(term, GraspHandleQualityTerm):
+        raise RuntimeError(
+            "formal grasp success requires the GraspHandleQualityTerm "
+            "observation term to be initialized"
+        )
+    return term._evaluate(env)
 
 
 def stone_below_ground(

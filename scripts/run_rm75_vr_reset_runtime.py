@@ -465,6 +465,7 @@ def main() -> int:
     # Operator B resets this collection runtime; transport loss only holds.
     cfg.terminations.time_out = None
     cfg.terminations.stone_below_ground = None
+    cfg.terminations.success = None
     cfg.viewer.eye = (1.25, 1.10, 0.95)
     cfg.viewer.lookat = (0.42, 0.0, 0.28)
     cfg.viewer.resolution = (ARGS.width, ARGS.height)

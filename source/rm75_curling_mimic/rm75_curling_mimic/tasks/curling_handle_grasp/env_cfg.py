@@ -59,6 +59,71 @@ WORK_READY_RAD = {
 }
 
 
+# ContactSensor filtering is one-to-many in Isaac Lab 2.3.2: every sensor
+# below therefore names exactly one rigid body.  The split ground/Scout
+# sensors also keeps the two physical failure causes distinguishable in the
+# success diagnostics.
+FORBIDDEN_CONTACT_BODY_NAMES = (
+    "link1",
+    "link2",
+    "link3",
+    "link4",
+    "link5",
+    "link6",
+    "link7",
+    "narrow1_Link",
+    "narrow_loop_Link",
+    "wide1_Link",
+    "wide_loop_Link",
+    "narrow2_Link",
+    "wide2_Link",
+    "narrow3_Link",
+    "wide3_Link",
+)
+
+
+def _forbidden_contact_sensor(
+    body_name: str,
+    target_path: str,
+) -> ContactSensorCfg:
+    return ContactSensorCfg(
+        prim_path=(
+            "{ENV_REGEX_NS}/Task/RM75Mount/RM75/OmniPicker_physics_ready/"
+            f"{body_name}"
+            if body_name.endswith("_Link") or body_name.endswith("_loop_Link")
+            else f"{{ENV_REGEX_NS}}/Task/RM75Mount/RM75/{body_name}"
+        ),
+        update_period=0.0,
+        history_length=1,
+        force_threshold=0.1,
+        filter_prim_paths_expr=[target_path],
+    )
+
+
+def _grasp_quality_params() -> dict[str, object]:
+    """Build independent manager-term configs for observation and termination."""
+
+    return {
+        "robot_cfg": SceneEntityCfg(
+            "robot", joint_names="gripper_joint", body_names="gripper_base"
+        ),
+        "stone_cfg": SceneEntityCfg("stone"),
+        "left_sensor_cfg": SceneEntityCfg("left_finger_contact"),
+        "right_sensor_cfg": SceneEntityCfg("right_finger_contact"),
+        "contact_force_threshold_n": mdp.GRASP_CONTACT_FORCE_THRESHOLD_N,
+        "grasp_region_radius_m": 0.06,
+        "ground_sensor_cfgs": tuple(
+            SceneEntityCfg(name) for name in mdp.FORBIDDEN_GROUND_SENSOR_NAMES
+        ),
+        "scout_sensor_cfgs": tuple(
+            SceneEntityCfg(name) for name in mdp.FORBIDDEN_SCOUT_SENSOR_NAMES
+        ),
+        "forbidden_collision_force_threshold_n": (
+            mdp.FORBIDDEN_COLLISION_FORCE_THRESHOLD_N
+        ),
+    }
+
+
 def apply_vr_velocity_ik_profile(cfg, *, control_dt_s: float) -> None:
     """Apply frozen VR velocity-IK gains with the caller's physics timestep."""
 
@@ -199,6 +264,97 @@ class Rm75CurlingSceneCfg(InteractiveSceneCfg):
         history_length=1,
     )
 
+    link1_ground_contact = _forbidden_contact_sensor(
+        "link1", "{ENV_REGEX_NS}/Task/GroundPlane"
+    )
+    link1_scout_contact = _forbidden_contact_sensor(
+        "link1", "{ENV_REGEX_NS}/Task/ScoutMiniMount/ScoutMini/base_link"
+    )
+    link2_ground_contact = _forbidden_contact_sensor(
+        "link2", "{ENV_REGEX_NS}/Task/GroundPlane"
+    )
+    link2_scout_contact = _forbidden_contact_sensor(
+        "link2", "{ENV_REGEX_NS}/Task/ScoutMiniMount/ScoutMini/base_link"
+    )
+    link3_ground_contact = _forbidden_contact_sensor(
+        "link3", "{ENV_REGEX_NS}/Task/GroundPlane"
+    )
+    link3_scout_contact = _forbidden_contact_sensor(
+        "link3", "{ENV_REGEX_NS}/Task/ScoutMiniMount/ScoutMini/base_link"
+    )
+    link4_ground_contact = _forbidden_contact_sensor(
+        "link4", "{ENV_REGEX_NS}/Task/GroundPlane"
+    )
+    link4_scout_contact = _forbidden_contact_sensor(
+        "link4", "{ENV_REGEX_NS}/Task/ScoutMiniMount/ScoutMini/base_link"
+    )
+    link5_ground_contact = _forbidden_contact_sensor(
+        "link5", "{ENV_REGEX_NS}/Task/GroundPlane"
+    )
+    link5_scout_contact = _forbidden_contact_sensor(
+        "link5", "{ENV_REGEX_NS}/Task/ScoutMiniMount/ScoutMini/base_link"
+    )
+    link6_ground_contact = _forbidden_contact_sensor(
+        "link6", "{ENV_REGEX_NS}/Task/GroundPlane"
+    )
+    link6_scout_contact = _forbidden_contact_sensor(
+        "link6", "{ENV_REGEX_NS}/Task/ScoutMiniMount/ScoutMini/base_link"
+    )
+    link7_ground_contact = _forbidden_contact_sensor(
+        "link7", "{ENV_REGEX_NS}/Task/GroundPlane"
+    )
+    link7_scout_contact = _forbidden_contact_sensor(
+        "link7", "{ENV_REGEX_NS}/Task/ScoutMiniMount/ScoutMini/base_link"
+    )
+    narrow1_Link_ground_contact = _forbidden_contact_sensor(
+        "narrow1_Link", "{ENV_REGEX_NS}/Task/GroundPlane"
+    )
+    narrow1_Link_scout_contact = _forbidden_contact_sensor(
+        "narrow1_Link", "{ENV_REGEX_NS}/Task/ScoutMiniMount/ScoutMini/base_link"
+    )
+    narrow_loop_Link_ground_contact = _forbidden_contact_sensor(
+        "narrow_loop_Link", "{ENV_REGEX_NS}/Task/GroundPlane"
+    )
+    narrow_loop_Link_scout_contact = _forbidden_contact_sensor(
+        "narrow_loop_Link", "{ENV_REGEX_NS}/Task/ScoutMiniMount/ScoutMini/base_link"
+    )
+    wide1_Link_ground_contact = _forbidden_contact_sensor(
+        "wide1_Link", "{ENV_REGEX_NS}/Task/GroundPlane"
+    )
+    wide1_Link_scout_contact = _forbidden_contact_sensor(
+        "wide1_Link", "{ENV_REGEX_NS}/Task/ScoutMiniMount/ScoutMini/base_link"
+    )
+    wide_loop_Link_ground_contact = _forbidden_contact_sensor(
+        "wide_loop_Link", "{ENV_REGEX_NS}/Task/GroundPlane"
+    )
+    wide_loop_Link_scout_contact = _forbidden_contact_sensor(
+        "wide_loop_Link", "{ENV_REGEX_NS}/Task/ScoutMiniMount/ScoutMini/base_link"
+    )
+    narrow2_Link_ground_contact = _forbidden_contact_sensor(
+        "narrow2_Link", "{ENV_REGEX_NS}/Task/GroundPlane"
+    )
+    narrow2_Link_scout_contact = _forbidden_contact_sensor(
+        "narrow2_Link", "{ENV_REGEX_NS}/Task/ScoutMiniMount/ScoutMini/base_link"
+    )
+    wide2_Link_ground_contact = _forbidden_contact_sensor(
+        "wide2_Link", "{ENV_REGEX_NS}/Task/GroundPlane"
+    )
+    wide2_Link_scout_contact = _forbidden_contact_sensor(
+        "wide2_Link", "{ENV_REGEX_NS}/Task/ScoutMiniMount/ScoutMini/base_link"
+    )
+    narrow3_Link_ground_contact = _forbidden_contact_sensor(
+        "narrow3_Link", "{ENV_REGEX_NS}/Task/GroundPlane"
+    )
+    narrow3_Link_scout_contact = _forbidden_contact_sensor(
+        "narrow3_Link", "{ENV_REGEX_NS}/Task/ScoutMiniMount/ScoutMini/base_link"
+    )
+    wide3_Link_ground_contact = _forbidden_contact_sensor(
+        "wide3_Link", "{ENV_REGEX_NS}/Task/GroundPlane"
+    )
+    wide3_Link_scout_contact = _forbidden_contact_sensor(
+        "wide3_Link", "{ENV_REGEX_NS}/Task/ScoutMiniMount/ScoutMini/base_link"
+    )
+
 
 @configclass
 class ActionsCfg:
@@ -258,16 +414,7 @@ class ObservationsCfg:
     class SubtaskTermsCfg(ObsGroup):
         grasp_handle = ObsTerm(
             func=mdp.GraspHandleQualityTerm,
-            params={
-                "robot_cfg": SceneEntityCfg(
-                    "robot", joint_names="gripper_joint", body_names="gripper_base"
-                ),
-                "stone_cfg": SceneEntityCfg("stone"),
-                "left_sensor_cfg": SceneEntityCfg("left_finger_contact"),
-                "right_sensor_cfg": SceneEntityCfg("right_finger_contact"),
-                "contact_force_threshold_n": 0.5,
-                "grasp_region_radius_m": 0.06,
-            },
+            params=_grasp_quality_params(),
         )
 
         def __post_init__(self):
@@ -290,6 +437,10 @@ class TerminationsCfg:
     stone_below_ground = DoneTerm(
         func=mdp.stone_below_ground,
         params={"stone_cfg": SceneEntityCfg("stone"), "minimum_height": -0.01},
+    )
+    success = DoneTerm(
+        func=mdp.grasp_handle_success,
+        params=_grasp_quality_params(),
     )
 
 

@@ -85,6 +85,7 @@ def main() -> int:
     cfg.recorders = {}
     cfg.terminations.time_out = None
     cfg.terminations.stone_below_ground = None
+    cfg.terminations.success = None
     cfg.decimation = CONTRACT.decimation
     cfg.sim.render_interval = CONTRACT.decimation
     apply_vr_velocity_ik_profile(cfg, control_dt_s=1.0 / CONTRACT.physics_hz)
