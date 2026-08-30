@@ -7,6 +7,11 @@ VR 完成“靠近、闭合夹爪、稳定抓住把手”的成功示教，不�
 基准是本机 RTX 4060 Ti 8 GB；Mimic 生成若以后超出显存，再基于实测选择降载或迁移，
 不让尚未发生的容量问题阻塞采集链。
 
+操作者暂时无法进行 Quest 真人复验，当前批准 S5A 脚本化兜底路线：从仿真把手位姿构造
+任务空间抓取轨迹，经速度 IK、PhysX、Recorder、官方标注、Mimic 生成和逐条回放完成闭环。
+脚本数据必须标明 provenance，不替代以后对真人 VR 的补验。执行细节见
+`docs/plans/2026-08-30-rm75-scripted-mimicgen-full-pipeline.md`。
+
 ## 架构分层
 
 ```text
@@ -33,7 +38,7 @@ ROS 2 适合承载实时遥操作与仿真控制接口；Recorder 和 Mimic 必�
 | S2 | 本机 Quest 遥操作 | 速度 IK headless/前 50 s 回放完成 | Quest 跟手/腕部复测 |
 | S3 | 单环境 manager + B reset | ROS live 完成，Quest B 待复测 | 自动 Play、单 writer、无时限持位、B reset、Grip 重武装 |
 | S4 | Recorder 采集闭环 | A/B+移动回放完成，待 Quest/真实示教 | A 成功落盘、B 丢弃、失败不清场、HDF5 可回放 |
-| S5 | 源示教 | 待采集 | 至少 10 条成功、逐条确定性回放 |
+| S5/S5A | 真人/脚本源示教 | S5A 计划已批准，待执行 | 至少 10 条成功、逐条确定性回放、来源可追溯 |
 | S6 | Mimic 小批生成 | 待开始 | 1 条可视 + 10 条小集均可回放 |
 | S7 | 扩展视觉/随机化/并行 | 后置 | 显存和成功率实测后逐项开启 |
 

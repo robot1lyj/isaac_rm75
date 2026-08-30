@@ -13,6 +13,8 @@
 6. [`06_acceptance_sequence.md`](06_acceptance_sequence.md)：不可跳过的阶段验收门禁。
 7. [`../plans/2026-08-28-rm75-velocity-ik.md`](../plans/2026-08-28-rm75-velocity-ik.md)：
    `f732842` 基线之后的速度 IK 设计、实施阶段、回退和验收指标。
+8. [`../plans/2026-08-30-rm75-scripted-mimicgen-full-pipeline.md`](../plans/2026-08-30-rm75-scripted-mimicgen-full-pipeline.md)：
+   真人 Quest 暂不可用时，脚本化源示教到官方标注、生成和回放的 S5A/S6 执行计划。
 
 维护恢复入口是 [`AGENTS.md`](../../AGENTS.md)、[`kernel.md`](../cache/kernel.md) 和
 [`context_index.md`](../cache/context_index.md)。历史事实不属于当前入口，以 Git 历史追溯。

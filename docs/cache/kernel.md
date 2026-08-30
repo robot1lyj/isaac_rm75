@@ -10,8 +10,8 @@
 - 速度 IK 回退基线为 `f732842`，数学核提交为 `fd844f3`。唯一 runtime 已由速度 IK 接管并
   通过静止、下行、35 s 持位、B reset 和同一 VRP1 前 50 s 原速回放；scale=2 最终门禁
   全局滞后约 `50 ms`、方向一致率 `95.4%`。Recorder A/B 与 HDF5 重开门禁也已通过；
-  下一步是 Quest A/B 人工复验和正式示教回放。后 30 s 极端下压按用户决定放弃；未完成
-  正式 HDF5 回放前不开展 Mimic 生成。
+  真人 Quest 暂不可用，当前批准 S5A：读取把手位姿生成脚本源示教，经 PhysX/Recorder、
+  官方标注、Mimic 生成和逐条回放完成闭环；脚本数据不得冒充真人数据。
 - 唯一运行基准：RTX 4060 Ti 8 GB，本机仓库 `/storage1t/isaac_sim`，镜像
   `fasim-isaac:5.1.0-rm75-lab232`。
 - 当前显存证据：单环境、state-only、headless manager 的采样峰值约 4,617 MiB；这不等于
@@ -50,8 +50,8 @@
 - 已完成：v003 manager、观测/接触、采集 runtime 自动加载/Play、速度 IK 静止/下行/35 s
   持位、ROS B reset、Grip 重武装、单 writer，以及 Recorder 60 Hz/A 导出/B 丢弃/HDF5
   重开和移动回放门禁。
-- 待完成：Quest 跟手/腕部/水平推石复验、真实抓持阈值和连续 10 步校准、底盘/地面禁止碰撞、
-  正式 HDF5 回放，以及双相机采集显存门禁。
+- 待完成：S5A 正式 success/禁止碰撞、脚本源示教 10 条、官方标注、Mimic 1+10 生成回放；
+  Quest 跟手/腕部/水平推石和双相机显存门禁待操作者恢复后补验。
 
 ## 硬边界
 

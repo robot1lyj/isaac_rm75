@@ -37,6 +37,8 @@
 - RM75 冰壶 VR 链路、`isaac_vr` 包、语义与门禁：`docs/architecture/vr_teleop.md`。
 - 速度 IK 改造基线、数学结构和分阶段门禁：
   `docs/plans/2026-08-28-rm75-velocity-ik.md`。
+- 脚本化源示教、官方标注、Mimic 生成和逐条回放计划：
+  `docs/plans/2026-08-30-rm75-scripted-mimicgen-full-pipeline.md`。
 - GUI 从空 Stage 装配 RM75、D405 和 OmniPicker：
   `docs/tutorials/rm75_omnipicker_gui_assembly.md`。
 - 历史实现隔离：`docs/legacy/README.md`。
