@@ -17,8 +17,9 @@
 | 容器项目根 | `/workspace/FaSim-Isaac`，只读 |
 | ROS 2 | 容器内 Jazzy，`ROS_LOCALHOST_ONLY=1` |
 
-当前实测的单环境 state-only headless manager 峰值约 4,617 MiB、剩余约 3,178 MiB。该结果
-只证明 manager 的 reset/step，不覆盖本机 GUI + 场景、RGB、Recorder 或 Mimic 批量生成。
+当前实测的单环境 state-only headless manager 峰值约 4,617 MiB；同镜像、单环境、state-only
+官方 Mimic DataGenerator 的 200 ms `nvidia-smi` 采样峰值为 3,393 MiB / 8,188 MiB，未见
+OOM 或 NVRM Xid。该结果不外推本机 GUI + 双 RGB 或并行环境的显存余量。
 
 ## 2. 产品和场景
 
@@ -282,7 +283,41 @@ docker run --rm --gpus all --network host --ipc host --user ubuntu \
 锚定、Trigger、A/B、断流、真实 RGB、显存峰值和控制周期。任何一级 OOM 或黑屏都停止
 叠加功能并写 `docs/problem_log.md`。
 
-## 8. Git 与产物
+## 8. 脚本化 MimicGen 全流程
+
+在真人 Quest 复验不可用期间，S5A 使用仿真内实际把手位姿生成脚本源示教；数据明确标记
+`source_kind=scripted`，不等同于真人示教。固定 tag 的可复现实例：
+
+```bash
+cd /storage1t/isaac_sim
+export ACCEPT_EULA=Y
+export RM75_MIMIC_OUTPUT_TAG=s5c
+./scripts/run_rm75_mimicgen_pipeline.sh source-one
+./scripts/run_rm75_mimicgen_pipeline.sh source-ten
+./scripts/run_rm75_mimicgen_pipeline.sh annotate
+./scripts/run_rm75_mimicgen_pipeline.sh mimic-one
+./scripts/run_rm75_mimicgen_pipeline.sh mimic-ten
+./scripts/run_rm75_mimicgen_pipeline.sh verify-all
+```
+
+已有完整产物时必须显式加 `--resume`。入口固定使用本机 RTX 4060 Ti、
+`fasim-isaac:5.1.0-rm75-lab232`、ubuntu、只读项目挂载和独立可写 `outputs/.cache`；十条
+source、annotation、Mimic generation 和 replay 均逐 demo 独立启动 Isaac Sim 进程，再只复制
+已验证 HDF5 group 合并，避免本场景 PhysX 接触历史跨 demo 污染。最终 tag `s5c` 产物为：
+
+```text
+outputs/datasets/rm75_mimic/pipeline_source_one_s5c.hdf5(.json/.replay.json)
+outputs/datasets/rm75_mimic/pipeline_source_ten_s5c.hdf5(.json/.replay.json)
+outputs/datasets/rm75_mimic/pipeline_annotated_ten_s5c.hdf5(.json)
+outputs/datasets/rm75_mimic/pipeline_generated_one_s5c.hdf5(.json/.replay.json)
+outputs/datasets/rm75_mimic/pipeline_generated_ten_s5c.hdf5(.json/.replay.json)
+```
+
+主验证入口为 `python3 scripts/validate_rm75_mimic_pipeline.py --stage all ...`，并由上述
+`verify-all` 自动检查 HDF5 重开、canonical datagen fields、官方 API provenance、reset-only
+包络、逐 demo replay、状态误差 `<=0.01`、速度误差 `<=0.02` 和首 demo 三类像素证据。
+
+## 9. Git 与产物
 
 唯一远程：
 
@@ -294,10 +329,15 @@ branch = main
 提交后 push `origin/main`。代码同步只通过 Git；`outputs/`、`.cache/`、数据集、截图和权重
 不得提交。提交作者固定为 `linyongjia <991348580@qq.com>`。
 
-## 9. 官方依据
+## 10. 官方依据
 
 - [Isaac Sim 5.1 文档](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/index.html)
 - [System Requirements](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/installation/requirements.html)
 - [ROS 2 Reference Architecture](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/ros2_tutorials/ros2_reference_architecture.html)
 - [Robot Assembler](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/robot_setup/assemble_robots.html)
-- [Isaac Lab 2.3.2 Mimic](https://isaac-sim.github.io/IsaacLab/v2.3.2/source/overview/imitation-learning/teleop_imitation.html)
+- [Isaac Lab 2.3.2 Teleoperation and Imitation Learning with Mimic](https://isaac-sim.github.io/IsaacLab/v2.3.2/source/overview/imitation-learning/teleop_imitation.html)
+- [Isaac Lab 2.3.2 Mimic datagen API](https://isaac-sim.github.io/IsaacLab/v2.3.2/source/api/lab_mimic/isaaclab_mimic.datagen.html)
+- [Isaac Lab 2.3.2 annotate_demos.py](https://github.com/isaac-sim/IsaacLab/blob/v2.3.2/scripts/imitation_learning/isaaclab_mimic/annotate_demos.py)
+- [Isaac Lab 2.3.2 generate_dataset.py](https://github.com/isaac-sim/IsaacLab/blob/v2.3.2/scripts/imitation_learning/isaaclab_mimic/generate_dataset.py)
+- [Isaac Lab 2.3.2 replay_demos.py](https://github.com/isaac-sim/IsaacLab/blob/v2.3.2/scripts/tools/replay_demos.py)
+- [Isaac Sim 5.1.0 Articulation Controller](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/robot_simulation/articulation_controller.html)

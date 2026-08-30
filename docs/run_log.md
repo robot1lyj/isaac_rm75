@@ -2,6 +2,43 @@
 
 当前文件只保留本机 4060 Ti 主线的有效验证。旧阶段的精确记录由 Git 历史追溯。
 
+## 2026-08-30：S5A 脚本化源示教与 MimicGen 全流程
+
+- 在本机 RTX 4060 Ti、`fasim-isaac:5.1.0-rm75-lab232`、ubuntu、单环境和 60 Hz PhysX
+  上完成计划 `docs/plans/2026-08-30-rm75-scripted-mimicgen-full-pipeline.md` 的 S5A
+  兜底闭环。源数据明确为 `source_kind=scripted`，不冒充 Quest 真人示教。
+- `pipeline_source_one_s5c.hdf5`：1/1 真实 PhysX 脚本抓持成功，714 samples，success
+  连续计数 50；左右夹指末段接触力 `4.325/4.461 N`，冰壶水平位移
+  `0.000438 mm`、高度变化 `0.0139 mm`、倾角 `0 rad`。从 reset 动作回放后仍为物理成功，
+  最大状态/速度误差均为 `0.0`。
+- `pipeline_source_ten_s5c.hdf5`：10/10 成功，累计 attempts `10/30`，每 demo 独立
+  Isaac Sim 进程生成并回放；samples 为 `708,708,708,708,705,705,705,702,711,702`，
+  左指力范围 `4.142~7.939 N`、右指力范围 `1.847~9.580 N`，冰壶水平位移最大
+  `0.759 mm`、高度变化最大 `0.0139 mm`、倾角 `0 rad`。合并 HDF5 的 `data.total=7062`
+  与 episode samples 之和一致，10/10 replay 最大状态/速度误差均为 `0.0`。
+- `pipeline_annotated_ten_s5c.hdf5`：使用官方 Isaac Lab 2.3.2 annotator 包装入口；10 个
+  demo 分别由官方 `ActionStateRecorderManager`/`DataGenInfoPool` 处理后合并，canonical
+  字段 `eef_pose/rm75`、`object_pose/curling_handle`、`target_eef_pose/rm75` 均为每 demo
+  `[T,4,4]` 且 finite。每个独立标注进程报告 `datagen_infos=1`，最终官方生成器加载全部
+  10 条 datagen info。
+- `pipeline_generated_one_s5c.hdf5`：官方 Isaac Lab `DataGenerator` 1/1 成功，714
+  samples，使用 P4 合法非零 reset-only 偏移 `(-10 mm,-7.5 mm,0°)`；独立动作回放成功，
+  最大状态/速度误差 `0.0/0.0`。
+- `pipeline_generated_ten_s5c.hdf5`：官方 DataGenerator 逐 demo 独立进程生成并合并，
+  attempts/successes/failures=`10/10/0`，samples 为 `714,717,714,714,717,717,714,717,714,717`，
+  `data.total=7155`；10/10 独立动作回放均 `formal_success=true`，最大状态/速度误差均为
+  `0.0/0.0`，最终 replay report 标记 `isolated_process_per_demo=true`。
+- 首条 source 与首条 Mimic 生成回放均实际查看 global、scene、wrist RGB：global/scene
+  可交叉看到 Scout、RM75、夹爪、黄色把手、冰壶和任务区域，wrist 可看到夹爪与把手夹持关系；
+  source wrist/global 像素标准差约 `53.31/38.88`，generated wrist/global 约 `52.48/38.63`。
+  截图均保存在 `outputs/screenshots/rm75_mimic/`，未进入 Git。
+- 官方 DataGenerator 同配置用 200 ms `nvidia-smi` 轮询采样峰值 `3393 MiB / 8188 MiB`，
+  结束后 `542 MiB`；本轮未见 OOM、NVRM Xid 或 CUDA error。由于该场景存在进程内 PhysX
+  接触历史，旧的同一 Kit 多 demo 回放输出已保留为 `.incomplete` 诊断产物，最终入口固定
+  使用逐 demo 独立进程和 host 侧只复制合并已验证 HDF5 group 的策略。
+- 本轮针对性单测：`test_rm75_scripted_grasp.py` 3 项、`test_rm75_curling_mimic_*.py`
+  23 项全部通过；Python/Shell 语法、`git diff --check` 和 `verify-all --resume` 全部通过。
+
 ## 2026-08-28：速度 IK 接管唯一 runtime
 
 - 不增加运行时模式开关；速度 IK 直接替换原 position D-IK，回退只通过 Git，改造前基线为

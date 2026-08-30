@@ -2,6 +2,32 @@
 
 本文只保留会影响 4060 Ti VR 采集和后续 Mimic 的问题。旧环境事故由 Git 历史追溯。
 
+## MIMIC-20260830-01 多 demo 共用 Kit 的 PhysX 接触历史污染
+
+- 状态：已修复；最终入口已固化为逐 demo 独立进程。
+- 症状：官方 DataGenerator 在同一单环境 Kit 进程内连续生成 10 条并报告 `10/10` 成功，
+  但把合并文件的 demo 在同一进程或某些跨历史场景中回放时，后续 demo 会出现接触后的
+  状态漂移；这不能用 HDF5 schema 通过代替物理回放。
+- 根因：本 RM75/把手接触场景的 PhysX 接触历史是进程局部状态，跨 demo reset 不足以清除
+  所有历史影响；同一问题也会影响官方 annotator 的连续处理。
+- 修复：source、official annotation、Mimic generation 和 replay 均按 demo 启动独立 Isaac
+  Sim 进程；每个产物先由对应官方/物理门禁验证，再由 host 工具只复制已经存在的 `demo_0`
+  HDF5 group 并重算 `data.total`。合并器不生成或修改 action/state/datagen 数组。
+- 防复发：`run_rm75_mimicgen_pipeline.sh` 的 ten stages 不得改回单 Kit 多 demo；
+  `isolated_process_per_demo=true` 必须写入 manifest/replay report，validator 必须逐 demo
+  检查 canonical fields、formal success 和状态/速度误差。
+
+## MIMIC-20260830-02 P4 reset 包络边界接触不稳定
+
+- 状态：已规避，保留为当前脚本化数据的合法保守子包络。
+- 事实：部分 yaw/正负 Y 边界组合在新 Isaac 进程中出现接触历史敏感的抓取失败；未放宽
+  success 条件，也未把失败样本写入最终集。
+- 处理：冻结并实测通过的 reset-only 样本为 `x=-10 mm`、`y=-7.5,-6,-5,-4,-2.5,-1,0,
+  +2.5,-9,+5 mm`、`yaw=0°`；不改变 Z/roll/pitch。十条 source 均首次尝试成功，最终
+  manifest 记录每条偏移和 seed。
+- 防复发：新增 reset 样本必须重新经过真实 PhysX source/replay；不能只因在 P4 名义
+  `±15 mm/±5°` 范围内就直接当作通过，也不能复制同一动作伪造覆盖。
+
 ## CTRL-20260828-01 旧位置步裁剪遮蔽速度 IK 目标轨迹
 
 - 状态：已修复并通过 headless 门禁。

@@ -1,6 +1,7 @@
 # RM75 脚本化源示教与 MimicGen 全流程执行计划
 
-状态：已批准，交由执行 Agent 实施。
+状态：已完成（S5A 脚本化兜底，2026-08-30）；真人 Quest 复验和双 RGB/并行扩展仍按边界
+保留为后续工作。
 
 日期：2026-08-30。
 
@@ -433,3 +434,24 @@ success 只是布尔结果，执行日志还必须保存各分量的最差值；
 - [Isaac Lab 2.3.2 generate_dataset.py](https://github.com/isaac-sim/IsaacLab/blob/v2.3.2/scripts/imitation_learning/isaaclab_mimic/generate_dataset.py)
 - [Isaac Lab 2.3.2 replay_demos.py](https://github.com/isaac-sim/IsaacLab/blob/v2.3.2/scripts/tools/replay_demos.py)
 - [Isaac Sim 5.1.0 Articulation Controller](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/robot_simulation/articulation_controller.html)
+
+## 13. 实际执行结果（2026-08-30）
+
+| 阶段 | 结果 |
+| --- | --- |
+| P1 | 正式 `success`、双指接触、石体运动/倾角、关节限位和 Scout/地面禁止碰撞门禁真实运行；未用 fail-open 常量。 |
+| P2 | 读取实际把手 pose，经把手相对抓取变换、速度 IK 和 PhysX 执行；冻结参数满足 60 Hz、`2.5 mm/step`、`0.02 rad/step`、闭合 30 步和稳定保持。 |
+| P3 | source-one `1/1`，714 samples；动作回放和 global/scene/wrist 像素检查通过。 |
+| P4 | source-ten `10/10`，总 attempts `10`（门槛 `30`）；每 demo 真实执行并逐条回放，最终状态/速度误差均为 `0.0`。当前采用已物理验证的保守 XY 子包络，未宣称名义 yaw 边界全部通过。 |
+| P5 | annotated `10/10`；每条经官方 `ActionStateRecorderManager`/`DataGenInfoPool`，canonical pose 字段均为 `[T,4,4]`，最终 pool 可加载 10 条。 |
+| P6 | official DataGenerator `1/1`；使用 `(-10 mm,-7.5 mm,0°)` 非零 reset-only 偏移，独立回放成功，误差 `0.0/0.0`，真实三视角像素通过。 |
+| P7 | official DataGenerator `10/10`，attempts/successes/failures=`10/10/0`；最终 7155 samples，10/10 独立物理回放成功，误差均 `0.0/0.0`。 |
+| P8 | 分阶段入口、resume/拒绝覆盖、host validator、问题/运行日志、核心记忆和稳定命令已写回；最终 `verify-all --resume` 通过。 |
+
+本轮因该场景的进程内 PhysX 接触历史，P4/P5/P7 的十条数据均使用独立 Isaac Sim 进程，
+再由 host 侧只复制已验证 HDF5 group 合并；这不改变官方 annotator/DataGenerator 的算法或
+动作执行链。官方实现依据仍为 [Isaac Lab 2.3.2 Mimic teleoperation/imitation](https://isaac-sim.github.io/IsaacLab/v2.3.2/source/overview/imitation-learning/teleop_imitation.html)、
+[Mimic datagen API](https://isaac-sim.github.io/IsaacLab/v2.3.2/source/api/lab_mimic/isaaclab_mimic.datagen.html)、
+[annotate_demos.py](https://github.com/isaac-sim/IsaacLab/blob/v2.3.2/scripts/imitation_learning/isaaclab_mimic/annotate_demos.py)、
+[generate_dataset.py](https://github.com/isaac-sim/IsaacLab/blob/v2.3.2/scripts/imitation_learning/isaaclab_mimic/generate_dataset.py)
+和 [replay_demos.py](https://github.com/isaac-sim/IsaacLab/blob/v2.3.2/scripts/tools/replay_demos.py)。

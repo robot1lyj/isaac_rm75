@@ -38,8 +38,8 @@ ROS 2 适合承载实时遥操作与仿真控制接口；Recorder 和 Mimic 必�
 | S2 | 本机 Quest 遥操作 | 速度 IK headless/前 50 s 回放完成 | Quest 跟手/腕部复测 |
 | S3 | 单环境 manager + B reset | ROS live 完成，Quest B 待复测 | 自动 Play、单 writer、无时限持位、B reset、Grip 重武装 |
 | S4 | Recorder 采集闭环 | A/B+移动回放完成，待 Quest/真实示教 | A 成功落盘、B 丢弃、失败不清场、HDF5 可回放 |
-| S5/S5A | 真人/脚本源示教 | S5A 计划已批准，待执行 | 至少 10 条成功、逐条确定性回放、来源可追溯 |
-| S6 | Mimic 小批生成 | 待开始 | 1 条可视 + 10 条小集均可回放 |
+| S5/S5A | 真人/脚本源示教 | S5A 脚本闭环已完成；真人 Quest 仍待复验 | 至少 10 条成功、逐条确定性回放、来源可追溯 |
+| S6 | Mimic 小批生成 | 1 条可视 + 10 条官方生成/逐条回放已完成 | 1 条可视 + 10 条小集均可回放 |
 | S7 | 扩展视觉/随机化/并行 | 后置 | 显存和成功率实测后逐项开启 |
 
 ## 4060 Ti 显存放行梯度
@@ -67,6 +67,7 @@ WebRTC 保留为可选远程显示能力，单独测量，不纳入本机采集�
 4. 检查两路真实图像，再进行把手抓取。
 5. Quest 实测 B reset、A export 和 reset 后 Grip release→re-press。
 6. 先录 1 条真实示教，重开并回放；再录满 10 条成功示教。
-7. 依 `05_mimic_official_pipeline.md` 开展生成。
+7. 依 `05_mimic_official_pipeline.md` 开展生成；当前 S5A 结果已落在
+   `outputs/datasets/rm75_mimic/pipeline_*_s5c.*`，真人数据仍须按原语义另行采集。
 
 完整阶段门禁见 `06_acceptance_sequence.md`；稳定命令和路径只在 `PROJECT_SETUP.md` 维护。
