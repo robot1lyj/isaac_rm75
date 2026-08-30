@@ -1,0 +1,408 @@
+#!/usr/bin/env python3
+"""Validate RM75 scripted -> Mimic artifacts without starting Isaac Sim.
+
+This is the fail-closed, host-side half of the pipeline gate.  Isaac Sim
+scripts already validate live physics and the official ``DataGenInfoPool``;
+this checker validates the durable HDF5/JSON contract, provenance, reset-only
+envelope, and replay result files before a stage can be resumed or accepted.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+from pathlib import Path
+from typing import Any
+
+
+ENV_ID = "Isaac-RM75-Curling-Handle-Grasp-IK-Rel-Mimic-v0"
+REPO_ROOT = Path(__file__).resolve().parents[1]
+CANONICAL_FIELDS = (
+    "obs/datagen_info/eef_pose/rm75",
+    "obs/datagen_info/object_pose/curling_handle",
+    "obs/datagen_info/target_eef_pose/rm75",
+)
+STATE_PREFIXES = ("states", "initial_state")
+RESET_LIMITS = (0.010, 0.015, math.radians(5.0))
+
+
+class ValidationError(RuntimeError):
+    """An artifact is not safe to resume or release."""
+
+
+def _host_artifact_path(value: str) -> Path:
+    """Resolve a container-reported artifact path when validating on the host."""
+
+    path = Path(value)
+    if path.is_file():
+        return path
+    container_root = Path("/workspace/FaSim-Isaac")
+    try:
+        relative = path.relative_to(container_root)
+    except ValueError:
+        return path
+    return REPO_ROOT / relative
+
+
+def _require(condition: bool, message: str) -> None:
+    if not condition:
+        raise ValidationError(message)
+
+
+def _json_attr(value: Any) -> dict[str, Any]:
+    if isinstance(value, bytes):
+        value = value.decode("utf-8")
+    if isinstance(value, str):
+        parsed = json.loads(value)
+    else:
+        parsed = value
+    _require(isinstance(parsed, dict), "data.attrs.env_args must be a JSON object")
+    return parsed
+
+
+def _path_node(root: Any, path: str) -> Any | None:
+    node = root
+    for part in path.split("/"):
+        if part not in node:
+            return None
+        node = node[part]
+    return node
+
+
+def _all_datasets(group: Any, prefix: str = "") -> list[tuple[str, Any]]:
+    result: list[tuple[str, Any]] = []
+    for name, node in group.items():
+        path = f"{prefix}/{name}" if prefix else name
+        if hasattr(node, "items"):
+            result.extend(_all_datasets(node, path))
+        else:
+            result.append((path, node))
+    return result
+
+
+def _finite_dataset(dataset: Any, path: str) -> None:
+    import numpy as np
+
+    if np.issubdtype(dataset.dtype, np.number):
+        values = dataset[...]
+        _require(bool(np.isfinite(values).all()), f"{path} contains NaN/Inf")
+
+
+def validate_dataset(
+    path: Path,
+    *,
+    stage: str,
+    expected_demos: int | None = None,
+    require_datagen_info: bool = False,
+) -> list[dict[str, Any]]:
+    import h5py
+    import numpy as np
+
+    _require(path.is_file(), f"dataset does not exist: {path}")
+    _require(path.suffix == ".hdf5", f"dataset must use .hdf5: {path}")
+    summaries: list[dict[str, Any]] = []
+    with h5py.File(path, "r") as dataset:
+        _require("data" in dataset, "HDF5 is missing the data group")
+        data = dataset["data"]
+        env_args = _json_attr(data.attrs.get("env_args"))
+        _require(env_args.get("env_name") == ENV_ID, "HDF5 env_name is not RM75 Mimic")
+        names = sorted(data.keys())
+        _require(names == [f"demo_{i}" for i in range(len(names))],
+                 f"demo names are not contiguous: {names}")
+        if expected_demos is not None:
+            _require(len(names) == expected_demos,
+                     f"expected {expected_demos} demos, got {len(names)}")
+        _require(bool(names), "dataset contains no demos")
+
+        for name in names:
+            episode = data[name]
+            attrs = episode.attrs
+            _require(bool(attrs.get("success", False)), f"{name} is not marked success")
+            _require("num_samples" in attrs, f"{name} lacks num_samples")
+            samples = int(attrs["num_samples"])
+            _require(samples > 0, f"{name} has no samples")
+            actions = _path_node(episode, "actions")
+            _require(actions is not None and tuple(actions.shape) == (samples, 7),
+                     f"{name} actions must have shape ({samples}, 7)")
+            _require(bool(np.isfinite(actions[...]).all()), f"{name} actions are not finite")
+            for prefix in STATE_PREFIXES:
+                node = _path_node(episode, prefix)
+                _require(node is not None, f"{name} lacks {prefix}")
+                for field, value in _all_datasets(node, prefix):
+                    _finite_dataset(value, f"{name}/{field}")
+                    if prefix == "states":
+                        _require(value.shape[0] == samples,
+                                 f"{name}/{field} first dimension != num_samples")
+                    else:
+                        _require(value.shape[0] == 1,
+                                 f"{name}/{field} initial dimension must be 1")
+            if stage == "source":
+                _require(_path_node(episode, "initial_controller_state") is not None,
+                         f"{name} lacks initial_controller_state for replay")
+                _require(_path_node(episode, "reset_controller_state") is not None,
+                         f"{name} lacks reset_controller_state for replay")
+            for path_name in ("obs/eef_pos", "obs/eef_quat"):
+                value = _path_node(episode, path_name)
+                _require(value is not None and value.shape[0] == samples,
+                         f"{name}/{path_name} missing or length mismatch")
+                _finite_dataset(value, f"{name}/{path_name}")
+            if stage == "source":
+                target = _path_node(episode, "target_eef_pose")
+                _require(target is not None and tuple(target.shape) == (samples, 4, 4),
+                         f"{name} lacks source target_eef_pose ({samples},4,4)")
+                _finite_dataset(target, f"{name}/target_eef_pose")
+            if require_datagen_info or stage in ("annotation", "generation"):
+                for path_name in CANONICAL_FIELDS:
+                    value = _path_node(episode, path_name)
+                    _require(value is not None and tuple(value.shape) == (samples, 4, 4),
+                             f"{name}/{path_name} must have shape ({samples},4,4)")
+                    _finite_dataset(value, f"{name}/{path_name}")
+            summaries.append({"demo": name, "num_samples": samples,
+                              "seed": int(attrs.get("seed", -1)), "success": True})
+    return summaries
+
+
+def _offsets(metadata: dict[str, Any]) -> list[tuple[float, float, float]]:
+    values = metadata.get("reset_object_offsets")
+    if not isinstance(values, list):
+        demos = metadata.get("demos", [])
+        values = [
+            demo.get("reset_offset")
+            for demo in demos
+            if isinstance(demo, dict) and isinstance(demo.get("reset_offset"), dict)
+        ]
+    result = []
+    for index, value in enumerate(values):
+        _require(isinstance(value, dict), f"reset offset {index} is not an object")
+        _require(not any(key in value for key in ("z_m", "roll_rad", "pitch_rad")),
+                 f"reset offset {index} attempts to change Z/roll/pitch")
+        result.append((float(value.get("x_m", 0.0)), float(value.get("y_m", 0.0)),
+                       float(value.get("yaw_rad", 0.0))))
+    return result
+
+
+def validate_manifest(
+    path: Path,
+    *,
+    stage: str,
+    expected_demos: int | None = None,
+    input_file: Path | None = None,
+    require_official: bool = False,
+    require_nonzero_offset: bool = False,
+    require_pixels: bool = False,
+) -> dict[str, Any]:
+    _require(path.is_file(), f"manifest does not exist: {path}")
+    metadata = json.loads(path.read_text(encoding="utf-8"))
+    _require(isinstance(metadata, dict), "manifest must be a JSON object")
+    _require(metadata.get("stage") == stage,
+             f"manifest stage {metadata.get('stage')!r} != {stage!r}")
+    _require(metadata.get("env_id") == ENV_ID, "manifest env_id is not RM75 Mimic")
+    _require(metadata.get("source_kind") == "scripted", "source_kind is not scripted")
+    _require("scripted" in str(metadata.get("provenance", "")).lower(),
+             "manifest provenance does not identify scripted data")
+    if expected_demos is not None:
+        _require(int(metadata.get("num_demos", -1)) == expected_demos,
+                 f"manifest num_demos != {expected_demos}")
+    offsets = _offsets(metadata)
+    if expected_demos is not None and (stage != "mimic_annotation" or offsets):
+        _require(len(offsets) == expected_demos,
+                 f"manifest has {len(offsets)} reset offsets, expected {expected_demos}")
+    if stage == "scripted_source":
+        attempts = int(metadata.get("attempts", -1))
+        minimum_attempts = expected_demos if expected_demos is not None else 1
+        _require(
+            attempts >= minimum_attempts,
+            "source manifest attempts is missing or below the demo count",
+        )
+        if expected_demos == 10:
+            _require(
+                int(metadata.get("attempts", 31)) <= 30,
+                "ten-source manifest exceeds the 30-attempt gate",
+            )
+    for index, (x, y, yaw) in enumerate(offsets):
+        _require(abs(x) <= RESET_LIMITS[0] + 1e-9 and
+                 abs(y) <= RESET_LIMITS[1] + 1e-9 and
+                 abs(yaw) <= RESET_LIMITS[2] + 1e-9,
+                 f"reset offset {index} is outside P4 envelope")
+    if require_nonzero_offset:
+        _require(any(abs(value) > 1e-9 for offset in offsets for value in offset),
+                 "generated manifest has no nonzero reset-only transform")
+    if input_file is not None:
+        declared = Path(str(metadata.get("input_file", ""))).name
+        _require(declared == input_file.name,
+                 f"manifest input_file {declared!r} != {input_file.name!r}")
+    if require_official:
+        official = metadata.get("official_api")
+        _require(isinstance(official, dict), "manifest lacks official_api")
+        required = ("setup_env_config", "setup_async_generation", "env_loop", "data_generator")
+        _require(all(key in official for key in required),
+                 "manifest official_api is incomplete")
+        _require(bool(metadata.get("generation_guarantee")),
+                 "generation_guarantee is not true")
+        _require(int(metadata.get("num_envs", -1)) == 1, "generation must use one env")
+        counters = metadata.get("counters", {})
+        _require(isinstance(counters, dict), "generation manifest lacks counters")
+        _require(int(counters.get("successes", -1)) == int(metadata.get("num_demos", -2)),
+                 "generation success counter does not match num_demos")
+        _require(int(counters.get("attempts", -1)) ==
+                 int(counters.get("successes", -2)) + int(counters.get("failures", -3)),
+                 "generation counters do not balance")
+    if require_pixels:
+        demos = metadata.get("demos")
+        _require(isinstance(demos, list) and demos, "manifest lacks pixel demo metadata")
+        pixels = demos[0].get("pixels") if isinstance(demos[0], dict) else None
+        _require(isinstance(pixels, dict), "manifest lacks demo_0 pixel metadata")
+        for name, shape in (("global", [640, 720, 3]), ("scene", [640, 720, 3]),
+                            ("wrist", [225, 225, 3])):
+            info = pixels.get(name)
+            _require(isinstance(info, dict), f"manifest lacks {name} pixel metadata")
+            _require(info.get("shape") == shape, f"manifest {name} pixel shape mismatch")
+            _require(float(info.get("std", 0.0)) >= 1.0, f"manifest {name} pixels are blank")
+    return metadata
+
+
+def validate_replay(
+    path: Path,
+    *,
+    dataset: Path,
+    expected_demos: int,
+    state_tolerance: float = 0.01,
+    velocity_tolerance: float = 0.02,
+    require_pixels: bool = False,
+) -> dict[str, Any]:
+    _require(path.is_file(), f"replay result does not exist: {path}")
+    result = json.loads(path.read_text(encoding="utf-8"))
+    _require(result.get("stage") == "mimic_replay", "replay result has wrong stage")
+    _require(bool(result.get("all_formal_success")), "replay formal success is false")
+    _require(int(result.get("num_demos", -1)) == expected_demos,
+             f"replay num_demos != {expected_demos}")
+    _require(Path(str(result.get("dataset_file", ""))).name == dataset.name,
+             "replay result references another dataset")
+    _require(float(result.get("state_tolerance", state_tolerance)) <= state_tolerance + 1e-12,
+             "replay state tolerance is looser than the required gate")
+    _require(float(result.get("velocity_tolerance", velocity_tolerance)) <= velocity_tolerance + 1e-12,
+             "replay velocity tolerance is looser than the required gate")
+    demos = result.get("demos")
+    _require(isinstance(demos, list) and len(demos) == expected_demos,
+             "replay demo result count mismatch")
+    for index, demo in enumerate(demos):
+        if expected_demos == 1:
+            _require(
+                isinstance(demo.get("demo"), str)
+                and str(demo.get("demo")).startswith("demo_"),
+                "single-demo replay name is invalid",
+            )
+        else:
+            _require(demo.get("demo") == f"demo_{index}", "replay demos are not contiguous")
+        _require(bool(demo.get("formal_success")), f"demo_{index} replay failed success")
+        _require(float(demo.get("max_state_error", math.inf)) <= state_tolerance,
+                 f"demo_{index} state error exceeds gate")
+        _require(float(demo.get("max_velocity_error", math.inf)) <= velocity_tolerance,
+                 f"demo_{index} velocity error exceeds gate")
+        if index == 0 and require_pixels:
+            pixels = demo.get("pixels", {})
+            for name in ("global", "scene", "wrist"):
+                info = pixels.get(name)
+                _require(isinstance(info, dict), f"demo_0 lacks {name} pixel evidence")
+                declared_pixel_path = str(info.get("path", ""))
+                pixel_path = _host_artifact_path(declared_pixel_path)
+                _require(pixel_path.is_file(),
+                         f"pixel evidence missing: {declared_pixel_path}")
+                _require(float(info.get("std", 0.0)) >= 1.0,
+                         f"{name} pixel evidence is blank")
+    return result
+
+
+def validate_all(args: argparse.Namespace) -> dict[str, Any]:
+    if args.stage == "source":
+        summaries = validate_dataset(args.dataset_file, stage="source", expected_demos=args.expected_demos)
+        metadata = validate_manifest(args.manifest_file, stage="scripted_source", expected_demos=args.expected_demos)
+        return {"dataset": str(args.dataset_file), "demos": summaries, "manifest_stage": metadata["stage"]}
+    if args.stage == "annotation":
+        summaries = validate_dataset(args.dataset_file, stage="annotation", expected_demos=args.expected_demos, require_datagen_info=True)
+        metadata = validate_manifest(args.manifest_file, stage="mimic_annotation", expected_demos=args.expected_demos, input_file=args.input_file)
+        return {"dataset": str(args.dataset_file), "demos": summaries, "manifest_stage": metadata["stage"]}
+    if args.stage == "generation":
+        summaries = validate_dataset(args.dataset_file, stage="generation", expected_demos=args.expected_demos, require_datagen_info=True)
+        metadata = validate_manifest(args.manifest_file, stage="mimic_generation", expected_demos=args.expected_demos, input_file=args.input_file, require_official=True, require_nonzero_offset=True)
+        return {"dataset": str(args.dataset_file), "demos": summaries, "manifest_stage": metadata["stage"]}
+    if args.stage == "replay":
+        return validate_replay(args.replay_file, dataset=args.dataset_file, expected_demos=args.expected_demos, require_pixels=args.require_pixels)
+
+    _require(args.source_one_file is not None and args.source_one_manifest is not None, "all requires source-one artifacts")
+    _require(args.source_one_replay is not None, "all requires source-one replay")
+    _require(args.source_ten_file is not None and args.source_ten_manifest is not None, "all requires source-ten artifacts")
+    _require(args.source_ten_replay is not None, "all requires source-ten replay")
+    _require(args.annotated_file is not None and args.annotated_manifest is not None, "all requires annotation artifacts")
+    _require(args.generated_one_file is not None and args.generated_one_manifest is not None and args.generated_one_replay is not None, "all requires generated-one artifacts")
+    _require(args.generated_ten_file is not None and args.generated_ten_manifest is not None and args.generated_ten_replay is not None, "all requires generated-ten artifacts")
+    validate_dataset(args.source_one_file, stage="source", expected_demos=1)
+    validate_manifest(args.source_one_manifest, stage="scripted_source", expected_demos=1, require_pixels=True)
+    validate_replay(args.source_one_replay, dataset=args.source_one_file, expected_demos=1)
+    validate_dataset(args.source_ten_file, stage="source", expected_demos=10)
+    validate_manifest(args.source_ten_manifest, stage="scripted_source", expected_demos=10, require_pixels=True)
+    validate_replay(args.source_ten_replay, dataset=args.source_ten_file, expected_demos=10)
+    validate_dataset(args.annotated_file, stage="annotation", expected_demos=10, require_datagen_info=True)
+    validate_manifest(args.annotated_manifest, stage="mimic_annotation", expected_demos=10, input_file=args.source_ten_file)
+    validate_dataset(args.generated_one_file, stage="generation", expected_demos=1, require_datagen_info=True)
+    validate_manifest(args.generated_one_manifest, stage="mimic_generation", expected_demos=1, input_file=args.annotated_file, require_official=True, require_nonzero_offset=True)
+    validate_replay(args.generated_one_replay, dataset=args.generated_one_file, expected_demos=1, require_pixels=True)
+    validate_dataset(args.generated_ten_file, stage="generation", expected_demos=10, require_datagen_info=True)
+    validate_manifest(args.generated_ten_manifest, stage="mimic_generation", expected_demos=10, input_file=args.annotated_file, require_official=True, require_nonzero_offset=True)
+    validate_replay(args.generated_ten_replay, dataset=args.generated_ten_file, expected_demos=10, require_pixels=True)
+    return {"source_one": 1, "source_ten": 10, "annotated": 10, "generated_one": 1, "generated_ten": 10,
+            "source_one_replay": str(args.source_one_replay), "source_ten_replay": str(args.source_ten_replay),
+            "generated_one_replay": str(args.generated_one_replay), "generated_ten_replay": str(args.generated_ten_replay)}
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--stage", choices=("source", "annotation", "generation", "replay", "all"), required=True)
+    parser.add_argument("--dataset-file", type=Path)
+    parser.add_argument("--manifest-file", type=Path)
+    parser.add_argument("--input-file", type=Path)
+    parser.add_argument("--replay-file", type=Path)
+    parser.add_argument("--require-pixels", action="store_true")
+    parser.add_argument("--expected-demos", type=int)
+    parser.add_argument("--source-one-file", type=Path)
+    parser.add_argument("--source-one-manifest", type=Path)
+    parser.add_argument("--source-one-replay", type=Path)
+    parser.add_argument("--source-ten-file", type=Path)
+    parser.add_argument("--source-ten-manifest", type=Path)
+    parser.add_argument("--source-ten-replay", type=Path)
+    parser.add_argument("--annotated-file", type=Path)
+    parser.add_argument("--annotated-manifest", type=Path)
+    parser.add_argument("--generated-one-file", type=Path)
+    parser.add_argument("--generated-one-manifest", type=Path)
+    parser.add_argument("--generated-one-replay", type=Path)
+    parser.add_argument("--generated-ten-file", type=Path)
+    parser.add_argument("--generated-ten-manifest", type=Path)
+    parser.add_argument("--generated-ten-replay", type=Path)
+    args = parser.parse_args()
+    if args.stage != "all":
+        for name in ("dataset_file", "manifest_file", "expected_demos"):
+            if getattr(args, name) is None:
+                parser.error(f"--{name.replace('_', '-')} is required for {args.stage}")
+        if args.stage in ("annotation", "generation") and args.input_file is None:
+            parser.error("--input-file is required for annotation/generation")
+        if args.stage == "replay" and args.replay_file is None:
+            parser.error("--replay-file is required for replay")
+    if args.expected_demos is not None and args.expected_demos < 1:
+        parser.error("--expected-demos must be positive")
+    return args
+
+
+def main() -> int:
+    args = parse_args()
+    try:
+        result = validate_all(args)
+    except (ValidationError, OSError, ValueError, KeyError, json.JSONDecodeError) as exc:
+        print(f"RM75_MIMIC_VALIDATE_FAILURE {exc}")
+        return 1
+    print("RM75_MIMIC_VALIDATE_OK " + json.dumps(result, sort_keys=True))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

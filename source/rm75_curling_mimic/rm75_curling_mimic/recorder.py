@@ -22,6 +22,82 @@ from .collection import EpisodeHdf5Summary, validate_episode_data, validate_epis
 
 
 _ENABLED = "_rm75_collection_recording_enabled"
+_SCRIPTED_TARGET_POSE = "_rm75_scripted_target_eef_pose"
+_GRIPPER_POSITION_TARGET = "gripper_joint_position_target"
+_GRIPPER_VELOCITY_TARGET = "gripper_joint_velocity_target"
+_STONE_NAME = "stone"
+
+
+def get_rm75_controller_state(env) -> dict[str, torch.Tensor]:
+    """Capture stateful IK plus the binary gripper's persistent drive state."""
+
+    state = env.action_manager.get_term("arm_action").get_controller_state()
+    state = {key: value.detach().clone() for key, value in state.items()}
+    gripper_term = env.action_manager.get_term("gripper_action")
+    robot = env.scene["robot"]
+    gripper_ids = torch.as_tensor(
+        gripper_term._joint_ids, dtype=torch.long, device=env.device
+    )
+    state[_GRIPPER_POSITION_TARGET] = robot.data.joint_pos_target[
+        :, gripper_ids
+    ].detach().clone()
+    state[_GRIPPER_VELOCITY_TARGET] = robot.data.joint_vel_target[
+        :, gripper_ids
+    ].detach().clone()
+    return state
+
+
+def set_rm75_controller_state(env, state: dict[str, torch.Tensor]) -> None:
+    """Restore the source controller state after ``env.reset_to``."""
+
+    env.action_manager.get_term("arm_action").set_controller_state(state)
+    gripper_ids = torch.as_tensor(
+        env.action_manager.get_term("gripper_action")._joint_ids,
+        dtype=torch.long,
+        device=env.device,
+    )
+    robot = env.scene["robot"]
+    if _GRIPPER_POSITION_TARGET in state:
+        robot.set_joint_position_target(
+            state[_GRIPPER_POSITION_TARGET], joint_ids=gripper_ids
+        )
+    if _GRIPPER_VELOCITY_TARGET in state:
+        robot.set_joint_velocity_target(
+            state[_GRIPPER_VELOCITY_TARGET], joint_ids=gripper_ids
+        )
+
+
+def restore_rm75_stone_initial_state(env, state: dict[str, object]) -> None:
+    """Restore only the recorded stone frame at a reset boundary.
+
+    The arm remains on the physical reset/settle path.  Restoring the dynamic
+    stone's recorded pose and velocity avoids cross-process tabletop contact
+    jitter without turning any in-episode trajectory step into a state write.
+    """
+
+    rigid_objects = state.get("rigid_object")
+    if not isinstance(rigid_objects, dict) or _STONE_NAME not in rigid_objects:
+        raise KeyError("initial state lacks rigid_object/stone")
+    stone_state = rigid_objects[_STONE_NAME]
+    if not isinstance(stone_state, dict):
+        raise TypeError("rigid_object/stone initial state must be a mapping")
+    if "root_pose" not in stone_state or "root_velocity" not in stone_state:
+        raise KeyError("initial state lacks stone root pose or velocity")
+    root_pose = torch.as_tensor(stone_state["root_pose"], device=env.device).clone()
+    root_velocity = torch.as_tensor(
+        stone_state["root_velocity"], device=env.device
+    ).clone()
+    if root_pose.ndim != 2 or root_pose.shape[-1] != 7:
+        raise ValueError(f"stone root_pose must have shape (N, 7), got {root_pose.shape}")
+    if root_velocity.ndim != 2 or root_velocity.shape[-1] != 6:
+        raise ValueError(
+            f"stone root_velocity must have shape (N, 6), got {root_velocity.shape}"
+        )
+    env_ids = torch.arange(root_pose.shape[0], dtype=torch.long, device=env.device)
+    root_pose[:, :3] += env.scene.env_origins[env_ids]
+    stone = env.scene[_STONE_NAME]
+    stone.write_root_pose_to_sim(root_pose, env_ids=env_ids)
+    stone.write_root_velocity_to_sim(root_velocity, env_ids=env_ids)
 
 
 class Rm75InitialStateRecorder(RecorderTerm):
@@ -55,6 +131,20 @@ class Rm75GatedStatesRecorder(RecorderTerm):
         return "states", self._env.scene.get_state(is_relative=True)
 
 
+class Rm75GatedTargetEefPoseRecorder(RecorderTerm):
+    """Record the absolute scripted target used to encode each relative action."""
+
+    def record_pre_step(self):
+        if not bool(getattr(self._env, _ENABLED, False)):
+            return None, None
+        target = getattr(self._env, _SCRIPTED_TARGET_POSE, None)
+        if target is None:
+            raise RuntimeError(
+                "scripted target EEF pose must be set before every recorded step"
+            )
+        return "target_eef_pose", target
+
+
 @configclass
 class Rm75InitialStateRecorderCfg(RecorderTermCfg):
     class_type: type[RecorderTerm] = Rm75InitialStateRecorder
@@ -76,6 +166,11 @@ class Rm75GatedStatesRecorderCfg(RecorderTermCfg):
 
 
 @configclass
+class Rm75GatedTargetEefPoseRecorderCfg(RecorderTermCfg):
+    class_type: type[RecorderTerm] = Rm75GatedTargetEefPoseRecorder
+
+
+@configclass
 class Rm75StateRecorderManagerCfg(RecorderManagerBaseCfg):
     """State-only source demo recorder; images are added in a later gate."""
 
@@ -83,6 +178,7 @@ class Rm75StateRecorderManagerCfg(RecorderManagerBaseCfg):
     record_pre_step_actions = Rm75GatedActionsRecorderCfg()
     record_pre_step_policy_observations = Rm75GatedPolicyObservationsRecorderCfg()
     record_post_step_states = Rm75GatedStatesRecorderCfg()
+    record_pre_step_target_eef_pose = Rm75GatedTargetEefPoseRecorderCfg()
 
     dataset_export_mode = DatasetExportMode.EXPORT_SUCCEEDED_ONLY
     export_in_record_pre_reset = False
@@ -113,9 +209,9 @@ class Rm75CollectionRecorder:
     def __init__(self, env, dataset_path: Path, *, seed: int):
         self.env = env
         self.manager = env.recorder_manager
-        if len(self.manager.active_terms) != 4:
+        if len(self.manager.active_terms) != 5:
             raise RuntimeError(
-                f"expected four RM75 recorder terms, got {self.manager.active_terms}"
+                f"expected five RM75 recorder terms, got {self.manager.active_terms}"
             )
         self.dataset_path = dataset_path.resolve()
         if self.dataset_path.suffix == "":
@@ -130,14 +226,20 @@ class Rm75CollectionRecorder:
         actions = episode.data.get("actions", [])
         return len(actions)
 
-    def begin_episode(self) -> None:
+    def begin_episode(
+        self, *, reset_controller_state: dict[str, torch.Tensor] | None = None
+    ) -> None:
         self.manager.reset([0])
         self.manager.add_to_episodes(
             "initial_state", self.env.scene.get_state(is_relative=True), [0]
         )
+        if reset_controller_state is not None:
+            self.manager.add_to_episodes(
+                "reset_controller_state", reset_controller_state, [0]
+            )
         self.manager.add_to_episodes(
             "initial_controller_state",
-            self.env.action_manager.get_term("arm_action").get_controller_state(),
+            get_rm75_controller_state(self.env),
             [0],
         )
         self.resume()

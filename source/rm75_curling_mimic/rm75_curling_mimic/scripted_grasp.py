@@ -41,7 +41,7 @@ class ScriptedGraspConfig:
     stable_hold_steps: int = 40
     max_translation_step_m: float = 0.0025
     max_rotation_step_rad: float = 0.02
-    max_episode_steps: int = 800
+    max_episode_steps: int = 1000
     open_gripper_action: float = 1.0
     close_gripper_action: float = -1.0
 
@@ -167,8 +167,11 @@ def interpolate_pose(
     rotation_distance = float(torch.linalg.vector_norm(rotation_vector))
     # Leave a small numerical margin for the matrix-to-axis-angle round trip
     # so the emitted sequence remains strictly inside the public limits.
-    translation_limit = max_translation_step_m * (1.0 - 1.0e-6)
-    rotation_limit = max_rotation_step_rad * (1.0 - 1.0e-6)
+    # Keep a material margin for the matrix -> axis-angle round trip used by
+    # the validator.  A one-ulp margin can reappear as a 2e-6 rad excess for
+    # valid yaw-offset poses and would make the hard 0.02 rad limit flaky.
+    translation_limit = max_translation_step_m * (1.0 - 1.0e-4)
+    rotation_limit = max_rotation_step_rad * (1.0 - 1.0e-4)
     steps = max(
         1,
         math.ceil(translation_distance / translation_limit),
@@ -226,10 +229,9 @@ class ScriptedGraspPlan:
             @ self.handle_eef_grasp
         )
         # A single long diagonal IK request can settle at a local solution in
-        # this scene.  Keep the first leg vertical in the current XY column,
-        # then translate at the pregrasp height, and only then descend.  The
-        # resulting waypoints are still generated from the measured grasp
-        # transform and use the same bounded env.step action path.
+        # this scene. Keep the route and vertical pre-grasp waypoints aligned
+        # with the measured grasp orientation; this is the calibrated route
+        # that reaches the physical handle in the current scene.
         self.route_pose = self.current_eef_pose.clone()
         self.route_pose[:3, :3] = self.pregrasp_pose[:3, :3]
         self.route_pose[0, 3] += self.config.lateral_route_offset_m
@@ -312,6 +314,9 @@ class ScriptedGraspPlan:
                 config.open_gripper_action,
             )
         )
+        # The EEF target is deliberately held fixed throughout closure.  The
+        # only command that changes in this phase is the registered gripper
+        # action, so contact cannot be hidden by a concurrent approach motion.
         targets.extend(
             self._hold(
                 ScriptedGraspPhase.CLOSE_GRIPPER,

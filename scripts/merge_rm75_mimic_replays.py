@@ -1,0 +1,109 @@
+#!/usr/bin/env python3
+"""Combine isolated per-demo replay reports for one merged source dataset.
+
+PhysX contact history is process-local in this scene.  The source generator
+therefore records each P4 demo in its own Isaac Sim process, and this utility
+combines the already-validated one-demo replay reports without synthesizing
+any trajectory or changing their gate results.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+
+
+STATE_TOLERANCE = 0.01
+VELOCITY_TOLERANCE = 0.02
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--input", type=Path, action="append", required=True)
+    parser.add_argument("--dataset-file", type=Path, required=True)
+    parser.add_argument("--manifest-file", type=Path, required=True)
+    parser.add_argument("--output-file", type=Path, required=True)
+    args = parser.parse_args()
+    if len(args.input) != 10:
+        parser.error("--input must be supplied exactly 10 times")
+    if args.output_file.exists():
+        parser.error(f"refusing to overwrite replay report: {args.output_file}")
+    return args
+
+
+def _require(condition: bool, message: str) -> None:
+    if not condition:
+        raise ValueError(message)
+
+
+def _load_report(path: Path) -> dict[str, object]:
+    _require(path.is_file(), f"replay report does not exist: {path}")
+    report = json.loads(path.read_text(encoding="utf-8"))
+    _require(isinstance(report, dict), f"replay report is not an object: {path}")
+    _require(report.get("stage") == "mimic_replay", f"wrong replay stage: {path}")
+    _require(bool(report.get("all_formal_success")), f"replay did not succeed: {path}")
+    _require(int(report.get("num_demos", -1)) == 1, f"replay is not one-demo: {path}")
+    demos = report.get("demos")
+    _require(isinstance(demos, list) and len(demos) == 1, f"replay demo count is not one: {path}")
+    demo = demos[0]
+    _require(isinstance(demo, dict), f"replay demo is not an object: {path}")
+    _require(bool(demo.get("formal_success")), f"replay demo failed: {path}")
+    _require(float(demo.get("max_state_error", 1.0)) <= STATE_TOLERANCE,
+             f"replay state error exceeds gate: {path}")
+    _require(float(demo.get("max_velocity_error", 1.0)) <= VELOCITY_TOLERANCE,
+             f"replay velocity error exceeds gate: {path}")
+    return report
+
+
+def main() -> int:
+    args = parse_args()
+    try:
+        reports = [_load_report(path) for path in sorted(args.input, key=lambda value: value.name)]
+        demos: list[dict[str, object]] = []
+        for index, report in enumerate(reports):
+            demo = dict(report["demos"][0])  # type: ignore[index]
+            demo["demo"] = f"demo_{index}"
+            demo["isolated_replay_report"] = str(sorted(args.input, key=lambda value: value.name)[index].resolve())
+            demos.append(demo)
+        first = reports[0]
+        result = {
+            "schema_version": 1,
+            "stage": "mimic_replay",
+            "env_id": first.get("env_id"),
+            "scene": first.get("scene"),
+            "dataset_file": str(args.dataset_file.resolve()),
+            "manifest_file": str(args.manifest_file.resolve()),
+            "num_demos": len(demos),
+            "state_tolerance": STATE_TOLERANCE,
+            "velocity_tolerance": VELOCITY_TOLERANCE,
+            "warmup_settle_steps": first.get("warmup_settle_steps"),
+            "replay_from_reset": bool(first.get("replay_from_reset")),
+            "preserve_reset_object_state": bool(first.get("preserve_reset_object_state")),
+            "restore_recorded_reset_state": bool(first.get("restore_recorded_reset_state")),
+            "reencode_targets": bool(first.get("reencode_targets")),
+            "isolated_process_per_demo": True,
+            "all_formal_success": True,
+            "demos": demos,
+        }
+        args.output_file.parent.mkdir(parents=True, exist_ok=True)
+        args.output_file.write_text(json.dumps(result, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        print(
+            "RM75_MIMIC_REPLAY_MERGE_OK "
+            + json.dumps(
+                {
+                    "dataset": str(args.dataset_file),
+                    "result": str(args.output_file),
+                    "demos": len(demos),
+                },
+                sort_keys=True,
+            )
+        )
+        return 0
+    except (OSError, TypeError, ValueError, KeyError, json.JSONDecodeError) as exc:
+        print(f"RM75_MIMIC_REPLAY_MERGE_FAILURE {exc}")
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

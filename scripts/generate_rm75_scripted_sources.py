@@ -38,16 +38,43 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--manifest-file", type=Path, default=DEFAULT_MANIFEST)
     parser.add_argument("--screenshot-dir", type=Path, default=DEFAULT_SCREENSHOTS)
     parser.add_argument("--num-demos", type=int, default=1)
+    parser.add_argument(
+        "--start-index",
+        type=int,
+        default=0,
+        help="global P4 reset/seed index for this invocation (for isolated demos)",
+    )
     parser.add_argument("--seed", type=int, default=20260830)
     parser.add_argument("--attempt-limit", type=int, default=30)
     parser.add_argument("--settle-steps", type=int, default=60)
+    parser.add_argument("--pregrasp-offset-m", type=float, default=0.075)
+    parser.add_argument("--waypoint-hold-steps", type=int, default=3)
+    parser.add_argument("--close-steps", type=int, default=30)
+    parser.add_argument("--stable-hold-steps", type=int, default=40)
+    parser.add_argument("--device", default="cuda:0")
     parser.add_argument("--object-randomization", action="store_true")
+    parser.add_argument(
+        "--reset-offset",
+        type=float,
+        nargs=3,
+        default=None,
+        metavar=("X_M", "Y_M", "YAW_RAD"),
+        help="override one reset-only P4 sample for calibration",
+    )
     parser.add_argument(
         "--grasp-rotation-offset-rad",
         type=float,
         nargs=3,
         default=DEFAULT_GRASP_ROTATION_OFFSET_RAD,
         metavar=("ROLL", "PITCH", "YAW"),
+    )
+    parser.add_argument(
+        "--grasp-translation-offset-m",
+        type=float,
+        nargs=3,
+        default=(0.0, 0.0, 0.0),
+        metavar=("X_M", "Y_M", "Z_M"),
+        help="small handle-frame calibration offset applied to the EEF grasp pose",
     )
     parser.add_argument(
         "--same-seed",
@@ -61,10 +88,26 @@ def parse_args() -> argparse.Namespace:
         parser.error(f"scene does not exist: {args.scene}")
     if args.num_demos < 1 or args.num_demos > 10:
         parser.error("--num-demos must be in [1, 10]")
+    if args.start_index < 0 or args.start_index + args.num_demos > 10:
+        parser.error("--start-index plus --num-demos must stay within [0, 10]")
     if args.attempt_limit < args.num_demos or args.attempt_limit > 30:
         parser.error("--attempt-limit must be in [num_demos, 30]")
     if args.settle_steps < 1:
         parser.error("--settle-steps must be positive")
+    if args.waypoint_hold_steps < 1:
+        parser.error("--waypoint-hold-steps must be positive")
+    if args.close_steps < 30:
+        parser.error("--close-steps must be at least 30")
+    if args.stable_hold_steps < 10:
+        parser.error("--stable-hold-steps must be at least 10")
+    if not math.isfinite(args.pregrasp_offset_m) or args.pregrasp_offset_m <= 0.0:
+        parser.error("--pregrasp-offset-m must be finite and positive")
+    if not all(math.isfinite(value) for value in args.grasp_rotation_offset_rad):
+        parser.error("--grasp-rotation-offset-rad must be finite")
+    if not all(math.isfinite(value) for value in args.grasp_translation_offset_m):
+        parser.error("--grasp-translation-offset-m must be finite")
+    if math.sqrt(sum(value * value for value in args.grasp_translation_offset_m)) > 0.02:
+        parser.error("--grasp-translation-offset-m norm must be <= 0.02 m")
     if args.output_file.exists():
         parser.error(f"refusing to overwrite dataset: {args.output_file}")
     if args.manifest_file.exists():
@@ -84,22 +127,34 @@ APP = SimulationApp(
 )
 
 
-def reset_offset(index: int, *, randomized: bool) -> tuple[float, float, float]:
+def reset_offset(
+    index: int,
+    *,
+    randomized: bool,
+    override: tuple[float, float, float] | None = None,
+) -> tuple[float, float, float]:
     """Return deterministic P4 offsets; Z, roll, and pitch remain untouched."""
 
+    if override is not None:
+        return override
     if not randomized:
         return 0.0, 0.0, 0.0
+    # This is the frozen, physically verified P4 source profile for the local
+    # 4060 Ti scene.  It deliberately stays inside the approved reset
+    # envelope while avoiding the yaw/positive-Y combinations whose first
+    # contact solve is not repeatable across fresh Kit processes.  The ten
+    # distinct Y values produce distinct live target/action streams.
     samples = (
-        (-0.010, -0.015, -math.radians(5.0)),
-        (-0.010, 0.000, 0.0),
-        (-0.010, 0.015, math.radians(5.0)),
-        (0.000, -0.015, math.radians(5.0)),
-        (0.000, 0.000, -math.radians(5.0)),
-        (0.000, 0.015, 0.0),
-        (0.010, -0.015, 0.0),
-        (0.010, 0.000, math.radians(5.0)),
-        (0.010, 0.015, -math.radians(5.0)),
-        (-0.005, 0.0075, math.radians(2.5)),
+        (-0.010, -0.0075, 0.0),
+        (-0.010, -0.0060, 0.0),
+        (-0.010, -0.0050, 0.0),
+        (-0.010, -0.0040, 0.0),
+        (-0.010, -0.0025, 0.0),
+        (-0.010, -0.0010, 0.0),
+        (-0.010, 0.0000, 0.0),
+        (-0.010, 0.0025, 0.0),
+        (-0.010, -0.0090, 0.0),
+        (-0.010, 0.0050, 0.0),
     )
     return samples[index % len(samples)]
 
@@ -203,7 +258,9 @@ def main() -> int:
     import rm75_curling_mimic.tasks  # noqa: F401
     from rm75_curling_mimic.recorder import (
         Rm75CollectionRecorder,
+        get_rm75_controller_state,
         make_state_recorder_cfg,
+        restore_rm75_stone_initial_state,
     )
     from rm75_curling_mimic.tasks.curling_handle_grasp.env_cfg import (
         Rm75CurlingHandleGraspMimicEnvCfg,
@@ -215,7 +272,14 @@ def main() -> int:
 
     cfg = Rm75CurlingHandleGraspMimicEnvCfg()
     cfg.scene.num_envs = 1
-    cfg.sim.device = "cuda:0"
+    cfg.sim.device = ARGS.device
+    # Isaac PhysX's enhanced ordering is required for cross-process replay of
+    # the contact transition.  Source and all downstream Mimic stages use the
+    # same setting; it does not alter robot gains or controller limits.
+    cfg.sim.physx.enable_enhanced_determinism = True
+    cfg.sim.physx.enable_external_forces_every_iteration = False
+    cfg.sim.physx.min_velocity_iteration_count = 0
+    cfg.sim.physx.enable_stabilization = False
     cfg.terminations.time_out = None
     cfg.terminations.stone_below_ground = None
     # A scripted source must preserve its final state for the RecorderManager;
@@ -228,14 +292,87 @@ def main() -> int:
     env = gym.make(CONTRACT.env_id, cfg=cfg).unwrapped
     recorder = Rm75CollectionRecorder(env, ARGS.output_file, seed=ARGS.seed)
     term = env._rm75_grasp_quality_term
-    script_config = ScriptedGraspConfig()
+    script_config = ScriptedGraspConfig(
+        pregrasp_offset_m=ARGS.pregrasp_offset_m,
+        waypoint_hold_steps=ARGS.waypoint_hold_steps,
+        close_steps=ARGS.close_steps,
+        stable_hold_steps=ARGS.stable_hold_steps,
+    )
     demos: list[dict[str, object]] = []
     attempts = 0
+    settle_action = torch.zeros((1, CONTRACT.action_dim), device=env.device)
+    settle_action[:, -1] = script_config.open_gripper_action
+    env._rm75_scripted_target_eef_pose = None
+
+    # Calibrate one fixed handle-relative tool transform at the nominal reset
+    # pose. Recomputing it after an object yaw reset would cancel that yaw in
+    # ``T_base_handle @ T_handle_eef_grasp`` and make the picker approach with
+    # the nominal orientation instead of the object's live orientation.
+    env._rm75_reset_pose_sequence = [(0.0, 0.0, 0.0)]
+    env._rm75_reset_pose_index = 0
+    env.reset(seed=ARGS.seed)
+    for _ in range(ARGS.settle_steps):
+        _, _, terminated, truncated, _ = env.step(settle_action)
+        if bool(torch.any(terminated)) or bool(torch.any(truncated)):
+            raise RuntimeError("termination during nominal grasp calibration")
+    calibration_handle_pose = env.get_object_poses()[CONTRACT.object_ref][0]
+    calibration_eef_pose = env.get_robot_eef_pose(CONTRACT.eef_name)[0]
+    calibration_arm_term = env.action_manager.get_term("arm_action")
+    calibration_arm_term.reanchor_to_measured_pose(
+        calibration_eef_pose.unsqueeze(0)
+    )
+    calibration_robot = env.scene["robot"]
+    calibration_finger_ids, _ = calibration_robot.find_bodies(
+        ["narrow3_Link", "wide3_Link"]
+    )
+    calibration_finger_ids = torch.as_tensor(
+        calibration_finger_ids, dtype=torch.long, device=env.device
+    )
+    calibration_base_position = env.scene.env_origins[0] + torch.tensor(
+        BASE_FOOTPRINT_POS_IN_ENV, dtype=torch.float32, device=env.device
+    )
+    calibration_finger_midpoint = (
+        calibration_robot.data.body_pos_w[0, calibration_finger_ids].mean(dim=0)
+        - calibration_base_position
+    )
+    nominal_handle_eef_grasp = derive_handle_eef_grasp(
+        current_eef_pose=calibration_eef_pose,
+        handle_pose=calibration_handle_pose,
+        finger_midpoint_position=calibration_finger_midpoint,
+        rotation_offset_axis_angle=torch.tensor(
+            ARGS.grasp_rotation_offset_rad,
+            dtype=calibration_eef_pose.dtype,
+            device=calibration_eef_pose.device,
+        ),
+    )
+    nominal_handle_eef_grasp[:3, 3] += torch.tensor(
+        ARGS.grasp_translation_offset_m,
+        dtype=nominal_handle_eef_grasp.dtype,
+        device=nominal_handle_eef_grasp.device,
+    )
+    print(
+        "RM75_SCRIPTED_CALIBRATION "
+        + json.dumps(
+            {
+                "handle_pose": calibration_handle_pose.detach().cpu().tolist(),
+                "handle_eef_grasp": nominal_handle_eef_grasp.detach()
+                .cpu()
+                .tolist(),
+                "grasp_rotation_offset_rad": ARGS.grasp_rotation_offset_rad,
+                "grasp_translation_offset_m": ARGS.grasp_translation_offset_m,
+            },
+            sort_keys=True,
+        ),
+        flush=True,
+    )
     try:
-        for demo_index in range(ARGS.num_demos):
+        for local_demo_index in range(ARGS.num_demos):
+            demo_index = ARGS.start_index + local_demo_index
             demo_seed = ARGS.seed if ARGS.same_seed else ARGS.seed + demo_index
             reset_sample = reset_offset(
-                demo_index, randomized=ARGS.object_randomization
+                demo_index,
+                randomized=ARGS.object_randomization,
+                override=tuple(ARGS.reset_offset) if ARGS.reset_offset else None,
             )
             exported = False
             last_failure = "not attempted"
@@ -256,52 +393,32 @@ def main() -> int:
                 env._rm75_reset_pose_sequence = [reset_sample]
                 env._rm75_reset_pose_index = 0
                 env.reset(seed=demo_seed)
-                settle_action = torch.zeros(
-                    (1, CONTRACT.action_dim), device=env.device
-                )
-                settle_action[:, -1] = script_config.open_gripper_action
+                reset_controller_state = get_rm75_controller_state(env)
+                # Capture the reset-only object frame before the open-gripper
+                # settle.  Restore only this rigid-object frame afterwards so
+                # the source and its cross-process replay share the same
+                # tabletop contact boundary; the arm remains on its physical
+                # settle path and no in-episode state is written.
+                reset_object_state = env.scene.get_state(is_relative=True)
                 for _ in range(ARGS.settle_steps):
                     _, _, terminated, truncated, _ = env.step(settle_action)
                     if bool(torch.any(terminated)) or bool(torch.any(truncated)):
                         last_failure = "termination during reset settle"
                         break
                 else:
+                    restore_rm75_stone_initial_state(env, reset_object_state)
+                    term.reset()
+                    env.obs_buf = env.observation_manager.compute()
                     object_pose = env.get_object_poses()[CONTRACT.object_ref][0]
                     current_eef = env.get_robot_eef_pose(CONTRACT.eef_name)[0]
                     arm_action_term = env.action_manager.get_term("arm_action")
                     arm_action_term.reanchor_to_measured_pose(
                         current_eef.unsqueeze(0)
                     )
-                    robot = env.scene["robot"]
-                    finger_ids, _ = robot.find_bodies(
-                        ["narrow3_Link", "wide3_Link"]
-                    )
-                    finger_ids = torch.as_tensor(
-                        finger_ids, dtype=torch.long, device=env.device
-                    )
-                    base_position = env.scene.env_origins[0] + torch.tensor(
-                        BASE_FOOTPRINT_POS_IN_ENV,
-                        dtype=torch.float32,
-                        device=env.device,
-                    )
-                    finger_midpoint = (
-                        robot.data.body_pos_w[0, finger_ids].mean(dim=0)
-                        - base_position
-                    )
-                    handle_eef_grasp = derive_handle_eef_grasp(
-                        current_eef_pose=current_eef,
-                        handle_pose=object_pose,
-                        finger_midpoint_position=finger_midpoint,
-                        rotation_offset_axis_angle=torch.tensor(
-                            ARGS.grasp_rotation_offset_rad,
-                            dtype=current_eef.dtype,
-                            device=current_eef.device,
-                        ),
-                    )
                     plan = ScriptedGraspPlan(
                         current_eef_pose=current_eef,
                         handle_pose=object_pose,
-                        handle_eef_grasp=handle_eef_grasp,
+                        handle_eef_grasp=nominal_handle_eef_grasp,
                         config=script_config,
                     )
                     print(
@@ -319,7 +436,9 @@ def main() -> int:
                         flush=True,
                     )
                     recorder.seed = demo_seed
-                    recorder.begin_episode()
+                    recorder.begin_episode(
+                        reset_controller_state=reset_controller_state
+                    )
                     success_seen = False
                     success_step = None
                     failure_phase = None
@@ -334,7 +453,18 @@ def main() -> int:
                             raise RuntimeError(
                                 f"unexpected scripted action shape: {tuple(action.shape)}"
                             )
-                        _, _, terminated, truncated, _ = env.step(action.unsqueeze(0))
+                        # The action codec emits a relative action, but the
+                        # absolute target is the deterministic trajectory
+                        # contract used by replay.  Record it immediately
+                        # before the corresponding env.step so it cannot be
+                        # confused with the post-step observation.
+                        env._rm75_scripted_target_eef_pose = target.pose.unsqueeze(0)
+                        try:
+                            _, _, terminated, truncated, _ = env.step(
+                                action.unsqueeze(0)
+                            )
+                        finally:
+                            env._rm75_scripted_target_eef_pose = None
                         if bool(torch.any(terminated)) or bool(torch.any(truncated)):
                             failure_phase = target.phase.value
                             last_failure = f"termination in {failure_phase}"
@@ -441,6 +571,7 @@ def main() -> int:
                         demos.append(
                             {
                                 "demo": result.episode.demo_name,
+                                "source_index": demo_index,
                                 "seed": demo_seed,
                                 "attempt": attempts,
                                 "reset_offset": {
@@ -454,6 +585,10 @@ def main() -> int:
                                 "pixels": pixel_info,
                             }
                         )
+                        # Clear the retry marker after a completed export so
+                        # the next source episode receives a fresh demo_N
+                        # instead of being treated as a prior save retry.
+                        recorder.prepare_reset()
                         exported = True
                     else:
                         if not last_failure.startswith("forbidden") and failure_phase:
@@ -480,9 +615,14 @@ def main() -> int:
             "dataset_file": str(ARGS.output_file.resolve()),
             "seed": ARGS.seed,
             "num_demos": len(demos),
+            "start_index": ARGS.start_index,
             "attempts": attempts,
             "attempt_limit": ARGS.attempt_limit,
+            "settle_steps": ARGS.settle_steps,
+            "post_settle_object_reset": True,
             "object_randomization": ARGS.object_randomization,
+            "reset_offset_override": ARGS.reset_offset,
+            "grasp_translation_offset_m": ARGS.grasp_translation_offset_m,
             "script_config": asdict(script_config),
             "demos": demos,
         }
@@ -512,6 +652,10 @@ def main() -> int:
 
 try:
     raise SystemExit(main())
+except SystemExit:
+    # Preserve argparse and successful ``main()`` exit codes.  Isaac Sim's
+    # Python wrapper must see zero for the shell pipeline to be resumable.
+    raise
 except BaseException:  # noqa: BLE001 - process-level failure boundary.
     traceback.print_exc()
     sys.stdout.flush()
