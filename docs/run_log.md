@@ -2,6 +2,25 @@
 
 当前文件只保留本机 4060 Ti 主线的有效验证。旧阶段的精确记录由 Git 历史追溯。
 
+## 2026-08-31：P3 三个一键入口完成
+
+- S1 `scripts/run_rm75_vr_collection.sh` 通过 `--help`、未知参数和非法 tag 测试；入口检查
+  GPU、镜像、runtime scene、D2A production manifest、8080/8443 端口、容器名和输出冲突，
+  再启动唯一 Isaac collection runtime 与 `start_rm75_vr_reset_stack.sh` mapper。运行日志保留
+  在 `outputs/logs/`，退出只发送信号给本脚本记录的两个子进程。
+- S2 `scripts/run_rm75_vr_to_mimic.sh` 通过 help、count 下限和未知参数测试；用已有的
+  `p2_synthetic_recorder` 做拒绝门禁，返回 `status=5` 和
+  `source_kind=runtime_reset_gate`，没有启动 Docker。真实 `vr_teleop` source 不存在，未伪造
+  端到端结果。
+- S3 `scripts/run_rm75_scripted_to_mimic.sh` 通过 help、tag 必填和 count 下限测试；固定
+  `source_kind=scripted`，按 source→annotation→Mimic 1→10→N 调用现有下层脚本，不重扫 D2A。
+- 三个入口各自 `3/3`，全仓库 `python3 -m unittest discover -s tests -p 'test_*.py'` 为
+  `113/113`；四个 shell wrapper `bash -n`、`git diff --check` 通过。既有 D2B
+  `ACCEPT_EULA=Y RM75_MIMIC_OUTPUT_TAG=d2b ./scripts/run_rm75_mimicgen_pipeline.sh verify-all --resume`
+  返回 `RM75_MIMIC_PIPELINE_STAGE_OK stage=verify-all`，没有重跑 D2C 100 条。
+- S1/S2/S3 分别由 `21abb90`、`4693586`、`ed7e16a` 独立提交并推送；outputs、HDF5 和 MP4
+  均未进入 Git。
+
 ## 2026-08-31：P2 source provenance 与 VR→Mimic 交接门禁
 
 - live VR runtime 现在在成功 Recorder export 后写入 `vr_teleop_source` manifest：每个 demo

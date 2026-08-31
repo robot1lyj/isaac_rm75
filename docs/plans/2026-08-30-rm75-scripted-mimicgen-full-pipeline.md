@@ -3,7 +3,8 @@
 状态：**脚本代理已完成多位置 source→annotation→Mimic 1→10，并已生成 D2C 的 100 条成功
 数据；P0 已按授权保留 demo_83 诊断证据、改用 demo_69 补齐第二段视频并通过 verify-batch，
 P1 已修复 VR Recorder 与 production reset 并通过自动门禁，P2 已完成 provenance 和
-VR→Mimic 输入接口，当前进入 P3 编写三个一键入口。真人 Quest 采集仍是最终硬边界。**
+VR→Mimic 输入接口，P3 三个一键入口已完成并通过主机回归，当前进入 P4 收敛编号文档。
+真人 Quest 采集仍是最终硬边界。**
 
 最后更新：2026-08-31。本文件是唯一活动执行计划；已完成过程只保留摘要，详细证据由
 `docs/run_log.md`、`docs/problem_log.md` 和 Git 历史追溯。
@@ -269,6 +270,16 @@ fixture 3/3 通过，新增 9-step Recorder 门禁返回 `RM75_COLLECTION_RUNTIM
 - 依次完成 S1、S2、S3；每个入口有 `--help`、输入校验、`--resume` 或明确的不可恢复提示；
 - shell 只做编排，Python 继续承担已有的数据和 manifest 逻辑；
 - 不增加通用工作流引擎、配置框架或后台服务。
+
+当前执行结果：S1 `run_rm75_vr_collection.sh` 只启动唯一 collection runtime 和 Quest
+mapper，自动分配 HDF5/manifest、保存两个子进程日志并只回收自身 PID；S2
+`run_rm75_vr_to_mimic.sh` 在 Docker 前拒绝非 `vr_teleop` source，并复用底层
+annotation、Mimic 1/10/N、replay、video 和 batch validator；S3
+`run_rm75_scripted_to_mimic.sh` 固定 `scripted` provenance，读取 D2A anchors 并复用同一
+底层阶段。三个入口各自的 help/参数测试均为 `3/3`，全仓库 unittest 为 `113/113`，Shell
+语法和 `git diff --check` 通过；S2 对现有 synthetic `runtime_reset_gate` 返回预期拒绝，
+既有 D2B `verify-all --resume` 未启动新生成且通过。S1/S2/S3 分别提交并推送为
+`21abb90`、`4693586`、`ed7e16a`。没有真实 Quest source，因此 D3B/D4/P5 仍未开始。
 
 ### P4：收敛 README 与编号文档
 

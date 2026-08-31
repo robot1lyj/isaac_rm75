@@ -11,7 +11,7 @@ ROS 2 节点与 Isaac 使用同一 `fasim-isaac:5.1.0-rm75-lab232` 容器。
    同步 7D action，禁止两条执行链并发。
 4. 每次 episode 在可达区域随机 reset 冰壶，依 `04_collection_state_and_dataset.md` 完成人工
    A/B 边界和 RecorderManager 写盘；记录请求/实际 reset pose 和 source provenance。
-5. 回放 VR 成功示教，再按官方 Mimic 单条、十条、百条顺序在独立 target reset 上生成。
+5. 通过 `run_rm75_vr_to_mimic.sh` 或 `run_rm75_scripted_to_mimic.sh` 回放 source，再按官方 Mimic 单条、十条、目标数量顺序在独立 target reset 上生成。
 6. 每增加 GUI、相机、Recorder 或并行环境，都重新记录峰值显存；8 GB 不足时再讨论
    降分辨率、分进程/离线生成或更大显存设备，不提前改变架构。
 
@@ -19,7 +19,7 @@ ROS 2 节点与 Isaac 使用同一 `fasim-isaac:5.1.0-rm75-lab232` 容器。
 
 - 当前 USD 直接使用已有 RM75/OmniPicker/Scout 资产，不通过 ROS 2 导入模型。
 - ROS 2 只承担在线 VR 目标与仿真接口；Mimic 每步同步数据不得绕 DDS。
-- 已通过 manager reset/step、观测、接触张量和离线采集契约。
+- 已通过 manager reset/step、观测、接触张量和离线采集契约；三个一键入口的主机参数/拒绝门禁与 D2B verify-all 回归通过。
 - S5A scripted source、正式 success、官方 annotation/DataGenerator 和逐 demo 回放工程 smoke
   已通过；D1/D2A-F/D2B/D2C 与 P0 batch gate 已完成。P1 修复 VR production reset/Recorder，P2
   已让 live manifest 写入 `vr_teleop` demo/reset/seed 映射并让 annotation/generation/validator
