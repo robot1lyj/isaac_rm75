@@ -13,6 +13,7 @@
 - local 复用本机 `DISPLAY`、Xauthority 和 X socket，不使用 WebRTC 或 `xhost +`。
 - 可选 `ISAACSIM_GUI_MODE=webrtc` 保留远程 Streaming Client 能力。
 - VR mapper 由 `scripts/run_rm75_vr_collection.sh` 一键启动；`scripts/start_rm75_vr_reset_stack.sh` 只用于普通控制诊断。
+- 新机器交接按 `docs/plans/2026-08-31-rm75-new-machine-handoff.md`；必须同时交付可校验镜像、精确 GitHub 提交和 v003/D2A 最小资产包。
 
 ## 默认本机启动
 

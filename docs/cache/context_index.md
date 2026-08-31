@@ -39,6 +39,8 @@
   `docs/plans/2026-08-28-rm75-velocity-ik.md`。
 - 随机 reset 下的 VR 采集→官方 Mimic 主线、脚本代理 smoke 与代码/文档收敛活动计划：
   `docs/plans/2026-08-30-rm75-scripted-mimicgen-full-pipeline.md`。
+- 派生镜像打包、新机器 GitHub 安装和非 Git runtime 资产交接：
+  `docs/plans/2026-08-31-rm75-new-machine-handoff.md`。
 - GUI 从空 Stage 装配 RM75、D405 和 OmniPicker：
   `docs/tutorials/rm75_omnipicker_gui_assembly.md`。
 - 历史实现隔离：`docs/legacy/README.md`。

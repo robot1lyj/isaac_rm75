@@ -7,6 +7,10 @@
 最后更新：2026-08-31。本文件是唯一活动执行计划；已完成过程只保留摘要，运行证据见
 `docs/run_log.md`，问题见 `docs/problem_log.md`，历史实现由 Git 追溯。
 
+新机器镜像与本地安装交接按
+[`2026-08-31-rm75-new-machine-handoff.md`](2026-08-31-rm75-new-machine-handoff.md) 执行；
+该任务必须同时迁移精确代码提交和被 Git 忽略的最小 runtime 资产，不能只交付镜像。
+
 ## 1. 交付目标与边界
 
 交付时只向用户展示两条路径，且两条路径复用同一套 reset、Recorder、annotation、Mimic、
