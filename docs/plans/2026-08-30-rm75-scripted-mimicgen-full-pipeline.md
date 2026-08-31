@@ -1,8 +1,9 @@
 # RM75 数据采集与 Mimic 一键流程交付计划
 
 状态：**脚本代理已完成多位置 source→annotation→Mimic 1→10，并已生成 D2C 的 100 条成功
-数据；D2C 只差一个视频 replay JSON 和最终 batch validator。下一阶段是完善一键脚本、修通
-VR production reset/Recorder/数据交接，并收敛编号文档。真人 Quest 采集仍是最终硬边界。**
+数据；P0 收尾时发现 demo_83 的视频 replay 按原参数连续 3 次未通过 formal physical success，
+因此暂未进入 P1。下一阶段仍是按顺序处理该门禁，再完善一键脚本、VR 数据交接和编号文档。
+真人 Quest 采集仍是最终硬边界。**
 
 最后更新：2026-08-31。本文件是唯一活动执行计划；已完成过程只保留摘要，详细证据由
 `docs/run_log.md`、`docs/problem_log.md` 和 Git 历史追溯。
@@ -43,7 +44,7 @@ DataGenerator、replay 和 validator，不复制第二套核心逻辑。
 | D1 共享 reset 机制 | 完成 | VR runtime 与脚本使用同一 Isaac reset event；9 点 reset-only `9/9` |
 | D2A production region | 完成 | `[-15,+15]×[-15,0] mm`，区域 `14/15`，source anchors `9/9` |
 | D2B 脚本 1→10 | 完成 | source/annotation/Mimic、generated physical replay `10/10` |
-| D2C 脚本 100 条 | 收尾中 | 100 条成功、191 次尝试、100 个不同 XY、抽样回放 `9/10` |
+| D2C 脚本 100 条 | P0 阻塞 | 100 条成功、191 次尝试、100 个不同 XY、抽样回放 `9/10`；demo_83 视频 replay 三次 formal failure |
 | D3A VR 代码就绪 | 未完成 | production reset、Recorder 回归、manifest/provenance 交接待修 |
 | D3B 真人 VR source | 等待真人 | 至少 10 条成功、覆盖至少 5 个 reset、抽 3 条回放 |
 | D4 VR→Mimic | 等待 D3B | annotation、1→10→100、回放和视频 |
@@ -52,7 +53,8 @@ DataGenerator、replay 和 validator，不复制第二套核心逻辑。
 D2C 当前产物真实存在：100 条生成成功，共 `191` 次尝试、`91` 次失败，100 个 target XY
 全部不同；固定随机抽样物理回放 `9/10`，达到 `>=8/10`。最远 target 的 `demo_77` 和
 `demo_83` 已生成 `720×640、10 FPS` global scene 视频，实际像素能同时看到机械臂、夹爪、
-把手和任务区域。`demo_83.mp4` 因任务中断缺少 replay JSON，所以最终 validator 尚未通过。
+把手和任务区域。P0 只补 `demo_83` replay JSON 的原计划已执行三次，但该 demo 每次都在
+formal physical success 失败，原 MP4 未覆盖，最终 validator 仍未通过；详见运行/问题日志。
 
 ## 3. 已确认的接口现状
 
@@ -226,6 +228,12 @@ git diff --cached --name-only
 - 保留现有 `demo_83.mp4` 为 incomplete 诊断副本，只重跑缺失的 replay JSON；
 - 运行既有 `verify-batch`；不得重跑 100 条、修改 success 或新增恢复框架；
 - batch validator 必须确认 100 条、至少 20 个不同 XY、抽样至少 8/10、两个不同 target 视频。
+
+当前执行结果：100 条合并、抽样 `9/10` 和两段 MP4 均保留；`demo_83` replay 使用原定
+`replay-from-reset + preserve-reset-object-state + reencode-targets + physical-success-only`
+参数连续 3 次失败，`demo_83.json` 未落盘。`verify-batch` 因缺少该 replay JSON 失败。不得将
+失败报告改写为成功，也不得在未解决该 P0 门禁前进入 P1；是否允许改选一个已有物理成功的
+target 重新生成第二段视频，需要明确决策。
 
 ### P1：修 VR recorder 与 production reset
 

@@ -2,6 +2,18 @@
 
 当前文件只保留本机 4060 Ti 主线的有效验证。旧阶段的精确记录由 Git 历史追溯。
 
+## 2026-08-31：P0 D2C demo_83 replay 收尾阻塞
+
+- 未重跑 100 条数据；已复用合并后的 `pipeline_generated_100_d2c.hdf5`、100 条 manifest、
+  固定抽样 `9/10` replay 和已有 `demo_77/demo_83` MP4。
+- 对缺失的 `pipeline_generated_100_d2c_video_reports/demo_83.json`，按原定参数
+  `replay-from-reset + preserve-reset-object-state + reencode-targets + physical-success-only`
+  连续运行 3 次。三次都返回真实 `formal physical success=false`，没有改写 `success`，也没有
+  覆盖已有 `demo_83.mp4`；该 JSON 因脚本 abort 未落盘。
+- `verify-batch` 已执行，结果为 `RM75_MIMIC_BATCH_VALIDATE_FAILURE`，唯一直接缺口是上述
+  replay JSON。P0 因此保持阻塞，P1 尚未开始；是否改选一个已有物理成功 target 作为第二段
+  视频需要明确决策。
+
 ## 2026-08-31：D2C 产物与 VR→Mimic 接口复审
 
 - D2C 合并 manifest/HDF5 已有 100 条成功 demo，共 191 次尝试、91 次失败；100 个 target XY
