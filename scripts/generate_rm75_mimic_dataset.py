@@ -39,6 +39,12 @@ from rm75_curling_mimic.reset_profile import (  # noqa: E402
 def parse_args() -> tuple[argparse.Namespace, AppLauncher]:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input-file", type=Path, default=DEFAULT_SOURCE)
+    parser.add_argument(
+        "--source-manifest",
+        type=Path,
+        required=True,
+        help="annotation manifest carrying the explicit source_kind provenance",
+    )
     parser.add_argument("--output-file", type=Path, required=True)
     parser.add_argument("--scene", type=Path, default=DEFAULT_SCENE)
     parser.add_argument("--generation-num-trials", type=int, required=True)
@@ -72,6 +78,8 @@ def parse_args() -> tuple[argparse.Namespace, AppLauncher]:
     args = parser.parse_args()
     if not args.input_file.is_file():
         parser.error(f"input dataset does not exist: {args.input_file}")
+    if not args.source_manifest.is_file():
+        parser.error(f"source manifest does not exist: {args.source_manifest}")
     if not args.scene.is_file():
         parser.error(f"scene does not exist: {args.scene}")
     if args.output_file.suffix != ".hdf5":
@@ -332,8 +340,39 @@ def main() -> int:
     from rm75_curling_mimic.mimic_recorders import Rm75MimicRecorderManagerCfg
     from rm75_curling_mimic.recorder import get_rm75_controller_state
     from rm75_curling_mimic.tasks.curling_handle_grasp.env_cfg import (
+        apply_vr_velocity_ik_profile,
         apply_scripted_source_ik_profile,
     )
+    if str(ROOT / "scripts") not in sys.path:
+        sys.path.insert(0, str(ROOT / "scripts"))
+    from validate_rm75_mimic_pipeline import (  # noqa: E402
+        _require,
+        validate_dataset,
+        validate_manifest,
+    )
+
+    source_metadata = json.loads(
+        ARGS.source_manifest.read_text(encoding="utf-8")
+    )
+    _require(isinstance(source_metadata, dict), "source manifest must be a JSON object")
+    source_kind = source_metadata.get("source_kind")
+    _require(source_kind in ("scripted", "vr_teleop"),
+             f"unsupported source_kind: {source_kind!r}")
+    input_summaries = validate_dataset(
+        ARGS.input_file,
+        stage="annotation",
+        expected_demos=None,
+        require_datagen_info=True,
+    )
+    validate_manifest(
+        ARGS.source_manifest,
+        stage="mimic_annotation",
+        expected_demos=len(input_summaries),
+        expected_source_kind=source_kind,
+    )
+    declared_output = Path(str(source_metadata.get("output_file", ""))).name
+    _require(declared_output == ARGS.input_file.name,
+             f"annotation manifest output_file {declared_output!r} != {ARGS.input_file.name!r}")
 
     output_dir = str(ARGS.output_file.parent.resolve())
     env_cfg, success_term = setup_env_config(
@@ -360,9 +399,14 @@ def main() -> int:
         for subtask_cfg in subtask_configs:
             subtask_cfg.action_noise = 0.0
             subtask_cfg.apply_noise_during_interpolation = False
-    apply_scripted_source_ik_profile(
-        env_cfg, control_dt_s=1.0 / CONTRACT.physics_hz
-    )
+    if source_kind == "scripted":
+        apply_scripted_source_ik_profile(
+            env_cfg, control_dt_s=1.0 / CONTRACT.physics_hz
+        )
+    else:
+        apply_vr_velocity_ik_profile(
+            env_cfg, control_dt_s=1.0 / CONTRACT.physics_hz
+        )
 
     env: ManagerBasedRLMimicEnv = gym.make(
         CONTRACT.env_id, cfg=env_cfg
@@ -583,8 +627,13 @@ def main() -> int:
     manifest = {
         "schema_version": 1,
         "stage": "mimic_generation",
-        "source_kind": "scripted",
-        "provenance": "mimic_official_datagenerator_from_scripted_source",
+        "source_kind": source_kind,
+        "provenance": (
+            "mimic_official_datagenerator_from_scripted_source"
+            if source_kind == "scripted"
+            else "mimic_official_datagenerator_from_vr_teleop_source"
+        ),
+        "source_provenance": source_metadata.get("provenance"),
         "env_id": CONTRACT.env_id,
         "scene": str(ARGS.scene.resolve()),
         "settle_steps": ARGS.settle_steps,
@@ -625,6 +674,7 @@ def main() -> int:
             for x, y, yaw in generated_reset_offsets
         ],
         "source_pool": str(ARGS.input_file.resolve()),
+        "source_manifest": str(ARGS.source_manifest.resolve()),
         "attempt_log": attempt_records,
         "demos": [],
     }

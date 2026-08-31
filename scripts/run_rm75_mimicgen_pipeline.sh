@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-# Resumable single-environment RM75 scripted -> official Mimic pipeline.
+# Resumable single-environment RM75 source -> official Mimic pipeline.
 # The repository is read-only in the container; only outputs and Isaac caches
 # are writable.  Every stage refuses to overwrite an existing artifact.
 
@@ -159,6 +159,7 @@ BATCH_INPUT_MANIFEST="${RM75_MIMIC_BATCH_INPUT_MANIFEST:-${BATCH_INPUT_FILE%.hdf
 BATCH_SAMPLE_COUNT="${RM75_MIMIC_REPLAY_SAMPLE_COUNT:-10}"
 BATCH_SAMPLE_SEED="${RM75_MIMIC_REPLAY_SAMPLE_SEED:-$((TARGET_SEED + 900000))}"
 BATCH_MIN_SUCCESS="${RM75_MIMIC_REPLAY_MIN_SUCCESS:-8}"
+BATCH_SOURCE_KIND="${RM75_MIMIC_EXPECTED_SOURCE_KIND:-}"
 if ! [[ "$BATCH_DEMOS" =~ ^[0-9]+$ && "$BATCH_SAMPLE_COUNT" =~ ^[0-9]+$ &&
         "$BATCH_SAMPLE_SEED" =~ ^[0-9]+$ && "$BATCH_MIN_SUCCESS" =~ ^[0-9]+$ ]]; then
     echo "RM75_MIMIC_BATCH_DEMOS/REPLAY_SAMPLE_COUNT/REPLAY_SAMPLE_SEED/REPLAY_MIN_SUCCESS 必须是非负整数" >&2
@@ -167,6 +168,11 @@ fi
 if (( BATCH_DEMOS < 1 || BATCH_SAMPLE_COUNT < 1 || BATCH_SAMPLE_COUNT > BATCH_DEMOS ||
       BATCH_MIN_SUCCESS > BATCH_SAMPLE_COUNT )); then
     echo "Mimic batch/sample 参数范围无效" >&2
+    exit 4
+fi
+if [[ -n "$BATCH_SOURCE_KIND" && "$BATCH_SOURCE_KIND" != "scripted" &&
+      "$BATCH_SOURCE_KIND" != "vr_teleop" ]]; then
+    echo "RM75_MIMIC_EXPECTED_SOURCE_KIND 必须是 scripted 或 vr_teleop" >&2
     exit 4
 fi
 if [[ -z "$BATCH_TAG" || ! "$BATCH_TAG" =~ ^[A-Za-z0-9_-]+$ ]]; then
@@ -321,6 +327,7 @@ mimic_one() {
     else
         docker_isaac /workspace/FaSim-Isaac/scripts/generate_rm75_mimic_dataset.py \
             --scene "$(host_path "$SCENE_HOST")" --input-file "$(host_path "$ANNOTATED")" \
+            --source-manifest "$(host_path "${ANNOTATED%.hdf5}.json")" \
             --output-file "$(host_path "$GENERATED_ONE")" --generation-num-trials 1 \
             --object-seed "$TARGET_SEED" --production-manifest "$(host_path "$D2A_MANIFEST")" \
             --settle-steps 60 --max-failures "$MAX_FAILURES" --headless
@@ -350,6 +357,7 @@ mimic_ten() {
             else
                 docker_isaac /workspace/FaSim-Isaac/scripts/generate_rm75_mimic_dataset.py \
                     --scene "$(host_path "$SCENE_HOST")" --input-file "$(host_path "$ANNOTATED")" \
+                    --source-manifest "$(host_path "${ANNOTATED%.hdf5}.json")" \
                     --output-file "$(host_path "$part")" --generation-num-trials 1 \
                     --object-seed "$((TARGET_SEED + index))" \
                     --production-manifest "$(host_path "$D2A_MANIFEST")" \
@@ -391,9 +399,14 @@ batch_input_gate() {
         echo "RM75_MIMIC_BATCH_INPUT_FILE/MANIFEST 必须位于仓库内" >&2
         exit 5
     fi
+    batch_source_kind_args=()
+    if [[ -n "$BATCH_SOURCE_KIND" ]]; then
+        batch_source_kind_args=(--expected-source-kind "$BATCH_SOURCE_KIND")
+    fi
     python3 scripts/validate_rm75_mimic_pipeline.py \
         --stage annotation --dataset-file "$BATCH_INPUT_FILE" \
-        --manifest-file "$BATCH_INPUT_MANIFEST" --expected-demos 10
+        --manifest-file "$BATCH_INPUT_MANIFEST" --expected-demos 10 \
+        "${batch_source_kind_args[@]}"
 }
 batch_generate() {
     batch_input_gate
@@ -425,6 +438,7 @@ batch_generate() {
         else
             docker_isaac /workspace/FaSim-Isaac/scripts/generate_rm75_mimic_dataset.py \
                 --scene "$(host_path "$SCENE_HOST")" --input-file "$(host_path "$BATCH_INPUT_FILE")" \
+                --source-manifest "$(host_path "$BATCH_INPUT_MANIFEST")" \
                 --output-file "$(host_path "$part")" --generation-num-trials 1 \
                 --object-seed "$((TARGET_SEED + index))" \
                 --production-manifest "$(host_path "$D2A_MANIFEST")" \
@@ -567,12 +581,17 @@ batch_videos() {
     done
 }
 verify_batch() {
+    batch_source_kind_args=()
+    if [[ -n "$BATCH_SOURCE_KIND" ]]; then
+        batch_source_kind_args=(--expected-source-kind "$BATCH_SOURCE_KIND")
+    fi
     python3 scripts/validate_rm75_mimic_batch.py \
         --dataset-file "$BATCH_GENERATED" --manifest-file "${BATCH_GENERATED%.hdf5}.json" \
         --sample-file "$BATCH_SAMPLE_REPLAY" --sample-selection "$BATCH_SAMPLE_SELECTION" \
         --video-selection "$BATCH_VIDEO_SELECTION" --video-report-dir "$BATCH_VIDEO_RESULT_ROOT" \
         --video-dir "$BATCH_VIDEO_ROOT" --expected-demos "$BATCH_DEMOS" \
-        --sample-count "$BATCH_SAMPLE_COUNT" --minimum-successes "$BATCH_MIN_SUCCESS"
+        --sample-count "$BATCH_SAMPLE_COUNT" --minimum-successes "$BATCH_MIN_SUCCESS" \
+        "${batch_source_kind_args[@]}"
     echo "RM75_MIMIC_PIPELINE_STAGE_OK stage=verify-batch"
 }
 mimic_batch() {

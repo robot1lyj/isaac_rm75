@@ -86,6 +86,7 @@ def main() -> int:
         expected_demos = args.expected_demos or len(args.input)
         parts = sorted(args.input, key=_part_index)
         entries: list[tuple[int, Path, dict[str, object]]] = []
+        source_kind = None
         for fallback, path in enumerate(parts):
             _require(
                 _part_index(path) == fallback,
@@ -98,7 +99,10 @@ def main() -> int:
                 input_file=args.source_file,
                 require_official=True,
                 require_nonzero_offset=True,
+                expected_source_kind=source_kind,
             )
+            if source_kind is None:
+                source_kind = str(metadata["source_kind"])
             validate_dataset(
                 path,
                 stage="generation",
@@ -137,6 +141,7 @@ def main() -> int:
             require_datagen_info=True,
         )
         first_metadata = entries[0][2]
+        _require(source_kind is not None, "generated merge did not resolve source_kind")
         first_api = first_metadata.get("official_api", {})
         _require(isinstance(first_api, dict), "first generated manifest lacks official_api")
         production_region = first_metadata.get("production_region")
@@ -208,8 +213,12 @@ def main() -> int:
         manifest = {
             "schema_version": 1,
             "stage": "mimic_generation",
-            "source_kind": "scripted",
-            "provenance": "mimic_official_datagenerator_from_scripted_source_isolated_processes",
+            "source_kind": source_kind,
+            "provenance": (
+                "mimic_official_datagenerator_from_scripted_source_isolated_processes"
+                if source_kind == "scripted"
+                else "mimic_official_datagenerator_from_vr_teleop_source_isolated_processes"
+            ),
             "env_id": ENV_ID,
             "scene": first_metadata.get("scene"),
             "settle_steps": first_metadata.get("settle_steps"),
@@ -232,6 +241,7 @@ def main() -> int:
             "source_pool": str(
                 first_metadata.get("source_pool", args.source_file.resolve())
             ),
+            "source_provenance": first_metadata.get("source_provenance"),
             "selected_source_provenance": all(
                 isinstance(demo.get("selected_source"), dict)
                 for demo in demos
@@ -262,6 +272,7 @@ def main() -> int:
             input_file=args.source_file,
             require_official=True,
             require_nonzero_offset=True,
+            expected_source_kind=source_kind,
         )
         print(
             "RM75_MIMIC_GENERATED_MERGE_OK "

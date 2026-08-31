@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate RM75 scripted -> Mimic artifacts without starting Isaac Sim.
+"""Validate RM75 source -> Mimic artifacts without starting Isaac Sim.
 
 This is the fail-closed, host-side half of the pipeline gate.  Isaac Sim
 scripts already validate live physics and the official ``DataGenInfoPool``;
@@ -37,6 +37,11 @@ CANONICAL_FIELDS = (
 )
 STATE_PREFIXES = ("states", "initial_state")
 RESET_LIMITS = (0.030, 0.030, math.radians(5.0))
+SOURCE_KINDS = ("scripted", "vr_teleop")
+SOURCE_STAGES = {
+    "scripted": "scripted_source",
+    "vr_teleop": "vr_teleop_source",
+}
 
 
 class ValidationError(RuntimeError):
@@ -228,15 +233,112 @@ def _validated_production_region(
     return region
 
 
+def source_stage_for_kind(source_kind: str) -> str:
+    """Return the only accepted raw-source manifest stage for one provenance."""
+
+    _require(source_kind in SOURCE_KINDS, f"unsupported source_kind: {source_kind!r}")
+    return SOURCE_STAGES[source_kind]
+
+
+def _source_stage_from_manifest(path: Path) -> str:
+    """Read a source stage so CLI callers do not silently assume scripted data."""
+
+    try:
+        metadata = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ValidationError(f"cannot read source manifest: {path}: {exc}") from exc
+    _require(isinstance(metadata, dict), "source manifest must be a JSON object")
+    stage = metadata.get("stage")
+    _require(stage in SOURCE_STAGES.values(),
+             f"manifest stage {stage!r} is not a supported source stage")
+    return str(stage)
+
+
+def _validate_vr_source_demos(
+    metadata: dict[str, Any],
+    *,
+    expected_demos: int | None,
+    dataset_summaries: list[dict[str, Any]] | None,
+) -> None:
+    """Validate the one-to-one VR demo/reset/seed hand-off contract."""
+
+    _require(metadata.get("status") == "completed",
+             "vr_teleop source manifest is not completed")
+    dataset_file = metadata.get("dataset_file")
+    _require(isinstance(dataset_file, str) and bool(dataset_file.strip()),
+             "vr_teleop source manifest lacks dataset_file")
+    demos = metadata.get("demos")
+    _require(isinstance(demos, list), "vr_teleop source manifest lacks demos")
+    if expected_demos is not None:
+        _require(len(demos) == expected_demos,
+                 f"vr_teleop source demos != {expected_demos}")
+    if dataset_summaries is not None:
+        _require(len(dataset_summaries) == len(demos),
+                 "vr_teleop source manifest/dataset demo count mismatch")
+
+    seen_names: set[str] = set()
+    for index, demo in enumerate(demos):
+        _require(isinstance(demo, dict),
+                 f"vr_teleop source demo_{index} provenance is not an object")
+        name = demo.get("demo")
+        _require(name == f"demo_{index}",
+                 f"vr_teleop source demos are not contiguous at demo_{index}")
+        _require(name not in seen_names, f"duplicate VR source demo: {name}")
+        seen_names.add(str(name))
+        seed = demo.get("seed")
+        _require(isinstance(seed, int) and not isinstance(seed, bool),
+                 f"vr_teleop {name} lacks integer seed")
+        sample = demo.get("reset_sample")
+        _require(isinstance(sample, dict),
+                 f"vr_teleop {name} lacks reset_sample")
+        sample_seed = sample.get("seed")
+        _require(isinstance(sample_seed, int) and not isinstance(sample_seed, bool),
+                 f"vr_teleop {name} reset_sample lacks integer seed")
+        _require(int(sample_seed) == int(seed),
+                 f"vr_teleop {name} demo/reset seed mismatch")
+        sample_index = sample.get("index")
+        _require(isinstance(sample_index, int) and not isinstance(sample_index, bool)
+                 and sample_index >= 0,
+                 f"vr_teleop {name} reset_sample index is invalid")
+        sample_offset = sample.get("offset")
+        reset_offset = demo.get("reset_offset")
+        _require(isinstance(sample_offset, dict) and isinstance(reset_offset, dict),
+                 f"vr_teleop {name} lacks reset offset mapping")
+        for field in ("x_m", "y_m", "yaw_rad"):
+            try:
+                sample_value = float(sample_offset.get(field, 0.0))
+                reset_value = float(reset_offset.get(field, 0.0))
+            except (TypeError, ValueError) as exc:
+                raise ValidationError(
+                    f"vr_teleop {name} reset offset field {field} is not numeric"
+                ) from exc
+            _require(math.isfinite(sample_value) and math.isfinite(reset_value),
+                     f"vr_teleop {name} reset offset field {field} is not finite")
+            _require(abs(sample_value - reset_value) <= 1.0e-9,
+                     f"vr_teleop {name} reset sample/offset mismatch")
+        if dataset_summaries is not None:
+            summary = dataset_summaries[index]
+            _require(summary.get("demo") == name,
+                     f"vr_teleop {name} does not match HDF5 demo")
+            _require(int(summary.get("seed", -1)) == int(seed),
+                     f"vr_teleop {name} seed does not match HDF5")
+            if "num_samples" in demo:
+                _require(int(demo["num_samples"]) == int(summary["num_samples"]),
+                         f"vr_teleop {name} sample count does not match HDF5")
+
+
 def validate_manifest(
     path: Path,
     *,
     stage: str,
     expected_demos: int | None = None,
     input_file: Path | None = None,
+    dataset_file: Path | None = None,
     require_official: bool = False,
     require_nonzero_offset: bool = False,
     require_pixels: bool = False,
+    expected_source_kind: str | None = None,
+    dataset_summaries: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     _require(path.is_file(), f"manifest does not exist: {path}")
     metadata = json.loads(path.read_text(encoding="utf-8"))
@@ -244,9 +346,30 @@ def validate_manifest(
     _require(metadata.get("stage") == stage,
              f"manifest stage {metadata.get('stage')!r} != {stage!r}")
     _require(metadata.get("env_id") == ENV_ID, "manifest env_id is not RM75 Mimic")
-    _require(metadata.get("source_kind") == "scripted", "source_kind is not scripted")
-    _require("scripted" in str(metadata.get("provenance", "")).lower(),
-             "manifest provenance does not identify scripted data")
+    if dataset_file is not None:
+        declared_dataset = Path(str(metadata.get("dataset_file", ""))).name
+        _require(
+            declared_dataset == dataset_file.name,
+            f"manifest dataset_file {declared_dataset!r} != {dataset_file.name!r}",
+        )
+    source_kind = metadata.get("source_kind")
+    _require(source_kind in SOURCE_KINDS,
+             f"manifest source_kind is not explicit/accepted: {source_kind!r}")
+    if expected_source_kind is not None:
+        _require(expected_source_kind in SOURCE_KINDS,
+                 f"unsupported expected source_kind: {expected_source_kind!r}")
+        _require(source_kind == expected_source_kind,
+                 f"manifest source_kind {source_kind!r} != {expected_source_kind!r}")
+    stage_source_kind = {
+        source_stage: kind for kind, source_stage in SOURCE_STAGES.items()
+    }.get(stage)
+    if stage_source_kind is not None:
+        _require(source_kind == stage_source_kind,
+                 f"{stage} requires source_kind={stage_source_kind}")
+    provenance = str(metadata.get("provenance", "")).strip().lower()
+    marker = "scripted" if source_kind == "scripted" else "vr_teleop"
+    _require(marker in provenance,
+             f"manifest provenance does not identify source_kind={source_kind}")
     if expected_demos is not None:
         _require(int(metadata.get("num_demos", -1)) == expected_demos,
                  f"manifest num_demos != {expected_demos}")
@@ -266,6 +389,12 @@ def validate_manifest(
                 int(metadata.get("attempts", 31)) <= 30,
                 "ten-source manifest exceeds the 30-attempt gate",
             )
+    elif stage == "vr_teleop_source":
+        _validate_vr_source_demos(
+            metadata,
+            expected_demos=expected_demos,
+            dataset_summaries=dataset_summaries,
+        )
     region = _validated_production_region(metadata)
     region_bounds = production_region_bounds(region) if region is not None else None
     source_anchors = (
@@ -527,18 +656,53 @@ def validate_replay(
     return result
 
 
+def _validate_source_artifacts(
+    dataset_file: Path,
+    manifest_file: Path,
+    *,
+    expected_demos: int,
+    expected_source_kind: str | None = None,
+    require_pixels: bool = False,
+) -> dict[str, Any]:
+    summaries = validate_dataset(
+        dataset_file,
+        stage="source",
+        expected_demos=expected_demos,
+    )
+    stage = _source_stage_from_manifest(manifest_file)
+    return validate_manifest(
+        manifest_file,
+        stage=stage,
+        expected_demos=expected_demos,
+        expected_source_kind=expected_source_kind,
+        dataset_summaries=summaries,
+        dataset_file=dataset_file,
+        require_pixels=require_pixels,
+    )
+
+
 def validate_all(args: argparse.Namespace) -> dict[str, Any]:
     if args.stage == "source":
-        summaries = validate_dataset(args.dataset_file, stage="source", expected_demos=args.expected_demos)
-        metadata = validate_manifest(args.manifest_file, stage="scripted_source", expected_demos=args.expected_demos)
+        summaries = validate_dataset(
+            args.dataset_file, stage="source", expected_demos=args.expected_demos
+        )
+        stage = _source_stage_from_manifest(args.manifest_file)
+        metadata = validate_manifest(
+            args.manifest_file,
+            stage=stage,
+            expected_demos=args.expected_demos,
+            expected_source_kind=args.expected_source_kind,
+            dataset_summaries=summaries,
+            dataset_file=args.dataset_file,
+        )
         return {"dataset": str(args.dataset_file), "demos": summaries, "manifest_stage": metadata["stage"]}
     if args.stage == "annotation":
         summaries = validate_dataset(args.dataset_file, stage="annotation", expected_demos=args.expected_demos, require_datagen_info=True)
-        metadata = validate_manifest(args.manifest_file, stage="mimic_annotation", expected_demos=args.expected_demos, input_file=args.input_file)
+        metadata = validate_manifest(args.manifest_file, stage="mimic_annotation", expected_demos=args.expected_demos, input_file=args.input_file, expected_source_kind=args.expected_source_kind)
         return {"dataset": str(args.dataset_file), "demos": summaries, "manifest_stage": metadata["stage"]}
     if args.stage == "generation":
         summaries = validate_dataset(args.dataset_file, stage="generation", expected_demos=args.expected_demos, require_datagen_info=True)
-        metadata = validate_manifest(args.manifest_file, stage="mimic_generation", expected_demos=args.expected_demos, input_file=args.input_file, require_official=True, require_nonzero_offset=True)
+        metadata = validate_manifest(args.manifest_file, stage="mimic_generation", expected_demos=args.expected_demos, input_file=args.input_file, require_official=True, require_nonzero_offset=True, expected_source_kind=args.expected_source_kind)
         return {"dataset": str(args.dataset_file), "demos": summaries, "manifest_stage": metadata["stage"]}
     if args.stage == "replay":
         return validate_replay(
@@ -558,16 +722,28 @@ def validate_all(args: argparse.Namespace) -> dict[str, Any]:
     _require(args.annotated_file is not None and args.annotated_manifest is not None, "all requires annotation artifacts")
     _require(args.generated_one_file is not None and args.generated_one_manifest is not None and args.generated_one_replay is not None, "all requires generated-one artifacts")
     _require(args.generated_ten_file is not None and args.generated_ten_manifest is not None and args.generated_ten_replay is not None, "all requires generated-ten artifacts")
-    validate_dataset(args.source_one_file, stage="source", expected_demos=1)
-    validate_manifest(args.source_one_manifest, stage="scripted_source", expected_demos=1, require_pixels=True)
+    source_one = _validate_source_artifacts(
+        args.source_one_file,
+        args.source_one_manifest,
+        expected_demos=1,
+        require_pixels=True,
+    )
     validate_replay(args.source_one_replay, dataset=args.source_one_file, expected_demos=1)
-    validate_dataset(args.source_ten_file, stage="source", expected_demos=10)
-    validate_manifest(args.source_ten_manifest, stage="scripted_source", expected_demos=10, require_pixels=True)
+    source_ten = _validate_source_artifacts(
+        args.source_ten_file,
+        args.source_ten_manifest,
+        expected_demos=10,
+        require_pixels=True,
+    )
+    _require(
+        source_one["source_kind"] == source_ten["source_kind"],
+        "source-one and source-ten use different source_kind values",
+    )
     validate_replay(args.source_ten_replay, dataset=args.source_ten_file, expected_demos=10)
     validate_dataset(args.annotated_file, stage="annotation", expected_demos=10, require_datagen_info=True)
-    validate_manifest(args.annotated_manifest, stage="mimic_annotation", expected_demos=10, input_file=args.source_ten_file)
+    validate_manifest(args.annotated_manifest, stage="mimic_annotation", expected_demos=10, input_file=args.source_ten_file, expected_source_kind=source_ten["source_kind"])
     validate_dataset(args.generated_one_file, stage="generation", expected_demos=1, require_datagen_info=True)
-    validate_manifest(args.generated_one_manifest, stage="mimic_generation", expected_demos=1, input_file=args.annotated_file, require_official=True, require_nonzero_offset=True)
+    validate_manifest(args.generated_one_manifest, stage="mimic_generation", expected_demos=1, input_file=args.annotated_file, require_official=True, require_nonzero_offset=True, expected_source_kind=source_ten["source_kind"])
     validate_replay(
         args.generated_one_replay,
         dataset=args.generated_one_file,
@@ -576,7 +752,7 @@ def validate_all(args: argparse.Namespace) -> dict[str, Any]:
         allow_physical_success_only=True,
     )
     validate_dataset(args.generated_ten_file, stage="generation", expected_demos=10, require_datagen_info=True)
-    validate_manifest(args.generated_ten_manifest, stage="mimic_generation", expected_demos=10, input_file=args.annotated_file, require_official=True, require_nonzero_offset=True)
+    validate_manifest(args.generated_ten_manifest, stage="mimic_generation", expected_demos=10, input_file=args.annotated_file, require_official=True, require_nonzero_offset=True, expected_source_kind=source_ten["source_kind"])
     validate_replay(
         args.generated_ten_replay,
         dataset=args.generated_ten_file,
@@ -617,6 +793,11 @@ def parse_args() -> argparse.Namespace:
         help="minimum successful demos when formal failures are explicitly allowed",
     )
     parser.add_argument("--expected-demos", type=int)
+    parser.add_argument(
+        "--expected-source-kind",
+        choices=SOURCE_KINDS,
+        help="require the manifest to carry this explicit source provenance",
+    )
     parser.add_argument("--source-one-file", type=Path)
     parser.add_argument("--source-one-manifest", type=Path)
     parser.add_argument("--source-one-replay", type=Path)

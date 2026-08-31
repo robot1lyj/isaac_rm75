@@ -412,6 +412,7 @@ def main() -> int:
     )
     from rm75_curling_mimic.tasks.curling_handle_grasp.env_cfg import (
         Rm75CurlingHandleGraspMimicEnvCfg,
+        apply_vr_velocity_ik_profile,
         apply_scripted_source_ik_profile,
     )
 
@@ -446,12 +447,18 @@ def main() -> int:
         # no additional physics step is inserted into the replay trajectory.
         cfg.sim.render_interval = 1
         cfg.num_rerenders_on_reset = 4
-    apply_scripted_source_ik_profile(
-        cfg, control_dt_s=1.0 / CONTRACT.physics_hz
-    )
+    manifest = load_manifest(ARGS.manifest_file)
+    source_kind = manifest.get("source_kind", "scripted")
+    if source_kind == "scripted":
+        apply_scripted_source_ik_profile(
+            cfg, control_dt_s=1.0 / CONTRACT.physics_hz
+        )
+    elif source_kind == "vr_teleop":
+        apply_vr_velocity_ik_profile(cfg, control_dt_s=1.0 / CONTRACT.physics_hz)
+    else:
+        raise RuntimeError(f"unsupported source_kind for replay: {source_kind!r}")
     env = gym.make(CONTRACT.env_id, cfg=cfg).unwrapped
     env_ids = torch.tensor([0], dtype=torch.long, device=env.device)
-    manifest = load_manifest(ARGS.manifest_file)
     reset_offsets = load_reset_offsets(ARGS.manifest_file)
     results: list[dict[str, object]] = []
     video_writer = (

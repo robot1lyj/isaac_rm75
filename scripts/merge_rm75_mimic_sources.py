@@ -22,6 +22,8 @@ from validate_rm75_mimic_pipeline import (  # noqa: E402
     ENV_ID,
     ValidationError,
     _require,
+    _source_stage_from_manifest,
+    source_stage_for_kind,
     validate_dataset,
     validate_manifest,
 )
@@ -54,21 +56,41 @@ def _source_index(metadata: dict[str, object], fallback: int) -> int:
         raise ValidationError(f"source_index is not an integer: {value!r}") from exc
 
 
+def _attempt_count(metadata: dict[str, object]) -> int:
+    value = metadata.get("attempts", 0)
+    if isinstance(value, list):
+        return len(value)
+    return int(value)
+
+
 def main() -> int:
     args = parse_args()
     import h5py
 
     parts = sorted(args.input, key=lambda path: path.name)
     entries: list[tuple[int, Path, dict[str, object]]] = []
+    source_kind = None
     try:
         for fallback, path in enumerate(parts):
             manifest_path = path.with_suffix(".json")
             validate_dataset(path, stage="source", expected_demos=1)
+            stage = _source_stage_from_manifest(manifest_path)
+            stage_source_kind = (
+                "scripted" if stage == "scripted_source" else "vr_teleop"
+            )
             metadata = validate_manifest(
                 manifest_path,
-                stage="scripted_source",
+                stage=stage,
                 expected_demos=1,
-                require_pixels=True,
+                require_pixels=stage_source_kind == "scripted",
+                expected_source_kind=stage_source_kind,
+                dataset_file=path,
+            )
+            if source_kind is None:
+                source_kind = str(metadata["source_kind"])
+            _require(
+                metadata["source_kind"] == source_kind,
+                "source parts use different source_kind values",
             )
             index = _source_index(metadata, fallback)
             _require(0 <= index < 10, f"source_index {index} is outside P4 [0, 10)")
@@ -129,16 +151,27 @@ def main() -> int:
                         "yaw_rad": float(offset.get("yaw_rad", 0.0)),
                     }
                 )
-            total_attempts += int(metadata.get("attempts", 0))
-        _require(total_attempts <= 30, f"ten-source merge uses {total_attempts} attempts (>30)")
+            total_attempts += _attempt_count(metadata)
+        _require(source_kind is not None, "source merge did not resolve source_kind")
+        if source_kind == "scripted":
+            _require(
+                total_attempts <= 30,
+                f"ten-source merge uses {total_attempts} attempts (>30)",
+            )
 
+        output_stage = source_stage_for_kind(source_kind)
         manifest = {
             "schema_version": 1,
-            "stage": "scripted_source",
+            "stage": output_stage,
             "script_version": first_metadata.get("script_version", "rm75-scripted-grasp-v1"),
-            "source_kind": "scripted",
-            "provenance": "scripted_physical_success_isolated_processes",
+            "source_kind": source_kind,
+            "provenance": (
+                "scripted_physical_success_isolated_processes"
+                if source_kind == "scripted"
+                else "vr_teleop_recorder_isolated_processes"
+            ),
             "env_id": ENV_ID,
+            "status": first_metadata.get("status", "completed"),
             "scene": first_metadata.get("scene"),
             "dataset_file": str(args.output_file.resolve()),
             "seed": first_metadata.get("seed"),
@@ -159,11 +192,23 @@ def main() -> int:
             else "legacy_sequence",
             "reset_object_offsets": offsets,
             "script_config": first_metadata.get("script_config", {}),
+            "source_manifests": [
+                str(path.with_suffix(".json").resolve()) for _, path, _ in entries
+            ],
             "demos": demos,
         }
         args.manifest_file.write_text(
             json.dumps(manifest, indent=2, sort_keys=True) + "\n",
             encoding="utf-8",
+        )
+        validate_manifest(
+            args.manifest_file,
+            stage=output_stage,
+            expected_demos=10,
+            expected_source_kind=source_kind,
+            dataset_file=args.output_file,
+            dataset_summaries=summaries,
+            require_pixels=source_kind == "scripted",
         )
         print(
             "RM75_MIMIC_SOURCE_MERGE_OK "

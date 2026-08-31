@@ -37,6 +37,11 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--expected-demos", type=int, default=100)
     parser.add_argument("--sample-count", type=int, default=10)
     parser.add_argument("--minimum-successes", type=int, default=8)
+    parser.add_argument(
+        "--expected-source-kind",
+        choices=("scripted", "vr_teleop"),
+        help="require this source provenance in the generated manifest",
+    )
     args = parser.parse_args()
     if args.expected_demos < 1 or args.sample_count < 1:
         parser.error("demo counts must be positive")
@@ -155,6 +160,7 @@ def main() -> int:
             input_file=None,
             require_official=True,
             require_nonzero_offset=False,
+            expected_source_kind=args.expected_source_kind,
         )
         sample = _validate_sample(args, manifest)
         videos = _validate_videos(args, manifest)

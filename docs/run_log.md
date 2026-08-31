@@ -2,6 +2,21 @@
 
 当前文件只保留本机 4060 Ti 主线的有效验证。旧阶段的精确记录由 Git 历史追溯。
 
+## 2026-08-31：P2 source provenance 与 VR→Mimic 交接门禁
+
+- live VR runtime 现在在成功 Recorder export 后写入 `vr_teleop_source` manifest：每个 demo
+  同时保存 HDF5 名称、reset sample/index/offset、seed 和 sample 数；Recorder episode 还保留
+  `reset_controller_state`，满足后续 reset replay 的 source 契约。
+- `annotate_rm75_mimic.py` 和 `generate_rm75_mimic_dataset.py` 要求显式 manifest；annotation、
+  source/annotation/generated merge、replay、pipeline validator 和 batch validator 均传播并
+  校验 `source_kind=scripted|vr_teleop`。`runtime_reset_gate` synthetic manifest 会被拒绝，
+  不会伪造 VR 成功。
+- 针对性验证：`tests/test_rm75_mimic_provenance.py` 3/3、collection/contract 19/19、Python/Shell
+  语法通过；新建的 9-step synthetic Recorder 门禁返回 `RM75_COLLECTION_RUNTIME_OK`，HDF5
+  重开包含 `reset_controller_state`，随后 source validator 按预期拒绝其 `runtime_reset_gate`。
+- 既有 D2B `verify-all --resume` 返回 `RM75_MIMIC_PIPELINE_STAGE_OK stage=verify-all`；没有
+  重跑 D2C 100 条、没有改动 success/controller/outputs 版本中的既有验收数据。
+
 ## 2026-08-31：P1 VR Recorder 与 D2A production reset 门禁通过
 
 - 代码修复：VR runtime 的 Recorder term 数由旧的 4 修正为 5，并在每个录制

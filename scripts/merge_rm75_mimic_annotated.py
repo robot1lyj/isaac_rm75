@@ -43,6 +43,7 @@ def main() -> int:
     try:
         parts = sorted(args.input, key=lambda path: path.name)
         entries: list[tuple[int, Path, dict[str, object]]] = []
+        source_kind = None
         for fallback, path in enumerate(parts):
             _require(path.stem == f"demo_{fallback}",
                      f"annotation part names must be demo_0..demo_9: {path.name}")
@@ -50,7 +51,10 @@ def main() -> int:
                 path.with_suffix(".json"),
                 stage="mimic_annotation",
                 expected_demos=1,
+                expected_source_kind=source_kind,
             )
+            if source_kind is None:
+                source_kind = str(metadata["source_kind"])
             validate_dataset(
                 path,
                 stage="annotation",
@@ -92,6 +96,7 @@ def main() -> int:
             require_datagen_info=True,
         )
         first_metadata = entries[0][2]
+        _require(source_kind is not None, "annotation merge did not resolve source_kind")
         production_region = first_metadata.get("production_region")
         source_anchor_offsets = first_metadata.get("source_anchor_offsets")
         for _, _, metadata in entries[1:]:
@@ -127,8 +132,12 @@ def main() -> int:
         manifest = {
             "schema_version": 1,
             "stage": "mimic_annotation",
-            "source_kind": "scripted",
-            "provenance": "scripted_physical_success_isolated_processes_official_annotation",
+            "source_kind": source_kind,
+            "provenance": (
+                "scripted_physical_success_isolated_processes_official_annotation"
+                if source_kind == "scripted"
+                else "vr_teleop_recorder_official_annotation"
+            ),
             "env_id": ENV_ID,
             "scene": first_metadata.get("scene"),
             "settle_steps": first_metadata.get("settle_steps"),
@@ -137,6 +146,10 @@ def main() -> int:
             "num_demos": len(summaries),
             "isolated_process_per_demo": True,
             "official_api": first_metadata.get("official_api", {}),
+            "source_provenance": first_metadata.get("source_provenance"),
+            "source_manifests": [
+                str(path.with_suffix(".json").resolve()) for path in parts
+            ],
             "production_manifest": first_metadata.get("production_manifest"),
             "production_region": production_region,
             "source_anchor_offsets": source_anchor_offsets,
@@ -148,6 +161,13 @@ def main() -> int:
         args.manifest_file.write_text(
             json.dumps(manifest, indent=2, sort_keys=True) + "\n",
             encoding="utf-8",
+        )
+        validate_manifest(
+            args.manifest_file,
+            stage="mimic_annotation",
+            expected_demos=10,
+            input_file=args.source_file,
+            expected_source_kind=source_kind,
         )
         print(
             "RM75_MIMIC_ANNOTATION_MERGE_OK "

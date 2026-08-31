@@ -171,6 +171,7 @@ def parse_args() -> argparse.Namespace:
 
 ARGS = parse_args()
 RECORDER_ENABLED = ARGS.auto_reset_count == 0
+LIVE_VR_SOURCE = RECORDER_ENABLED and ARGS.auto_record_steps == 0
 if RECORDER_ENABLED:
     DATASET_PATH = ARGS.dataset_file or (
         ROOT
@@ -356,6 +357,7 @@ def main() -> int:
     import rm75_curling_mimic.tasks  # noqa: F401
     from rm75_curling_mimic.recorder import (
         Rm75CollectionRecorder,
+        get_rm75_controller_state,
         make_state_recorder_cfg,
         set_rm75_recorder_target,
     )
@@ -638,12 +640,19 @@ def main() -> int:
             raise RuntimeError(f"invalid production manifest: {exc}") from exc
     reset_sampler = ResetSampler(reset_profile, seed=ARGS.reset_seed)
     reset_attempts: list[dict[str, object]] = []
+    successful_demos: list[dict[str, object]] = []
 
     def write_reset_manifest(status: str) -> None:
         payload = {
             "schema_version": 1,
             "source": "rm75_vr_reset_runtime",
-            "source_kind": "runtime_reset_gate",
+            "stage": "vr_teleop_source" if LIVE_VR_SOURCE else "runtime_reset_gate",
+            "source_kind": "vr_teleop" if LIVE_VR_SOURCE else "runtime_reset_gate",
+            "provenance": (
+                "vr_teleop_operator_recorder"
+                if LIVE_VR_SOURCE
+                else "synthetic_runtime_reset_gate"
+            ),
             "status": status,
             "reset_mode": reset_profile.mode.value,
             "reset_seed": reset_sampler.seed,
@@ -662,7 +671,13 @@ def main() -> int:
             "action_hz": VR_CONTROL_HZ,
             "scene": str(ARGS.scene),
             "dataset": str(DATASET_PATH) if DATASET_PATH is not None else None,
+            "dataset_file": str(DATASET_PATH) if DATASET_PATH is not None else None,
+            "num_demos": len(successful_demos),
+            "source_anchor_offsets": [
+                list(offset) for offset in reset_profile.candidates
+            ],
             "attempts": reset_attempts,
+            "demos": successful_demos,
         }
         manifest_path = ARGS.reset_manifest_file.resolve()
         manifest_path.parent.mkdir(parents=True, exist_ok=True)
@@ -693,11 +708,15 @@ def main() -> int:
     observation = None
     hold_target = None
     motion_was_allowed = False
+    active_reset_sample = None
+    active_reset_controller_state = None
 
     def perform_reset(reason: str) -> None:
         nonlocal observation, reset_count, gripper_barrier, hold_target
         nonlocal motion_was_allowed
+        nonlocal active_reset_sample, active_reset_controller_state
         sample = reset_sampler.next()
+        active_reset_sample = sample
         # The task reset event consumes this one sample exactly at the
         # reset boundary; no trajectory step can mutate the stone pose.
         setattr(env, "_rm75_pending_reset_sample", sample)
@@ -706,6 +725,9 @@ def main() -> int:
         observation, _ = env.reset(seed=sample.seed)
         if getattr(env, "_rm75_last_reset_sample", None) != sample:
             raise RuntimeError("shared reset sample was not consumed by the task event")
+        active_reset_controller_state = (
+            get_rm75_controller_state(env) if recorder is not None else None
+        )
         servo.clear()
         motion_was_allowed = False
         hold_target = env.get_robot_eef_pose(CONTRACT.eef_name).detach().clone()
@@ -797,7 +819,12 @@ def main() -> int:
         if recorder is None:
             return
         if CollectionEffect.BEGIN_EPISODE in transition.effects:
-            recorder.begin_episode()
+            if active_reset_sample is None or active_reset_controller_state is None:
+                raise RuntimeError("recording started without a reset controller state")
+            recorder.seed = active_reset_sample.seed
+            recorder.begin_episode(
+                reset_controller_state=active_reset_controller_state
+            )
 
     def step_with_recording_target(action, target):
         """Run one step with the absolute EEF target for RecorderManager."""
@@ -813,6 +840,8 @@ def main() -> int:
     def finalize_success():
         if recorder is None:
             raise RuntimeError("success export requested without RecorderManager")
+        if active_reset_sample is None:
+            raise RuntimeError("success export requested without an active reset sample")
         if machine.state is CollectionState.SAVE_ERROR:
             machine.dispatch(CollectionEvent.RETRY_EXPORT)
         else:
@@ -835,6 +864,26 @@ def main() -> int:
             f"dataset={result.dataset_path}",
             flush=True,
         )
+        if not any(
+            demo.get("demo") == result.episode.demo_name for demo in successful_demos
+        ):
+            successful_demos.append(
+                {
+                    "demo": result.episode.demo_name,
+                    "source_index": int(result.episode.demo_name.rsplit("_", 1)[1]),
+                    "seed": int(result.episode.attributes.seed),
+                    "num_samples": int(result.episode.data.num_samples),
+                    "reset_index": int(active_reset_sample.index),
+                    "reset_offset": {
+                        "x_m": float(active_reset_sample.x_offset_m),
+                        "y_m": float(active_reset_sample.y_offset_m),
+                        "yaw_rad": float(active_reset_sample.yaw_rad),
+                    },
+                    "reset_sample": active_reset_sample.to_dict(),
+                    "success": bool(result.episode.attributes.success),
+                    "source_dataset": str(result.dataset_path),
+                }
+            )
         perform_reset("success")
         return result
 

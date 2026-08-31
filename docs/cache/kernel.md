@@ -11,8 +11,8 @@
   通过静止、下行、35 s 持位、B reset 和同一 VRP1 前 50 s 原速回放；scale=2 最终门禁
   全局滞后约 `50 ms`、方向一致率 `95.4%`。D2B scripted 1→10、D2C 100 条和视频 batch gate
   已通过；100 条共 191 attempts、100 个不同 XY，抽样 physical replay `9/10`。P1 已修复
-  VR production reset 的 D2A 9 anchors 和 5-term Recorder target 回归，下一主线是 provenance
-  交接，再编写三个薄的一键入口与编号文档。
+  VR production reset 的 D2A 9 anchors 和 5-term Recorder target 回归；P2 已让 live manifest
+  写入 `vr_teleop` demo/reset/seed 映射并让下游按 source kind 传播，下一主线是三个入口与编号文档。
 - 唯一运行基准：RTX 4060 Ti 8 GB，本机仓库 `/storage1t/isaac_sim`，镜像
   `fasim-isaac:5.1.0-rm75-lab232`。
 - 当前显存证据：单环境、state-only、headless manager 的采样峰值约 4,617 MiB；这不等于

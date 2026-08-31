@@ -81,8 +81,11 @@ data/                                      # attrs: total, env_args(JSON)
 ```
 
 成功源数据均为 `success=true`；VR Recorder 当前启用 5 个 terms（initial state、actions、policy
-observation、states、absolute target），`target_eef_pose` 在每个录制 `env.step` 前设置并与
-action 同步。`num_samples` 必须与逐步字段第一维一致，seed 必须存在，
+observation、states、absolute target），并额外保存 reset 边界的
+`reset_controller_state`；`target_eef_pose` 在每个录制 `env.step` 前设置并与 action 同步。
+正式 live manifest 使用 `stage=vr_teleop_source`、`source_kind=vr_teleop`，逐条写出
+`demo → reset_sample/offset/seed → HDF5` 映射。`--auto-record-steps` 只属于 synthetic
+`runtime_reset_gate`，不能进入 VR source pipeline。`num_samples` 必须与逐步字段第一维一致，seed 必须存在，
 所有浮点数 finite。action 是 `60 Hz` 的 7D relative pose + gripper，与 `60 Hz` PhysX
 逐步对应。速度 IK 的 `q_ref/previous_target` 另存 `initial_controller_state`，回放在官方
 `reset_to(initial_state)` 后恢复。操作原因和写盘错误写运行日志。

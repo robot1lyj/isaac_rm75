@@ -28,7 +28,7 @@ def parse_args() -> tuple[argparse.Namespace, AppLauncher]:
     parser.add_argument("--input-file", type=Path, required=True)
     parser.add_argument("--output-file", type=Path, required=True)
     parser.add_argument("--scene", type=Path, required=True)
-    parser.add_argument("--source-manifest", type=Path)
+    parser.add_argument("--source-manifest", type=Path, required=True)
     parser.add_argument(
         "--settle-steps",
         type=int,
@@ -45,7 +45,7 @@ def parse_args() -> tuple[argparse.Namespace, AppLauncher]:
         parser.error("--output-file must use the .hdf5 suffix")
     if args.output_file.exists():
         parser.error(f"refusing to overwrite output dataset: {args.output_file}")
-    if args.source_manifest is not None and not args.source_manifest.is_file():
+    if not args.source_manifest.is_file():
         parser.error(f"source manifest does not exist: {args.source_manifest}")
     if args.settle_steps < 0:
         parser.error("--settle-steps must be non-negative")
@@ -70,9 +70,10 @@ def _signal_is_true(episode_data, torch) -> bool:
 
 
 def _load_source_metadata() -> dict[str, object]:
-    if ARGS.source_manifest is None:
-        return {}
-    return json.loads(ARGS.source_manifest.read_text(encoding="utf-8"))
+    metadata = json.loads(ARGS.source_manifest.read_text(encoding="utf-8"))
+    if not isinstance(metadata, dict):
+        raise RuntimeError("source manifest must be a JSON object")
+    return metadata
 
 
 def _reset_offset(metadata: dict[str, object], index: int) -> tuple[float, float, float]:
@@ -114,7 +115,16 @@ def main() -> int:
     )
     from rm75_curling_mimic.tasks.curling_handle_grasp.env_cfg import (
         Rm75CurlingHandleGraspMimicEnvCfg,
+        apply_vr_velocity_ik_profile,
         apply_scripted_source_ik_profile,
+    )
+    if str(ROOT / "scripts") not in sys.path:
+        sys.path.insert(0, str(ROOT / "scripts"))
+    from validate_rm75_mimic_pipeline import (  # noqa: E402
+        _require,
+        source_stage_for_kind,
+        validate_dataset,
+        validate_manifest,
     )
 
     source_handler = HDF5DatasetFileHandler()
@@ -122,6 +132,22 @@ def main() -> int:
     episode_names = list(source_handler.get_episode_names())
     if not episode_names:
         raise RuntimeError("source dataset contains no episodes")
+    source_metadata = _load_source_metadata()
+    source_kind = source_metadata.get("source_kind")
+    _require(isinstance(source_kind, str), "source manifest lacks source_kind")
+    source_summaries = validate_dataset(
+        ARGS.input_file,
+        stage="source",
+        expected_demos=len(episode_names),
+    )
+    validate_manifest(
+        ARGS.source_manifest,
+        stage=source_stage_for_kind(source_kind),
+        expected_demos=len(episode_names),
+        expected_source_kind=source_kind,
+        dataset_file=ARGS.input_file,
+        dataset_summaries=source_summaries,
+    )
 
     cfg = Rm75CurlingHandleGraspMimicEnvCfg()
     cfg.scene.num_envs = 1
@@ -142,9 +168,14 @@ def main() -> int:
     cfg.recorders.dataset_export_mode = DatasetExportMode.EXPORT_SUCCEEDED_ONLY
     cfg.recorders.export_in_record_pre_reset = False
     cfg.recorders.export_in_close = False
-    apply_scripted_source_ik_profile(
-        cfg, control_dt_s=1.0 / CONTRACT.physics_hz
-    )
+    if source_kind == "scripted":
+        apply_scripted_source_ik_profile(
+            cfg, control_dt_s=1.0 / CONTRACT.physics_hz
+        )
+    elif source_kind == "vr_teleop":
+        apply_vr_velocity_ik_profile(cfg, control_dt_s=1.0 / CONTRACT.physics_hz)
+    else:
+        raise RuntimeError(f"unsupported source_kind: {source_kind!r}")
 
     env: ManagerBasedRLMimicEnv = gym.make(
         CONTRACT.env_id, cfg=cfg
@@ -153,7 +184,6 @@ def main() -> int:
         raise RuntimeError("RM75 task is not a ManagerBasedRLMimicEnv")
     env_ids = torch.tensor([0], dtype=torch.long, device=env.device)
     annotated_demos: list[dict[str, object]] = []
-    source_metadata = _load_source_metadata()
     try:
         for demo_index, episode_name in enumerate(episode_names):
             source_episode = source_handler.load_episode(episode_name, env.device)
@@ -309,15 +339,15 @@ def main() -> int:
         manifest = {
             "schema_version": 1,
             "stage": "mimic_annotation",
-            "source_kind": source_metadata.get("source_kind", "scripted"),
-            "provenance": source_metadata.get(
-                "provenance", "scripted_physical_success"
-            ),
+            "source_kind": source_kind,
+            "provenance": f"{source_kind}_official_annotation_from_source",
+            "source_provenance": source_metadata.get("provenance"),
             "env_id": CONTRACT.env_id,
             "scene": str(ARGS.scene.resolve()),
             "settle_steps": ARGS.settle_steps,
             "input_file": str(ARGS.input_file.resolve()),
             "output_file": str(ARGS.output_file.resolve()),
+            "source_manifest": str(ARGS.source_manifest.resolve()),
             "num_demos": len(annotated_demos),
             "official_api": {
                 "recorder": "ActionStateRecorderManagerCfg",

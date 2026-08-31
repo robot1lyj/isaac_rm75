@@ -2,8 +2,8 @@
 
 状态：**脚本代理已完成多位置 source→annotation→Mimic 1→10，并已生成 D2C 的 100 条成功
 数据；P0 已按授权保留 demo_83 诊断证据、改用 demo_69 补齐第二段视频并通过 verify-batch，
-P1 已修复 VR Recorder 与 production reset 并通过自动门禁，当前进入 P2 完成 provenance 和
-VR→Mimic 输入接口。真人 Quest 采集仍是最终硬边界。**
+P1 已修复 VR Recorder 与 production reset 并通过自动门禁，P2 已完成 provenance 和
+VR→Mimic 输入接口，当前进入 P3 编写三个一键入口。真人 Quest 采集仍是最终硬边界。**
 
 最后更新：2026-08-31。本文件是唯一活动执行计划；已完成过程只保留摘要，详细证据由
 `docs/run_log.md`、`docs/problem_log.md` 和 Git 历史追溯。
@@ -83,15 +83,16 @@ D2C 当前产物真实存在：100 条生成成功，共 `191` 次尝试、`91` 
 
 ### 3.3 VR 数据是否已经接入 Mimic
 
-结论：**HDF5 基础格式兼容，但自动交接尚未完成。**
+结论：**代码接口已闭合；真实 VR source 仍等待真人 Quest，不能把自动门禁当作 VR 结果。**
 
-- annotation 核心能够读取 source HDF5，并可从 source manifest 取得 reset offset。
-- VR runtime manifest 目前只有 `runtime_reset_gate` attempts，没有建立成功
-  `demo_name → reset sample` 映射，也没有正式 `vr_teleop` provenance。
-- validator、merge 和 generation manifest 仍存在硬编码 `scripted` 的入口，因此 VR HDF5
-  不能原样进入现有一键 pipeline。
-- 要求：现有工具从输入 manifest 严格校验并传播 `source_kind`；不得简单取消 provenance
-  检查，也不得用 synthetic/scripted fixture 冒充 VR 成功数据。
+- live VR runtime 在 Recorder 成功 export 后写入 `stage=vr_teleop_source`、
+  `source_kind=vr_teleop`、`dataset_file`，并为每个成功 demo 保存 `reset_sample`、reset offset、
+  seed、sample 数和 HDF5 demo 名称的一一映射；Recorder 同时记录 reset controller state。
+- `annotate_rm75_mimic.py`、source/annotation/generated merge、Mimic generation 和 replay
+  按显式 source kind 选择既有 profile 并传播 provenance；`validate_rm75_mimic_pipeline.py`
+  会拒绝 `runtime_reset_gate`、缺失映射或 demo/reset/seed 不一致的输入。
+- 自动 Recorder 门禁仍输出 `source_kind=runtime_reset_gate`，主机 fixture 只验证 schema 和拒绝
+  边界，不产生或声称 VR 成功数据；既有 scripted D2B `verify-all` 未回归。
 
 ## 4. 一键脚本布局
 
@@ -255,6 +256,13 @@ demo）；production reset-only 从 `d2a_reset_scan.json` 读取并使用 9 个 
 - VR manifest 建立成功 demo 与 reset 一一映射；
 - annotation/merge/generation/validator 严格传播显式 source kind；
 - 现有 pipeline 支持外部 source HDF5/manifest，不复制第二套 DataGenerator 逻辑。
+
+当前执行结果：validator 已支持 `scripted` 与 `vr_teleop` 两种 source stage；live runtime 的
+manifest 会记录成功 demo、reset sample、seed、offset、HDF5 文件和 `vr_teleop` provenance，
+而 `--auto-record-steps` synthetic 仍保留 `runtime_reset_gate` 并被 source gate 拒绝。annotation、
+Mimic generation、merge、replay 和 batch validator 已按 source kind 传播；新增主机 provenance
+fixture 3/3 通过，新增 9-step Recorder 门禁返回 `RM75_COLLECTION_RUNTIME_OK`，HDF5 含
+`reset_controller_state`。既有 D2B `verify-all` 仍通过，没有重跑 D2C 100 条或修改其数据。
 
 ### P3：编写三个一键入口
 
