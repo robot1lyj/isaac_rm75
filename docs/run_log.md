@@ -2,10 +2,10 @@
 
 当前文件只保留本机 4060 Ti 主线的有效验证。旧阶段的精确记录由 Git 历史追溯。
 
-## 2026-08-31：P5 C0/C1/C2/C3 收敛
+## 2026-08-31：P5 C0～C5 收敛完成
 
 - C0 以 `d258eac` 为基线完成三条入口调用树、受 Git 管理脚本分类和 outputs 去留表；三入口
-  `--help`/语法通过，全仓库 unittest 为 `113/113`。仅四个脚本进入 C2 候选，均有替代者和
+  `--help`/语法通过，全仓库 unittest 为 `113/113`。仅三个脚本进入 C2 候选，均有替代者和
   basename exact search 零引用证据；被 v002/v003 import 的 scene builder 保留。
 - C1 在无 Isaac/Mimic/FFmpeg/colcon 进程时，将旧 build/log/overlay、失败/过期 dataset、旧
   截图/视频/signal 按明确 allowlist 移到 `outputs/.trash/20260831T194951/`；原始移动集合为
@@ -26,6 +26,10 @@
   用户编号固定为 `00～06`，维护者计划移出编号；`docs/README.md` 改为两级路由。
   `PROJECT_SETUP.md` 从 452 行压缩为 172 行稳定参考，移除 S5 smoke、旧结果和重复底层教程。
   Markdown 相对链接、入口路径、过期名称和文档预算检查均通过。
+- C5 在销毁 trash 前完成最终回归：三入口 shell/help、contract/v003 gate、unittest `113/113`、
+  D2B `verify-all --resume` 和 D2C `verify-batch --resume` 均通过。最终删除本次 trash 中
+  `4,681` 个普通文件、`12` 个旧日志符号链接和临时 C0 表；`outputs/` 由约 `597M` 降到约
+  `86M`，保留 416 个普通文件。Git 工作树干净且不含输出产物。
 
 ## 2026-08-31：P4 README 与编号文档收敛完成
 

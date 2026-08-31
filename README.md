@@ -45,7 +45,7 @@ export ACCEPT_EULA=Y
 
 ## 当前完成度
 
-P0–P4 已完成，P5 C0～C4 已完成：D2C scripted 100 条、VR Recorder/reset 接口、来源
+P0–P4 已完成，P5 C0～C5 已完成：D2C scripted 100 条、VR Recorder/reset 接口、来源
 provenance、三个一键入口及收敛后的文档均已交付。D3B 真人 Quest source 和 D4 真实
 VR→Mimic 仍等待真人，当前不能宣称 L2 或“VR→Mimic 全流程完成”。
 

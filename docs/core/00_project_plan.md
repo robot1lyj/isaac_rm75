@@ -26,7 +26,7 @@ validator。scripted 只用于 smoke、回归和演示，不能冒充真人 VR �
 | --- | --- | --- |
 | 自动门禁 | 完成 | D2A production region、scripted 1→10→100、physical replay、抽样 `9/10` 和视频 batch gate |
 | VR 接口 | 完成 | 5-term Recorder、production reset、`vr_teleop` provenance 和三个一键入口 |
-| 文档与代码收敛 | 进行中 | P5 C0～C4 已完成，C5 正在收尾 |
+| 文档与代码收敛 | 完成 | P5 C0～C5 已完成；仅真人 Quest L2 仍待现场 |
 | D3B 真人 VR | 等待真人 | 至少 10 条 `vr_teleop`、至少 5 个 reset、抽 3 条回放 |
 | D4 VR→Mimic | 等待 D3B | 用真实 VR source 完成 1→10→100、回放和视频 |
 

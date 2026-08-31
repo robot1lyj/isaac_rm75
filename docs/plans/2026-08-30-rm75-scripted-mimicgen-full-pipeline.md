@@ -1,6 +1,6 @@
 # RM75 Mimic 项目交付减肥计划
 
-状态：**P0～P4 已完成；P5 C0～C4 已完成，正在进入 C5。脚本数据链路已跑通，VR 采集和
+状态：**P0～P4 已完成；P5 C0～C5 已完成。脚本数据链路已跑通，VR 采集和
 VR→Mimic 接口已具备；真人 Quest 数据仍是最终 L2 验收边界。本轮继续在不改变现有行为和
 验收口径的前提下收敛冗余、注释和文档。**
 
@@ -221,6 +221,12 @@ git status --short
 - 最新运行结果写 `run_log.md`，有意义的新问题写 `problem_log.md`；
 - `kernel.md`、`context_index.md`、mode 行数满足预算；
 - 每个独立功能/清理形成中文提交，推送 `origin/main`，最后工作树干净。
+
+执行结果（2026-08-31）：C5 的三入口 shell/help、contract/v003 host 门禁、全仓库 unittest
+`113/113`、D2B `verify-all --resume` 和 D2C `verify-batch --resume` 均通过，未重跑 100 条。
+本次 trash 已按 `4,681` 个普通文件、`12` 个符号链接、无特殊文件校验后销毁，临时 C0 清单
+同步删除；`outputs/` 从约 `597M` 降至约 `86M`，最终保留 416 个普通文件。Git 产物、链接、
+入口、文档预算和状态检查均通过，P5 完成；真人 Quest D3B/D4/L2 仍是现场边界。
 
 ## 6. P5 验收标准
 

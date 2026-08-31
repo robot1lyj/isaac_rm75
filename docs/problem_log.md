@@ -2,6 +2,17 @@
 
 本文只保留会影响 4060 Ti VR 采集和后续 Mimic 的问题。旧环境事故由 Git 历史追溯。
 
+## P5-20260831-01 清理 allowlist 首次遗漏 D2B pixel gate（已修复）
+
+- 症状：C1 移动旧截图后，D2B `verify-all --resume` 报告缺少
+  `pipeline_generated_one_replay_d2b` 的 global pixel evidence。
+- 根因：初始 outputs allowlist 只保留了 D2C/v003 像素证据，未从 validator 的 manifest 路径
+  反查 D2B generated-one 的三张 global/scene/wrist 截图。
+- 处理：未重跑数据；从本次专用 trash 恢复该目录，随后 D2B `verify-all` 和 D2C `verify-batch`
+  均通过。最终保留 D2B pixel gate，并在 C5 销毁其余 trash。
+- 另：旧 root-owned build/log 目录不能由宿主用户直接 rename，使用现成 BuildKit 容器对已
+  核对的精确路径移动/清理；没有改权限、代码或运行参数。
+
 ## MIMIC-20260831-09 P0 demo_83 视频 replay 三次 formal physical failure（已按 fallback 收敛）
 
 - 状态：已按授权关闭 P0；`demo_83` 不再调查，D2C batch validator 已通过并进入 P1。
