@@ -4,29 +4,16 @@
 手柄抓取示教，并通过 Isaac Lab Mimic 扩增数据。当前任务是机械臂接近手柄、闭合夹爪并
 稳定保持；不控制 Scout 底盘，不推动或搬运冰壶，不包含真实机器人控制后端。
 
-## 首次使用前需要了解的术语
+## 项目内部标记
 
-| 术语 | 本项目中的含义 |
+| 内部标记 | 本项目中的含义 |
 | --- | --- |
-| episode | 从一次场景初始化开始，到保存或放弃为止的一段完整操作 |
-| reset | 将机械臂和冰壶恢复到初始状态，并在已验证区域内选择新的冰壶位置 |
-| source 数据 | 直接由 Quest 遥操作或自动轨迹采集得到的原始示教数据；后文的 target 指 Mimic 生成的数据 |
-| HDF5 | 一种适合保存分层数组和元数据的二进制数据文件格式，本项目用它保存 episode |
-| JSON | 一种纯文本结构化数据格式，本项目用它保存 manifest 和运行摘要 |
-| manifest | 与 HDF5 配套的 JSON 清单，记录数据来源、reset 位置、随机种子和文件映射 |
-| Recorder | Isaac Lab 的同步记录组件，在每个控制步保存动作、状态和观测 |
-| Mimic | Isaac Lab 的示教数据扩增流程，根据 source 数据生成新的目标位置轨迹 |
-| WebXR | 浏览器访问 VR 头显、空间追踪和手柄输入的标准接口 |
-| WebSocket | 浏览器与主机之间保持长连接的双向通信协议 |
-| ROS 2 | Robot Operating System 2，本项目中用于仿真遥操作、控制和状态消息 |
-| USD | Universal Scene Description，Isaac Sim 使用的场景和资产描述格式 |
-| URDF | Unified Robot Description Format，运动学和关节模型描述格式 |
-| IK | Inverse Kinematics，依据末端目标计算关节目标的逆运动学 |
-| RGB | 红、绿、蓝三通道图像数据，本项目用于相机输出检查 |
+| `source_kind` | 本项目清单中的数据来源字段，取值 `vr_teleop` 或 `scripted` |
+| `vr_teleop` | `source_kind` 的内部取值，表示数据来自 Quest 遥操作采集 |
+| `scripted` | `source_kind` 的内部取值，表示数据来自自动轨迹脚本 |
 | D2A | 本项目内部的历史阶段编号，含义为“reset 区域扫描与冻结”；不是外部标准术语，也不是用户要执行的步骤 |
 
-文档和文件名中的 `vr_teleop` 表示 Quest 遥操作来源，`scripted` 表示自动轨迹来源。两种数据
-可使用相同的 Mimic 工具，但来源标记不可互换。
+两种来源可以使用相同的 Mimic 工具，但来源标记不可互换。
 
 ## 1. 准备环境
 

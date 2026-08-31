@@ -20,12 +20,6 @@
 本机是唯一已验证运行基准。单环境 state-only headless manager 和官方 Mimic 的显存记录只用于
 容量参考，不外推 GUI、双 RGB 或并行环境；不擅自重建基础镜像。
 
-本文中的缩写按以下含义使用：USD 是 Isaac Sim 的场景描述格式；URDF 是机器人运动学和关节
-模型格式；ROS 2 是消息通信框架；DDS 是 ROS 2 的底层数据传输；IK 是逆运动学；EEF 是末端
-执行器；Prim 是 USD 场景中的对象节点；RGB 是相机的三通道图像；DOF 是关节自由度；
-GUI 是图形界面，headless 是无图形界面运行，state-only 是只记录状态和动作、不启用 RGB；
-EULA 是软件最终用户许可协议，启动 Isaac Sim 前需要通过环境变量表示已接受许可。
-
 ## 2. 产品、场景与任务契约
 
 产品是固定 Scout Mini + RM75 七轴机械臂 + OmniPicker + D405 + 原尺寸冰壶。Scout 只作固定
