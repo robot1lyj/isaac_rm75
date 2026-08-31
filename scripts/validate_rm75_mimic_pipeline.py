@@ -627,8 +627,8 @@ def parse_args() -> argparse.Namespace:
         for name in ("dataset_file", "manifest_file", "expected_demos"):
             if getattr(args, name) is None:
                 parser.error(f"--{name.replace('_', '-')} is required for {args.stage}")
-        if args.stage in ("annotation", "generation") and args.input_file is None:
-            parser.error("--input-file is required for annotation/generation")
+        if args.stage == "generation" and args.input_file is None:
+            parser.error("--input-file is required for generation")
         if args.stage == "replay" and args.replay_file is None:
             parser.error("--replay-file is required for replay")
     if args.expected_demos is not None and args.expected_demos < 1:
