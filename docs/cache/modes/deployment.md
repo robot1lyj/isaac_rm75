@@ -6,13 +6,13 @@
 
 - 仓库 `/storage1t/isaac_sim`；镜像 `fasim-isaac:5.1.0-rm75-lab232`。
 - 容器用户 `ubuntu`，项目只读挂载；output 与 Kit cache/data/logs 单独可写。
-- 采集入口 `scripts/run_rm75_vr_reset_runtime.sh`，自动加载 v003/Play，默认 local `1280×720`。
+- 采集入口 `scripts/run_rm75_vr_collection.sh`，自动完成 reset runtime 与 VR mapper 启动，默认 local `1280×720`。
 - 正式 state-only HDF5 默认写 `outputs/datasets/rm75_curling_state_<timestamp>.hdf5`；
   `RM75_AUTO_RECORD_STEPS=9` 是 A/B/重开门禁。
 - 空 Stage 装配/诊断入口 `scripts/run_isaac_gui.sh`；保留显式 WebRTC 模式。
 - local 复用本机 `DISPLAY`、Xauthority 和 X socket，不使用 WebRTC 或 `xhost +`。
 - 可选 `ISAACSIM_GUI_MODE=webrtc` 保留远程 Streaming Client 能力。
-- 采集 VR 入口 `scripts/start_rm75_vr_reset_stack.sh`；默认 full stack 只用于普通控制诊断。
+- VR mapper 由 `scripts/run_rm75_vr_collection.sh` 一键启动；`scripts/start_rm75_vr_reset_stack.sh` 只用于普通控制诊断。
 
 ## 默认本机启动
 
@@ -20,11 +20,11 @@
 cd /storage1t/isaac_sim
 export ACCEPT_EULA=Y
 export FASIM_IMAGE=fasim-isaac:5.1.0-rm75-lab232
-./scripts/run_rm75_vr_reset_runtime.sh
+./scripts/run_rm75_vr_collection.sh --tag quest_<timestamp>
 ```
 
-另开终端运行 `./scripts/start_rm75_vr_reset_stack.sh`。Quest 用本机局域网 IP 访问 HTTP `8080`
-和 WebSocket `8443`；这不是 Isaac WebRTC。
+入口会自动启动 mapper。Quest 用本机局域网 IP 访问 HTTP `8080` 和 WebSocket `8443`；这不是
+Isaac WebRTC。A 导出、B 放弃和输出路径见 `docs/core/02_vr_collection.md`。
 
 ## 可选 WebRTC
 

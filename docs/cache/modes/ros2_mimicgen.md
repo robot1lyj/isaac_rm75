@@ -9,7 +9,7 @@ ROS 2 节点与 Isaac 使用同一 `fasim-isaac:5.1.0-rm75-lab232` 容器。
 2. 用 v003 场景启动单环境，验证 reset、60 Hz action/physics、观测和接触。
 3. 普通诊断可由 `isaac_vr` 经 Mink/trajectory 驱动 PhysX；正式采集由 VR runtime 直接生成
    同步 7D action，禁止两条执行链并发。
-4. 每次 episode 在可达区域随机 reset 冰壶，依 `04_collection_state_and_dataset.md` 完成人工
+4. 每次 episode 在可达区域随机 reset 冰壶，依 `docs/core/02_vr_collection.md` 完成人工
    A/B 边界和 RecorderManager 写盘；记录请求/实际 reset pose 和 source provenance。
 5. 通过 `run_rm75_vr_to_mimic.sh` 或 `run_rm75_scripted_to_mimic.sh` 回放 source，再按官方 Mimic 单条、十条、目标数量顺序在独立 target reset 上生成。
 6. 每增加 GUI、相机、Recorder 或并行环境，都重新记录峰值显存；8 GB 不足时再讨论

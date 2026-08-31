@@ -5,13 +5,13 @@
 
 ## A. 当前主线（必须按顺序）
 
-0. [项目总计划](core/00_project_plan.md)
-1. [第一阶段任务](core/01_task_scope.md)
-2. [场景与规划模型契约](core/02_scene_contract.md)
-3. [本机 VR 实测](core/03_vr_teleop_readiness.md)
-4. [采集状态机与数据格式](core/04_collection_state_and_dataset.md)
-5. [官方 Mimic 路线](core/05_mimic_official_pipeline.md)
-6. [实施与验收顺序](core/06_acceptance_sequence.md)
+0. [项目计划与当前状态](core/00_project_plan.md)
+1. [环境与场景基线](core/01_environment_setup.md)
+2. [VR 采集](core/02_vr_collection.md)
+3. [Scripted source 辅助路径](core/03_scripted_collection.md)
+4. [Mimic pipeline](core/04_mimic_pipeline.md)
+5. [验收与交付](core/05_validation_delivery.md)
+6. [故障排查与恢复](core/06_troubleshooting.md)
 
 ## B. 运行和操作
 

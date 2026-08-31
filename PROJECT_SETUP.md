@@ -172,7 +172,7 @@ origin 配置 Quest 浏览器可信例外。
 动作是 `base_footprint` 下的相对末端 6D + 1D gripper；60 Hz action 与 60 Hz PhysX
 逐步对应。速度 IK 有内部参考状态，不能事后丢掉两个控制步伪装成 20 Hz。正式 HDF5 由
 RecorderManager 写入，具体字段见
-`docs/core/04_collection_state_and_dataset.md`。
+`docs/core/04_mimic_pipeline.md`；VR episode/HDF5 细节见 `docs/core/02_vr_collection.md`。
 
 ## 7. 测试命令
 
@@ -354,11 +354,31 @@ docker run --rm --gpus all --network host --ipc host --user ubuntu \
   /workspace/FaSim-Isaac/outputs/gui_assembly/RM75_scout_curling_scene_v003.usd
 ```
 
-进入测试阶段后按 `docs/core/03_vr_teleop_readiness.md` 逐项记录：本机 GUI、ROS 话题、Grip
+进入测试阶段后按 `docs/core/02_vr_collection.md` 逐项记录：本机 GUI、ROS 话题、Grip
 锚定、Trigger、A/B、断流、真实 RGB、显存峰值和控制周期。任何一级 OOM 或黑屏都停止
 叠加功能并写 `docs/problem_log.md`。
 
-## 8. 脚本化 MimicGen smoke 与有效性复验
+## 8. 一键入口与底层 MimicGen 诊断
+
+首选编号文档和一键入口，不要在正式路线中手工拼接多个底层阶段：
+
+```bash
+# 真人 Quest：采集一条可交接的 vr_teleop source
+./scripts/run_rm75_vr_collection.sh --tag quest_<timestamp>
+
+# 真人 VR source → annotation → Mimic → replay/verify
+./scripts/run_rm75_vr_to_mimic.sh \
+  --source outputs/datasets/<vr_source>.hdf5 \
+  --manifest outputs/datasets/<vr_source>.json \
+  --count 10 --tag vr_<timestamp> --resume
+
+# scripted fallback：不需要真人 Quest，source_kind 固定为 scripted
+./scripts/run_rm75_scripted_to_mimic.sh --tag scripted_<timestamp> --count 100 --resume
+```
+
+正式流程、产物和门禁见 `docs/core/02_vr_collection.md`、`03_scripted_collection.md`、
+`04_mimic_pipeline.md`、`05_validation_delivery.md`。下方保留底层命令，仅用于已有 smoke
+产物的诊断复验，不改变正式入口或把 scripted 数据伪装成 VR source。
 
 在真人 Quest 复验不可用期间，S5A 使用仿真内实际把手位姿生成脚本源示教；数据明确标记
 `source_kind=scripted`，不等同于真人示教。`s5c` 已证明工程链路能运行，但 2026-08-31

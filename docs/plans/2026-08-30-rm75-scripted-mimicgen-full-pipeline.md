@@ -3,8 +3,8 @@
 状态：**脚本代理已完成多位置 source→annotation→Mimic 1→10，并已生成 D2C 的 100 条成功
 数据；P0 已按授权保留 demo_83 诊断证据、改用 demo_69 补齐第二段视频并通过 verify-batch，
 P1 已修复 VR Recorder 与 production reset 并通过自动门禁，P2 已完成 provenance 和
-VR→Mimic 输入接口，P3 三个一键入口已完成并通过主机回归，当前进入 P4 收敛编号文档。
-真人 Quest 采集仍是最终硬边界。**
+VR→Mimic 输入接口，P3 三个一键入口和 P4 编号文档收敛均已完成。当前停在 P5：真人 Quest
+采集仍是最终硬边界。**
 
 最后更新：2026-08-31。本文件是唯一活动执行计划；已完成过程只保留摘要，详细证据由
 `docs/run_log.md`、`docs/problem_log.md` 和 Git 历史追溯。
@@ -49,7 +49,7 @@ DataGenerator、replay 和 validator，不复制第二套核心逻辑。
 | D3A VR 代码就绪 | 完成 | 5-term Recorder A/B/HDF5 重开和 D2A production 9-anchor reset-only 均通过 |
 | D3B 真人 VR source | 等待真人 | 至少 10 条成功、覆盖至少 5 个 reset、抽 3 条回放 |
 | D4 VR→Mimic | 等待 D3B | annotation、1→10→100、回放和视频 |
-| D5 脚本/文档交付 | 未完成 | 一键入口和编号文档待编写 |
+| D5 脚本/文档交付 | 完成 | 三个一键入口、README、`docs/core/00～06` 单一路线已收敛 |
 
 D2C 当前产物真实存在：100 条生成成功，共 `191` 次尝试、`91` 次失败，100 个 target XY
 全部不同；固定随机抽样物理回放 `9/10`，达到 `>=8/10`。`demo_77` 和替代的 `demo_69`
@@ -287,6 +287,15 @@ annotation、Mimic 1/10/N、replay、video 和 batch validator；S3
 - README 同时展示 VR 正式路径和 scripted 辅助路径，并明确 provenance；
 - 删除/归档被替代的并行文档，修复全部链接；
 - 以三个一键脚本的 `--help` 和 dry/preflight 输出校对文档命令。
+
+当前执行结果：根 `README.md` 已收敛为项目边界、环境基线、两条 Quick Start、完成度、输出
+边界和编号索引；`docs/core/00～06` 分别承担计划、环境、VR、scripted、Mimic、验收和排障
+职责。旧的 `01_task_scope.md`、`02_scene_contract.md`、`03_vr_teleop_readiness.md`、
+`04_collection_state_and_dataset.md`、`05_mimic_official_pipeline.md`、
+`06_acceptance_sequence.md` 已删除，当前文档链接检查返回 `MARKDOWN_RELATIVE_LINKS_OK`，
+旧编号文件名无残留。全仓库单测 `113/113`、三个入口和底层 pipeline 的 Shell 语法、文档
+行数预算和 `git diff --check` 均通过；没有重跑数据或写入 Git 的 `outputs/`。P4 已关闭，
+按停止边界进入 P5，等待真人 Quest 的 D3B。
 
 ### P5：真人与最终闭环
 

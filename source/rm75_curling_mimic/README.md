@@ -55,7 +55,8 @@ RecorderManager adapter 与真实 HDF5 导出已实现，正式示教回放尚�
 同步 `env.step(action)`；ROS 2 只把 VR 操作者的目标送到示教入口，不能充当 Mimic 每一步
 的内部数据总线。
 
-采集状态机和 HDF5 字段见 `docs/core/04_collection_state_and_dataset.md`。当前 84-byte
+采集状态机和 HDF5 字段见 `docs/core/02_vr_collection.md` 与 `docs/core/04_mimic_pipeline.md`。
+当前 84-byte
 VRP1 已在右手块 `+33/+34` 携带 A/B 按下沿，C++ 发布成功/放弃 ROS 请求；
 15 cm 下行、断流无限持位及重复序号 B 已通过 ROS live；Recorder runtime callback 已通过
 合成 ROS A/B live 门禁，Quest A 按键仍待验收。

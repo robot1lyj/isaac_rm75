@@ -143,7 +143,7 @@ C++ IK 或 ROS 2 composition；当前 Python Mink 不能直接做 C++ intra-proc
 - Mink：`control/rm75_mink_ik.py`、`control/rm75_mink_ik_node.py`
 - 目标合并/执行：`control/rm75_target_mux_*`、`rm75_target_adapter_*`、
   `rm75_trajectory_backend_*`
-- 实测顺序：`docs/core/03_vr_teleop_readiness.md`
+- 实测顺序：`docs/core/02_vr_collection.md`
 - 原始输入录制/分析/回放：`scripts/vr_signal_tool.py`、`scripts/run_vr_signal_tool.sh`
 
 ## 官方依据

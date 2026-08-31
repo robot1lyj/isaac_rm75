@@ -31,8 +31,8 @@
 - RM75 Mink 独立 IK 契约、配置和节点 shell：`ros2_ws/src/rm75_mink_ik/`、
   `control/rm75_mink_ik.py`、`control/rm75_mink_ik_node.py`。
 - 当前重启架构：`docs/architecture/ros2_mimicgen.md`。
-- RM75 冰壶 Mimic S3/S4 前置门禁与采集契约：`source/rm75_curling_mimic/README.md`、
-  `docs/core/04_collection_state_and_dataset.md`。
+- RM75 冰壶 Mimic 前置门禁与采集契约：`source/rm75_curling_mimic/README.md`、
+  `docs/core/02_vr_collection.md`、`docs/core/04_mimic_pipeline.md`。
 - 编号核心文档与当前阶段门禁：`docs/core/README.md`。
 - RM75 冰壶 VR 链路、`isaac_vr` 包、语义与门禁：`docs/architecture/vr_teleop.md`。
 - 速度 IK 改造基线、数学结构和分阶段门禁：

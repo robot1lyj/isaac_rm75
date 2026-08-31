@@ -2,6 +2,20 @@
 
 当前文件只保留本机 4060 Ti 主线的有效验证。旧阶段的精确记录由 Git 历史追溯。
 
+## 2026-08-31：P4 README 与编号文档收敛完成
+
+- 根 `README.md` 现在只保留固定产品/环境基线、正式 VR Quick Start、scripted 辅助 Quick
+  Start、当前完成度、`outputs/` 不上传说明和 `docs/core/00～06` 索引；README 明确真人
+  Quest 的 D3B/D4/P5 停止边界，未把 scripted 或 synthetic 结果写成 `vr_teleop`。
+- `docs/core/00～06` 已分别收敛为计划状态、环境基线、VR 采集、scripted source、共同 Mimic
+  pipeline、验收交付、故障恢复；旧的六个重叠核心文件已删除，当前入口只指向新编号路线。
+- `PROJECT_SETUP.md` 和缓存/参考文档中的当前入口已切换到三个一键脚本；旧编号文件名无残留。
+  Markdown 相对链接检查返回 `MARKDOWN_RELATIVE_LINKS_OK`，文档预算为 `kernel.md 80/80`、
+  `context_index.md 55/100`、`docs/core` 每篇不超过 80 行。
+- 直接验证：全仓库 unittest `113/113`，三个入口与底层 pipeline `bash -n` 通过，入口可执行，
+  旧核心文件不存在，`git diff --check` 通过。该工作包只改代码文档，不重跑 Isaac、100 条
+  数据或视频；`outputs/`、HDF5、MP4 未进入 Git。P4 关闭，下一步仅是需要真人 Quest 的 P5/D3B。
+
 ## 2026-08-31：P3 三个一键入口完成
 
 - S1 `scripts/run_rm75_vr_collection.sh` 通过 `--help`、未知参数和非法 tag 测试；入口检查

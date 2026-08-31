@@ -22,4 +22,4 @@ Quest 右手 A 的按下沿序号发布到
 `/isaac_vr/collection/abort`。两者都是 `std_msgs/msg/UInt8`；VR 节点不直接操作
 RecorderManager 或仿真 reset。
 
-统一启动命令和 Quest 设置见项目的 `docs/core/03_vr_teleop_readiness.md`。
+统一启动命令和 Quest 设置见项目的 `docs/core/02_vr_collection.md`。

@@ -11,7 +11,7 @@
   官方接口落地。
 
 详细方案比较、理由和待确认项见
-[`05_mimic_official_pipeline.md`](../core/05_mimic_official_pipeline.md)，
+[`04_mimic_pipeline.md`](../core/04_mimic_pipeline.md)，
 VR 当前链路见 [`vr_teleop.md`](vr_teleop.md)。
 
 ## 当前代码架构核查
