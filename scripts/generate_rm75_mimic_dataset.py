@@ -26,6 +26,15 @@ PACKAGE_ROOT = ROOT / "source/rm75_curling_mimic"
 DEFAULT_SCENE = ROOT / "outputs/gui_assembly/RM75_scout_curling_scene_v003.usd"
 DEFAULT_SOURCE = ROOT / "outputs/datasets/rm75_scripted_source_annotated.hdf5"
 
+if str(PACKAGE_ROOT) not in sys.path:
+    sys.path.insert(0, str(PACKAGE_ROOT))
+
+from rm75_curling_mimic.reset_profile import (  # noqa: E402
+    production_region_bounds,
+    sample_production_offsets,
+    validate_production_region,
+)
+
 
 def parse_args() -> tuple[argparse.Namespace, AppLauncher]:
     parser = argparse.ArgumentParser(description=__doc__)
@@ -48,6 +57,12 @@ def parse_args() -> tuple[argparse.Namespace, AppLauncher]:
             "reuse one P4 reset-only sample for every official trial; useful when "
             "isolating reset/contact sensitivity (default: consume the ten-sample sequence)"
         ),
+    )
+    parser.add_argument(
+        "--production-manifest",
+        type=Path,
+        default=None,
+        help="D2A manifest whose frozen region supplies continuous Mimic target resets",
     )
     parser.add_argument(
         "--max-failures", type=int, default=25,
@@ -75,6 +90,30 @@ def parse_args() -> tuple[argparse.Namespace, AppLauncher]:
         parser.error("--settle-steps must be non-negative")
     if args.fixed_reset_index is not None and not 0 <= args.fixed_reset_index < 10:
         parser.error("--fixed-reset-index must be in [0, 9]")
+    args.production_region = None
+    if args.production_manifest is not None:
+        if not args.production_manifest.is_file():
+            parser.error(f"production manifest does not exist: {args.production_manifest}")
+        try:
+            production_manifest = json.loads(
+                args.production_manifest.read_text(encoding="utf-8")
+            )
+            if not isinstance(production_manifest, dict):
+                raise ValueError("production manifest must be a JSON object")
+            if production_manifest.get("stage") != "d2a_reset_scan":
+                raise ValueError("production manifest has the wrong stage")
+            if production_manifest.get("status") != "completed":
+                raise ValueError("production manifest is not completed")
+            region = production_manifest.get("production_region")
+            if not isinstance(region, dict):
+                raise ValueError("production manifest lacks production_region")
+            validate_production_region(region)
+            production_region_bounds(region)
+        except (OSError, json.JSONDecodeError, TypeError, ValueError) as exc:
+            parser.error(f"invalid production manifest: {exc}")
+        if args.fixed_reset_index is not None:
+            parser.error("--fixed-reset-index is incompatible with --production-manifest")
+        args.production_region = region
     os.environ["RM75_CURLING_SCENE_USD"] = str(args.scene.resolve())
     return args, AppLauncher(args)
 
@@ -84,14 +123,16 @@ SIMULATION_APP = APP_LAUNCHER.app
 
 
 def reset_offset(index: int) -> tuple[float, float, float]:
-    """Return only the P4-approved reset envelope: XY translation and yaw."""
+    """Return a deterministic target reset inside the frozen production region."""
 
-    import math
+    if ARGS.production_region is not None:
+        samples = sample_production_offsets(
+            ARGS.production_region, seed=ARGS.object_seed, count=10
+        )
+        return samples[index % len(samples)]
 
-    # Keep official generation inside the same frozen, physically verified
-    # source sub-envelope.  In particular, the fixed index 0 used by the
-    # one-demo gate must not reintroduce the contact-sensitive yaw/edge sample
-    # rejected by source and replay validation.
+    # Compatibility fallback for pre-D2B diagnostic artifacts.  Production
+    # D2B runs always pass --production-manifest and use continuous sampling.
     samples = (
         (-0.010, -0.0075, 0.0),
         (-0.010, -0.0060, 0.0),
@@ -371,6 +412,18 @@ def main() -> int:
         "scene": str(ARGS.scene.resolve()),
         "settle_steps": ARGS.settle_steps,
         "fixed_reset_index": ARGS.fixed_reset_index,
+        "production_manifest": (
+            str(ARGS.production_manifest.resolve())
+            if ARGS.production_manifest is not None
+            else None
+        ),
+        "production_region": ARGS.production_region,
+        "target_reset_seed": ARGS.object_seed,
+        "target_reset_sampling": (
+            "uniform_continuous_xy_in_production_region"
+            if ARGS.production_region is not None
+            else "legacy_diagnostic_sequence"
+        ),
         "input_file": str(ARGS.input_file.resolve()),
         "output_file": str(ARGS.output_file.resolve()),
         "num_demos": len(summaries),

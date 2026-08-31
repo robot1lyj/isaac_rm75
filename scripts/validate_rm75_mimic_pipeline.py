@@ -13,18 +13,29 @@ import argparse
 import json
 import math
 from pathlib import Path
+import sys
 from typing import Any
 
 
 ENV_ID = "Isaac-RM75-Curling-Handle-Grasp-IK-Rel-Mimic-v0"
 REPO_ROOT = Path(__file__).resolve().parents[1]
+PACKAGE_ROOT = REPO_ROOT / "source/rm75_curling_mimic"
+if str(PACKAGE_ROOT) not in sys.path:
+    sys.path.insert(0, str(PACKAGE_ROOT))
+
+from rm75_curling_mimic.reset_profile import (  # noqa: E402
+    production_region_bounds,
+    production_source_anchor_offsets,
+    validate_production_region,
+)
+
 CANONICAL_FIELDS = (
     "obs/datagen_info/eef_pose/rm75",
     "obs/datagen_info/object_pose/curling_handle",
     "obs/datagen_info/target_eef_pose/rm75",
 )
 STATE_PREFIXES = ("states", "initial_state")
-RESET_LIMITS = (0.010, 0.015, math.radians(5.0))
+RESET_LIMITS = (0.030, 0.030, math.radians(5.0))
 
 
 class ValidationError(RuntimeError):
@@ -182,6 +193,22 @@ def _offsets(metadata: dict[str, Any]) -> list[tuple[float, float, float]]:
     return result
 
 
+def _validated_production_region(
+    metadata: dict[str, Any],
+) -> dict[str, Any] | None:
+    region = metadata.get("production_region")
+    if region is None:
+        return None
+    _require(isinstance(region, dict), "production_region is not an object")
+    try:
+        validate_production_region(region)
+        production_region_bounds(region)
+        production_source_anchor_offsets(region)
+    except ValueError as exc:
+        raise ValidationError(f"invalid production_region: {exc}") from exc
+    return region
+
+
 def validate_manifest(
     path: Path,
     *,
@@ -220,11 +247,47 @@ def validate_manifest(
                 int(metadata.get("attempts", 31)) <= 30,
                 "ten-source manifest exceeds the 30-attempt gate",
             )
+    region = _validated_production_region(metadata)
+    region_bounds = production_region_bounds(region) if region is not None else None
+    source_anchors = (
+        set(production_source_anchor_offsets(region)) if region is not None else set()
+    )
     for index, (x, y, yaw) in enumerate(offsets):
         _require(abs(x) <= RESET_LIMITS[0] + 1e-9 and
                  abs(y) <= RESET_LIMITS[1] + 1e-9 and
                  abs(yaw) <= RESET_LIMITS[2] + 1e-9,
                  f"reset offset {index} is outside P4 envelope")
+        if region_bounds is not None:
+            x_min, y_min, x_max, y_max = region_bounds
+            _require(
+                x_min - 1e-9 <= x <= x_max + 1e-9
+                and y_min - 1e-9 <= y <= y_max + 1e-9
+                and abs(yaw) <= 1e-9,
+                f"reset offset {index} is outside the frozen production region",
+            )
+    if region is not None and stage == "scripted_source":
+        _require(
+            bool(offsets) and all(offset in source_anchors for offset in offsets),
+            "scripted source offsets must be frozen 3x3 source anchors",
+        )
+    if region is not None and stage == "mimic_generation":
+        _require(
+            metadata.get("fixed_reset_index") is None,
+            "production-region Mimic generation must not use fixed_reset_index",
+        )
+        _require(
+            metadata.get("target_reset_sampling")
+            == "uniform_continuous_xy_in_production_region",
+            "production-region Mimic generation must use continuous target sampling",
+        )
+        if expected_demos is not None and expected_demos >= 10:
+            unique_targets = {
+                (round(offset[0], 9), round(offset[1], 9)) for offset in offsets
+            }
+            _require(
+                len(unique_targets) >= 5,
+                f"production-region generated targets cover only {len(unique_targets)} XY positions",
+            )
     if require_nonzero_offset:
         _require(any(abs(value) > 1e-9 for offset in offsets for value in offset),
                  "generated manifest has no nonzero reset-only transform")
@@ -270,6 +333,7 @@ def validate_replay(
     state_tolerance: float = 0.01,
     velocity_tolerance: float = 0.02,
     require_pixels: bool = False,
+    allow_physical_success_only: bool = False,
 ) -> dict[str, Any]:
     _require(path.is_file(), f"replay result does not exist: {path}")
     result = json.loads(path.read_text(encoding="utf-8"))
@@ -279,10 +343,29 @@ def validate_replay(
              f"replay num_demos != {expected_demos}")
     _require(Path(str(result.get("dataset_file", ""))).name == dataset.name,
              "replay result references another dataset")
-    _require(float(result.get("state_tolerance", state_tolerance)) <= state_tolerance + 1e-12,
-             "replay state tolerance is looser than the required gate")
-    _require(float(result.get("velocity_tolerance", velocity_tolerance)) <= velocity_tolerance + 1e-12,
-             "replay velocity tolerance is looser than the required gate")
+    physical_success_only = bool(result.get("physical_success_only", False))
+    if physical_success_only:
+        _require(
+            allow_physical_success_only,
+            "physical-success-only replay is not allowed for this stage",
+        )
+        _require(
+            bool(result.get("replay_from_reset")),
+            "physical-success-only replay must start from reset",
+        )
+        _require(
+            bool(result.get("preserve_reset_object_state")),
+            "physical-success-only replay must preserve reset object state",
+        )
+        _require(
+            bool(result.get("reencode_targets")),
+            "physical-success-only replay must re-encode canonical targets",
+        )
+    else:
+        _require(float(result.get("state_tolerance", state_tolerance)) <= state_tolerance + 1e-12,
+                 "replay state tolerance is looser than the required gate")
+        _require(float(result.get("velocity_tolerance", velocity_tolerance)) <= velocity_tolerance + 1e-12,
+                 "replay velocity tolerance is looser than the required gate")
     demos = result.get("demos")
     _require(isinstance(demos, list) and len(demos) == expected_demos,
              "replay demo result count mismatch")
@@ -296,10 +379,11 @@ def validate_replay(
         else:
             _require(demo.get("demo") == f"demo_{index}", "replay demos are not contiguous")
         _require(bool(demo.get("formal_success")), f"demo_{index} replay failed success")
-        _require(float(demo.get("max_state_error", math.inf)) <= state_tolerance,
-                 f"demo_{index} state error exceeds gate")
-        _require(float(demo.get("max_velocity_error", math.inf)) <= velocity_tolerance,
-                 f"demo_{index} velocity error exceeds gate")
+        if not physical_success_only:
+            _require(float(demo.get("max_state_error", math.inf)) <= state_tolerance,
+                     f"demo_{index} state error exceeds gate")
+            _require(float(demo.get("max_velocity_error", math.inf)) <= velocity_tolerance,
+                     f"demo_{index} velocity error exceeds gate")
         if index == 0 and require_pixels:
             pixels = demo.get("pixels", {})
             for name in ("global", "scene", "wrist"):
@@ -328,7 +412,13 @@ def validate_all(args: argparse.Namespace) -> dict[str, Any]:
         metadata = validate_manifest(args.manifest_file, stage="mimic_generation", expected_demos=args.expected_demos, input_file=args.input_file, require_official=True, require_nonzero_offset=True)
         return {"dataset": str(args.dataset_file), "demos": summaries, "manifest_stage": metadata["stage"]}
     if args.stage == "replay":
-        return validate_replay(args.replay_file, dataset=args.dataset_file, expected_demos=args.expected_demos, require_pixels=args.require_pixels)
+        return validate_replay(
+            args.replay_file,
+            dataset=args.dataset_file,
+            expected_demos=args.expected_demos,
+            require_pixels=args.require_pixels,
+            allow_physical_success_only=args.allow_physical_success_only,
+        )
 
     _require(args.source_one_file is not None and args.source_one_manifest is not None, "all requires source-one artifacts")
     _require(args.source_one_replay is not None, "all requires source-one replay")
@@ -347,10 +437,26 @@ def validate_all(args: argparse.Namespace) -> dict[str, Any]:
     validate_manifest(args.annotated_manifest, stage="mimic_annotation", expected_demos=10, input_file=args.source_ten_file)
     validate_dataset(args.generated_one_file, stage="generation", expected_demos=1, require_datagen_info=True)
     validate_manifest(args.generated_one_manifest, stage="mimic_generation", expected_demos=1, input_file=args.annotated_file, require_official=True, require_nonzero_offset=True)
-    validate_replay(args.generated_one_replay, dataset=args.generated_one_file, expected_demos=1, require_pixels=True)
+    validate_replay(
+        args.generated_one_replay,
+        dataset=args.generated_one_file,
+        expected_demos=1,
+        require_pixels=True,
+        allow_physical_success_only=True,
+    )
     validate_dataset(args.generated_ten_file, stage="generation", expected_demos=10, require_datagen_info=True)
     validate_manifest(args.generated_ten_manifest, stage="mimic_generation", expected_demos=10, input_file=args.annotated_file, require_official=True, require_nonzero_offset=True)
-    validate_replay(args.generated_ten_replay, dataset=args.generated_ten_file, expected_demos=10, require_pixels=True)
+    validate_replay(
+        args.generated_ten_replay,
+        dataset=args.generated_ten_file,
+        expected_demos=10,
+        # generated-ten is the physical replay batch; the generated-one
+        # replay above owns the required scene/wrist pixel gate.  D2C adds
+        # dedicated multi-target video evidence instead of initializing ten
+        # render products in a single acceptance manifest.
+        require_pixels=False,
+        allow_physical_success_only=True,
+    )
     return {"source_one": 1, "source_ten": 10, "annotated": 10, "generated_one": 1, "generated_ten": 10,
             "source_one_replay": str(args.source_one_replay), "source_ten_replay": str(args.source_ten_replay),
             "generated_one_replay": str(args.generated_one_replay), "generated_ten_replay": str(args.generated_ten_replay)}
@@ -364,6 +470,11 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--input-file", type=Path)
     parser.add_argument("--replay-file", type=Path)
     parser.add_argument("--require-pixels", action="store_true")
+    parser.add_argument(
+        "--allow-physical-success-only",
+        action="store_true",
+        help="allow the explicit generated-Mimic physical-success replay mode",
+    )
     parser.add_argument("--expected-demos", type=int)
     parser.add_argument("--source-one-file", type=Path)
     parser.add_argument("--source-one-manifest", type=Path)

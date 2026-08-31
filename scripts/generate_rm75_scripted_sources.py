@@ -27,8 +27,10 @@ if str(PACKAGE_ROOT) not in sys.path:
     sys.path.insert(0, str(PACKAGE_ROOT))
 
 from rm75_curling_mimic.reset_profile import (  # noqa: E402
+    production_source_anchor_offsets,
     quaternion_wxyz_from_yaw,
     validate_reset_offset,
+    validate_production_region,
 )
 
 DEFAULT_SCENE = ROOT / "outputs/gui_assembly/RM75_scout_curling_scene_v003.usd"
@@ -74,6 +76,12 @@ def parse_args() -> argparse.Namespace:
         default=None,
         metavar=("X_M", "Y_M", "YAW_RAD"),
         help="override one reset-only shared XY/yaw sample",
+    )
+    parser.add_argument(
+        "--production-manifest",
+        type=Path,
+        default=None,
+        help="D2A manifest whose frozen region and source anchors must contain the reset offset",
     )
     parser.add_argument(
         "--grasp-rotation-offset-rad",
@@ -125,6 +133,37 @@ def parse_args() -> argparse.Namespace:
             validate_reset_offset(args.reset_offset, name="--reset-offset")
         except ValueError as exc:
             parser.error(str(exc))
+    args.production_region = None
+    args.production_source_anchors = ()
+    if args.production_manifest is not None:
+        if not args.production_manifest.is_file():
+            parser.error(f"production manifest does not exist: {args.production_manifest}")
+        try:
+            production_manifest = json.loads(
+                args.production_manifest.read_text(encoding="utf-8")
+            )
+            if not isinstance(production_manifest, dict):
+                raise ValueError("production manifest must be a JSON object")
+            if production_manifest.get("stage") != "d2a_reset_scan":
+                raise ValueError("production manifest has the wrong stage")
+            if production_manifest.get("status") != "completed":
+                raise ValueError("production manifest is not completed")
+            region = production_manifest.get("production_region")
+            if not isinstance(region, dict):
+                raise ValueError("production manifest lacks production_region")
+            validate_production_region(region)
+            anchors = production_source_anchor_offsets(region)
+        except (OSError, json.JSONDecodeError, TypeError, ValueError) as exc:
+            parser.error(f"invalid production manifest: {exc}")
+        if args.reset_offset is None:
+            parser.error("--production-manifest requires --reset-offset for source generation")
+        reset_offset_value = validate_reset_offset(
+            args.reset_offset, name="--reset-offset"
+        )
+        if reset_offset_value not in anchors:
+            parser.error("--reset-offset is not one of the frozen production source anchors")
+        args.production_region = region
+        args.production_source_anchors = anchors
     if math.sqrt(sum(value * value for value in args.grasp_translation_offset_m)) > 0.02:
         parser.error("--grasp-translation-offset-m norm must be <= 0.02 m")
     if args.output_file.exists():
@@ -645,6 +684,9 @@ def main() -> int:
                                     "y_m": reset_sample[1],
                                     "yaw_rad": reset_sample[2],
                                 },
+                                "source_anchor": (
+                                    tuple(reset_sample) in ARGS.production_source_anchors
+                                ),
                                 "reset_sample": reset_event_sample.to_dict(),
                                 "success_step": success_step,
                                 "final_metrics": final_metrics,
@@ -722,6 +764,20 @@ def main() -> int:
             "post_settle_object_reset": True,
             "object_randomization": ARGS.object_randomization,
             "reset_offset_override": ARGS.reset_offset,
+            "production_manifest": (
+                str(ARGS.production_manifest.resolve())
+                if ARGS.production_manifest is not None
+                else None
+            ),
+            "production_region": ARGS.production_region,
+            "source_anchor_offsets": [
+                list(offset) for offset in ARGS.production_source_anchors
+            ],
+            "source_anchor_successes": (
+                int(ARGS.production_region["source_anchor_successes"])
+                if ARGS.production_region is not None
+                else None
+            ),
             "reset_contract": {
                 "offset_frame": "stone_default_root_world_env_xy",
                 "yaw_only": True,

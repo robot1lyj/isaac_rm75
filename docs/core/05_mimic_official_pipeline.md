@@ -10,10 +10,11 @@ gripper action 提取、对象 pose 和 subtask signals。Mimic 生成、回放�
 
 当前 Gym manager 已接入 v003、6D relative D-IK + 1D gripper、reset、timeout、EEF/把手
 observation、冰壶掉落 termination 和双指 ContactSensor。已通过单环境 100 次 reset 与短
-step；Recorder 的 A/B、60 Hz 原样记录、HDF5 重开和移动回放门禁已通过。S5A 脚本化抓持已
-真实经过 PhysX/正式 success term，随后调用官方 annotator 与 DataGenerator。2026-08-31
-审计把该结果降级为工程 smoke：当前生成十条同 reset 且只有 3 个唯一 action payload，尚未
-证明对象中心变换和数据增强有效；真人 Quest 数据未混入。
+step；Recorder 的 A/B、60 Hz 原样记录、HDF5 重开和移动回放门禁已通过。D2B scripted source
+已使用冻结 region 的 9 个 anchors 跑通 source 1/10、官方 annotator、DataGenerator 1/10，
+并完成生成样本的 10/10 formal physical replay；10 个 target XY 和失败计数均保存在 manifest。
+生成 replay 的 stateful IK 轨迹采用显式 physical-success gate，source replay 仍严格比较状态。
+该结果仍是 L1 scripted fallback，真人 Quest 数据未混入。
 
 ## 固定数据语义
 
@@ -28,13 +29,11 @@ step；Recorder 的 A/B、60 Hz 原样记录、HDF5 重开和移动回放门禁�
 1. 完成 `04_collection_state_and_dataset.md` 的 Recorder 闭环（已完成）。
 2. 脚本示教、官方 annotation、DataGenerator 和动作回放工程 smoke（已完成）。
 3. D2A 的 50 点 reset 区域物理扫描已完成；D2A-F 已删除中心 3×3 前置门禁，并从现有
-   manifest 冻结最大连续合格矩形 `[-15,+15]×[-15,0] mm`（`14/15`、source anchors `9/9`），
-   下一步进入 D2B。
-4. 修复 transform、分布多样性、相机独立性和 deterministic/robustness 分级 validator（待完成）。
+   manifest 冻结最大连续合格矩形 `[-15,+15]×[-15,0] mm`（`14/15`、source anchors `9/9`）。
+4. D2B 已完成 transform/provenance、连续 target 分布、逐 demo 物理 replay 和分级 validator。
 5. 冻结第一版 XY holdout；抓取标定、接触阈值和控制 profile 对照不阻塞当前链路。
-6. 用至少 5 个 target pose 重新生成十条，记录 selected source 与实际对象变换（待完成）。
-7. source/generated 视频和独立 global/scene/wrist 像素验收（scene 视频已核对；其余待完成）。
-8. 有效性通过后再增加 RGB 数据写盘、并行环境和规模。
+6. D2C 待完成 100 条 state-only、至少 8/10 随机物理回放和两个不同 target 视频。
+7. 有效性通过后再增加 RGB 数据写盘、并行环境和规模。
 
 `s5c` 十条 stage 使用独立 Isaac Sim 进程并在 host 侧合并 episode；这是针对该场景
 PhysX 接触历史跨 demo 污染的确定性运行约束，不是对官方标注或生成算法的替代。官方入口

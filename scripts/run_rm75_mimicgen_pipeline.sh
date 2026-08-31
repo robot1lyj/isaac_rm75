@@ -13,6 +13,7 @@ DATASET_DIR="$OUTPUT_ROOT/datasets/rm75_mimic"
 SCREENSHOT_ROOT="$OUTPUT_ROOT/screenshots/rm75_mimic"
 CACHE_ROOT="${RM75_MIMIC_CACHE_ROOT:-$REPO_ROOT/.cache/isaaclab-runtime}"
 SEED="${RM75_MIMIC_SEED:-20260830}"
+TARGET_SEED="${RM75_MIMIC_TARGET_SEED:-$((SEED + 10000))}"
 MAX_FAILURES="${RM75_MIMIC_MAX_FAILURES:-25}"
 OUTPUT_TAG="${RM75_MIMIC_OUTPUT_TAG:-}"
 STAGE="${1:-all}"
@@ -63,8 +64,8 @@ if [[ "${ACCEPT_EULA:-}" != "Y" ]]; then
 fi
 if [[ ! -f "$SCENE_HOST" ]]; then echo "缺少场景: $SCENE_HOST" >&2; exit 3; fi
 if ! docker image inspect "$IMAGE" >/dev/null 2>&1; then echo "未找到镜像: $IMAGE" >&2; exit 3; fi
-if ! [[ "$SEED" =~ ^[0-9]+$ && "$MAX_FAILURES" =~ ^[0-9]+$ ]]; then
-    echo "RM75_MIMIC_SEED/MAX_FAILURES 必须是非负整数" >&2
+if ! [[ "$SEED" =~ ^[0-9]+$ && "$TARGET_SEED" =~ ^[0-9]+$ && "$MAX_FAILURES" =~ ^[0-9]+$ ]]; then
+    echo "RM75_MIMIC_SEED/TARGET_SEED/MAX_FAILURES 必须是非负整数" >&2
     exit 4
 fi
 if [[ -n "$OUTPUT_TAG" && ! "$OUTPUT_TAG" =~ ^[A-Za-z0-9_-]+$ ]]; then
@@ -78,6 +79,49 @@ case "$SCENE_HOST" in
     "$REPO_ROOT"/*) SCENE_CONTAINER="/workspace/FaSim-Isaac/${SCENE_HOST#"$REPO_ROOT"/}";;
     *) echo "RM75_SCENE_HOST 必须位于仓库内" >&2; exit 4;;
 esac
+
+D2A_MANIFEST="$DATASET_DIR/d2a_reset_scan.json"
+if [[ ! -f "$D2A_MANIFEST" ]]; then
+    echo "缺少已冻结的 D2A manifest: $D2A_MANIFEST" >&2
+    exit 5
+fi
+python3 - "$D2A_MANIFEST" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+manifest = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+if manifest.get("stage") != "d2a_reset_scan" or manifest.get("status") != "completed":
+    raise SystemExit("D2A manifest is not completed")
+region = manifest.get("production_region")
+if not isinstance(region, dict):
+    raise SystemExit("D2A manifest lacks production_region")
+anchors = region.get("source_anchor_offsets")
+if not isinstance(anchors, list) or len(anchors) != 9:
+    raise SystemExit("D2A production region must contain exactly 9 source anchors")
+if int(region.get("source_anchor_successes", 0)) < 8:
+    raise SystemExit("D2A source anchors do not meet the 8/9 gate")
+print(
+    "D2B_PRODUCTION_REGION_OK"
+    f" bounds={region.get('bounds_m')}"
+    f" tested={region.get('tested_successes')}/{region.get('tested_points')}"
+    f" anchors={region.get('source_anchor_successes')}/{region.get('source_anchor_total')}"
+)
+PY
+mapfile -t SOURCE_ANCHOR_OFFSETS < <(python3 - "$D2A_MANIFEST" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+manifest = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+for offset in manifest["production_region"]["source_anchor_offsets"]:
+    print(" ".join(str(float(value)) for value in offset))
+PY
+)
+if [[ "${#SOURCE_ANCHOR_OFFSETS[@]}" -ne 9 ]]; then
+    echo "D2A source anchor 读取数量异常: ${#SOURCE_ANCHOR_OFFSETS[@]}" >&2
+    exit 5
+fi
 
 docker_isaac() {
     docker run --rm --gpus all --network host --user ubuntu \
@@ -128,7 +172,10 @@ source_one() {
             --scene "$(host_path "$SCENE_HOST")" --output-file "$(host_path "$SOURCE_ONE")" \
             --manifest-file "$(host_path "${SOURCE_ONE%.hdf5}.json")" \
             --screenshot-dir "$(host_path "$SOURCE_ONE_SCREENSHOTS")" \
-            --num-demos 1 --seed "$SEED" --attempt-limit 30 --capture-pixels --headless
+            --num-demos 1 --seed "$SEED" --reset-mode reachable_xy \
+            --reset-offset ${SOURCE_ANCHOR_OFFSETS[0]} \
+            --production-manifest "$(host_path "$D2A_MANIFEST")" \
+            --attempt-limit 1 --capture-pixels --headless
     fi
     if [[ ! -f "${SOURCE_ONE%.hdf5}.replay.json" ]]; then
         docker_isaac /workspace/FaSim-Isaac/scripts/replay_rm75_mimic_dataset.py \
@@ -156,12 +203,16 @@ source_ten() {
                 fi
                 python3 scripts/validate_rm75_mimic_pipeline.py --stage source --dataset-file "$part" --manifest-file "$part_manifest" --expected-demos 1
             else
+                anchor_index=$((index % 9))
+                read -r anchor_x anchor_y anchor_yaw <<< "${SOURCE_ANCHOR_OFFSETS[$anchor_index]}"
                 docker_isaac /workspace/FaSim-Isaac/scripts/generate_rm75_scripted_sources.py \
                     --scene "$(host_path "$SCENE_HOST")" --output-file "$(host_path "$part")" \
                     --manifest-file "$(host_path "$part_manifest")" \
                     --screenshot-dir "$(host_path "$SOURCE_TEN_PART_SCREENSHOTS/demo_${index}")" \
-                    --num-demos 1 --start-index "$index" --seed "$SEED" --attempt-limit 1 \
-                    --settle-steps 60 --object-randomization --capture-pixels --headless
+                    --num-demos 1 --start-index "$index" --seed "$SEED" --reset-mode reachable_xy \
+                    --reset-offset "$anchor_x" "$anchor_y" "$anchor_yaw" \
+                    --production-manifest "$(host_path "$D2A_MANIFEST")" \
+                    --attempt-limit 1 --settle-steps 60 --capture-pixels --headless
             fi
             part_args+=(--input "$part")
         done
@@ -240,13 +291,16 @@ mimic_one() {
         docker_isaac /workspace/FaSim-Isaac/scripts/generate_rm75_mimic_dataset.py \
             --scene "$(host_path "$SCENE_HOST")" --input-file "$(host_path "$ANNOTATED")" \
             --output-file "$(host_path "$GENERATED_ONE")" --generation-num-trials 1 \
-            --object-seed "$SEED" --fixed-reset-index 0 --settle-steps 0 --max-failures "$MAX_FAILURES" --headless
+            --object-seed "$TARGET_SEED" --production-manifest "$(host_path "$D2A_MANIFEST")" \
+            --settle-steps 60 --max-failures "$MAX_FAILURES" --headless
     fi
     if [[ ! -f "${GENERATED_ONE%.hdf5}.replay.json" ]]; then
         docker_isaac /workspace/FaSim-Isaac/scripts/replay_rm75_mimic_dataset.py \
             --dataset-file "$(host_path "$GENERATED_ONE")" --manifest-file "$(host_path "${GENERATED_ONE%.hdf5}.json")" \
             --scene "$(host_path "$SCENE_HOST")" --result-file "$(host_path "${GENERATED_ONE%.hdf5}.replay.json")" \
-            --screenshot-dir "$(host_path "$GENERATED_ONE_REPLAY_SCREENSHOTS")" --replay-from-reset --headless
+            --screenshot-dir "$(host_path "$GENERATED_ONE_REPLAY_SCREENSHOTS")" \
+            --replay-from-reset --preserve-reset-object-state --reencode-targets \
+            --physical-success-only --headless
     fi
 }
 mimic_ten() {
@@ -266,8 +320,9 @@ mimic_ten() {
                 docker_isaac /workspace/FaSim-Isaac/scripts/generate_rm75_mimic_dataset.py \
                     --scene "$(host_path "$SCENE_HOST")" --input-file "$(host_path "$ANNOTATED")" \
                     --output-file "$(host_path "$part")" --generation-num-trials 1 \
-                    --object-seed "$((SEED + index))" --fixed-reset-index 0 \
-                    --settle-steps 0 --max-failures "$MAX_FAILURES" --headless
+                    --object-seed "$((TARGET_SEED + index))" \
+                    --production-manifest "$(host_path "$D2A_MANIFEST")" \
+                    --settle-steps 60 --max-failures "$MAX_FAILURES" --headless
             fi
             generation_args+=(--input "$part")
         done
@@ -281,7 +336,7 @@ mimic_ten() {
         for index in $(seq 0 9); do
             part_result="$GENERATED_REPLAY_PART_ROOT/demo_${index}.json"
             if [[ -f "$part_result" ]]; then
-                validate_args=(--stage replay --dataset-file "$GENERATED_TEN" --manifest-file "${GENERATED_TEN%.hdf5}.json" --replay-file "$part_result" --expected-demos 1)
+                validate_args=(--stage replay --dataset-file "$GENERATED_TEN" --manifest-file "${GENERATED_TEN%.hdf5}.json" --replay-file "$part_result" --expected-demos 1 --allow-physical-success-only)
                 python3 scripts/validate_rm75_mimic_pipeline.py "${validate_args[@]}"
             else
                 docker_isaac /workspace/FaSim-Isaac/scripts/replay_rm75_mimic_dataset.py \
@@ -289,8 +344,8 @@ mimic_ten() {
                     --manifest-file "$(host_path "${GENERATED_TEN%.hdf5}.json")" \
                     --scene "$(host_path "$SCENE_HOST")" --demo-name "demo_${index}" \
                     --result-file "$(host_path "$part_result")" \
-                    --screenshot-dir "$(host_path "$GENERATED_TEN_REPLAY_SCREENSHOTS/demo_${index}")" \
-                    --replay-from-reset --headless
+                    --replay-from-reset --preserve-reset-object-state \
+                    --reencode-targets --physical-success-only --headless
             fi
             replay_args+=(--input "$part_result")
         done

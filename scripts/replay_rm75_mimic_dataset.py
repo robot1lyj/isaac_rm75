@@ -74,6 +74,14 @@ def parse_args() -> argparse.Namespace:
             "before the first action; this remains outside the episode trajectory"
         ),
     )
+    parser.add_argument(
+        "--physical-success-only",
+        action="store_true",
+        help=(
+            "for generated Mimic trajectories, require the formal physical "
+            "success gate while reporting but not enforcing exact state replay"
+        ),
+    )
     parser.add_argument("--device", default="cuda:0")
     parser.add_argument(
         "--reencode-targets",
@@ -144,38 +152,42 @@ def compare_state(recorded, runtime, torch) -> tuple[float, float, dict[str, flo
     return state_error, velocity_error, errors
 
 
-def load_reset_offsets(path: Path | None) -> list[tuple[float, float, float]]:
+def _reset_offset(value: object) -> tuple[float, float, float]:
+    if not isinstance(value, dict):
+        raise ValueError(f"reset offset must be an object, got {type(value).__name__}")
+    return (
+        float(value.get("x_m", 0.0)),
+        float(value.get("y_m", 0.0)),
+        float(value.get("yaw_rad", 0.0)),
+    )
+
+
+def load_reset_offsets(path: Path | None) -> dict[str, tuple[float, float, float]]:
+    """Load reset offsets keyed by episode name.
+
+    A multi-demo replay may select one episode with ``--demo-name``.  Mapping
+    by the selected episode name is important here: using the selected list's
+    local index would incorrectly apply ``demo_0``'s reset to every isolated
+    replay.
+    """
+
     if path is None:
-        return []
+        return {}
     metadata = json.loads(path.read_text(encoding="utf-8"))
-    values = metadata.get("reset_object_offsets")
-    if isinstance(values, list):
-        result = []
-        for value in values:
-            if isinstance(value, dict):
-                result.append(
-                    (
-                        float(value.get("x_m", 0.0)),
-                        float(value.get("y_m", 0.0)),
-                        float(value.get("yaw_rad", 0.0)),
-                    )
-                )
-        return result
+    result: dict[str, tuple[float, float, float]] = {}
     demos = metadata.get("demos", [])
-    result = []
     if isinstance(demos, list):
-        for demo in demos:
+        for index, demo in enumerate(demos):
             if isinstance(demo, dict) and isinstance(
                 demo.get("reset_offset"), dict
             ):
-                value = demo["reset_offset"]
-                result.append(
-                    (
-                        float(value.get("x_m", 0.0)),
-                        float(value.get("y_m", 0.0)),
-                        float(value.get("yaw_rad", 0.0)),
-                    )
-                )
+                name = str(demo.get("demo", f"demo_{index}"))
+                result[name] = _reset_offset(demo["reset_offset"])
+    values = metadata.get("reset_object_offsets")
+    if isinstance(values, list):
+        for index, value in enumerate(values):
+            name = f"demo_{index}"
+            result.setdefault(name, _reset_offset(value))
     return result
 
 
@@ -334,7 +346,23 @@ def capture_cameras(env, output_dir: Path, torch) -> dict[str, object]:
         env.sim.step(render=True)
     result: dict[str, object] = {}
     for name, camera in cameras.items():
-        rgb = _camera_rgb(camera, name)
+        rgb = None
+        last_error: BaseException | None = None
+        for _ in range(8):
+            try:
+                # Replicator annotators can need an extra render-only refresh
+                # after a headless camera is initialized.  Keep retrying
+                # without advancing PhysX so pixel evidence never changes the
+                # replay trajectory.
+                env.sim.render()
+                rgb = _camera_rgb(camera, name)
+                break
+            except (RuntimeError, TypeError) as exc:
+                last_error = exc
+        if rgb is None:
+            if last_error is not None:
+                raise last_error
+            raise RuntimeError(f"camera returned no pixels: {name}")
         path = output_dir / f"demo_0_{name}.png"
         Image.fromarray(rgb).save(path)
         result[name] = {
@@ -463,8 +491,9 @@ def main() -> int:
                         f"expected {(summary.data.num_samples, 4, 4)}"
                     )
             actions = episode.data["actions"]
-            if index < len(reset_offsets):
-                env._rm75_reset_pose_sequence = [reset_offsets[index]]
+            reset_offset = reset_offsets.get(name)
+            if reset_offset is not None:
+                env._rm75_reset_pose_sequence = [reset_offset]
                 env._rm75_reset_pose_index = 0
 
             env.reset(seed=int(episode.seed))
@@ -642,12 +671,12 @@ def main() -> int:
                 raise RuntimeError(
                     f"{name} replayed {replayed_steps}, expected {summary.data.num_samples}"
                 )
-            if max_state_error > ARGS.state_tolerance:
+            if not ARGS.physical_success_only and max_state_error > ARGS.state_tolerance:
                 raise RuntimeError(
                     f"{name} state error {max_state_error:.9g} exceeds "
                     f"{ARGS.state_tolerance:.9g}: {json.dumps(max_errors_by_field, sort_keys=True)}"
                 )
-            if max_velocity_error > ARGS.velocity_tolerance:
+            if not ARGS.physical_success_only and max_velocity_error > ARGS.velocity_tolerance:
                 raise RuntimeError(
                     f"{name} velocity error {max_velocity_error:.9g} exceeds "
                     f"{ARGS.velocity_tolerance:.9g}: {json.dumps(max_errors_by_field, sort_keys=True)}"
@@ -689,6 +718,7 @@ def main() -> int:
         "replay_from_reset": ARGS.replay_from_reset,
         "preserve_reset_object_state": ARGS.preserve_reset_object_state,
         "restore_recorded_reset_state": ARGS.restore_recorded_reset_state,
+        "physical_success_only": ARGS.physical_success_only,
         "reencode_targets": ARGS.reencode_targets,
         "all_formal_success": all(item["formal_success"] for item in results),
         "demos": results,

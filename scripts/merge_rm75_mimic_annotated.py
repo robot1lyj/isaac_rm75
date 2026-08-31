@@ -92,6 +92,17 @@ def main() -> int:
             require_datagen_info=True,
         )
         first_metadata = entries[0][2]
+        production_region = first_metadata.get("production_region")
+        source_anchor_offsets = first_metadata.get("source_anchor_offsets")
+        for _, _, metadata in entries[1:]:
+            _require(
+                metadata.get("production_region") == production_region,
+                "annotation parts do not share one production region",
+            )
+            _require(
+                metadata.get("source_anchor_offsets") == source_anchor_offsets,
+                "annotation parts do not share one source-anchor set",
+            )
         demos: list[dict[str, object]] = []
         offsets: list[dict[str, float]] = []
         for index, _, metadata in entries:
@@ -126,6 +137,11 @@ def main() -> int:
             "num_demos": len(summaries),
             "isolated_process_per_demo": True,
             "official_api": first_metadata.get("official_api", {}),
+            "production_manifest": first_metadata.get("production_manifest"),
+            "production_region": production_region,
+            "source_anchor_offsets": source_anchor_offsets,
+            "source_anchor_successes": first_metadata.get("source_anchor_successes"),
+            "reset_sampling": first_metadata.get("reset_sampling"),
             "reset_object_offsets": offsets,
             "demos": demos,
         }

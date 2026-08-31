@@ -21,6 +21,8 @@ from rm75_curling_mimic import (  # noqa: E402
     ResetSampler,
     central_anchor_offsets,
     freeze_production_region,
+    sample_production_offsets,
+    validate_production_region,
 )
 from rm75_curling_mimic.action_codec import (  # noqa: E402
     integrate_joint_velocity_reference,
@@ -229,6 +231,27 @@ class ResetSamplerTest(unittest.TestCase):
             results[offset] = True
         with self.assertRaisesRegex(ValueError, "8/9 success"):
             freeze_production_region(profile, results)
+
+    def test_production_target_sampler_is_deterministic_and_inside_frozen_region(self):
+        profile = ResetProfile.d2_shrunk_xy()
+        region = freeze_production_region(
+            profile, {offset: True for offset in profile.candidates}
+        )
+        validate_production_region(region)
+        first = sample_production_offsets(region, seed=20260831, count=10)
+        second = sample_production_offsets(region, seed=20260831, count=10)
+
+        self.assertEqual(first, second)
+        self.assertEqual(len(set(first)), 10)
+        x_min, y_min, x_max, y_max = region["bounds_m"]
+        self.assertTrue(
+            all(
+                x_min <= x <= x_max
+                and y_min <= y <= y_max
+                and yaw == 0.0
+                for x, y, yaw in first
+            )
+        )
 
 
 class IncrementalPoseServoTest(unittest.TestCase):

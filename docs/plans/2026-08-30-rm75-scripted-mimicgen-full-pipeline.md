@@ -1,7 +1,8 @@
 # RM75 VR 遥操作到 Mimic 数据生成交付计划
 
-状态：**D1、D2A 物理扫描与 D2A-F 冻结修正已完成；唯一下一动作是 D2B 的 source/annotation/
-Mimic 1→10 链路。最终产品仍须使用 VR 遥操作源数据**。
+状态：**D1、D2A 物理扫描、D2A-F 冻结修正和 D2B scripted source/annotation/
+Mimic 1→10 链路已完成；唯一下一动作是 D2C 的 100 条批量与视觉抽查。最终产品仍须使用 VR
+遥操作源数据**。
 
 最后更新：2026-08-31。
 
@@ -29,7 +30,7 @@ DataGenerator、回放和批量运行。它不能替代 VR 源示教，不能被
 | 交付层级 | 含义 | 当前状态 |
 | --- | --- | --- |
 | L0 工程 smoke | 固定/近固定位置的脚本源能跑通 Recorder→标注→Mimic→回放 | 已完成 |
-| L1 当前可交付 | 随机 reset 接入 VR runtime，并用脚本代理证明多位置和批量链路 | 进行中（D2B 1→10） |
+| L1 当前可交付 | 随机 reset 接入 VR runtime，并用脚本代理证明多位置和批量链路 | 进行中（D2C 100 条） |
 | L2 最终产品 | 真实 VR 随机位置示教作为源数据，完成 Mimic 批量生成 | 等待真人复验 |
 
 执行者必须在报告中标明当前达到 L0、L1 或 L2；L1 不得写成“VR 全流程已完成”。
@@ -143,7 +144,7 @@ manifest 为 `outputs/datasets/rm75_vr_reset_d1_final.json`，所有 attempt 为
 
 ### D2：扩大可达区域并用脚本代理验证完整链路
 
-状态：**进行中：D2A 与 D2A-F 已完成，D2B source/annotation/Mimic 1→10 为唯一下一工作包**。
+状态：**进行中：D2A、D2A-F、D2B 已完成，当前唯一工作包为 D2C**。
 
 目标：在真人不在场时，证明同一 reset 契约能支撑“多位置 source→annotation→官方
 DataGenerator→replay”，为 VR 正式数据排除基础设施故障。
@@ -181,7 +182,24 @@ D2A-F 验收：50 点原始结果保持不变；修正后的 manifest 有唯一 
 
 #### D2B：1 条与 10 条完整链路
 
-状态：**下一工作包：待执行**。
+状态：**已完成（脚本代理路径，不能替代 VR source）**。
+
+证据（`RM75_MIMIC_OUTPUT_TAG=d2b`，本机 RTX 4060 Ti、
+`fasim-isaac:5.1.0-rm75-lab232`、单环境、60 Hz）：
+
+- source-one 与 source-ten 使用冻结的 9 个 source anchors，分别为 `1/1`、`10/10` 成功；
+  source replay 保持严格状态/速度门禁并通过。
+- annotation 为 `10/10`，canonical `eef_pose`、`object_pose`、`target_eef_pose` 均完整；
+  `source_kind=scripted` 和 production region provenance 贯穿合并文件。
+- Mimic-one 为 `1` 条成功（`2` 次尝试、`1` 次失败）；Mimic-ten 为 `10` 条成功
+  （`24` 次尝试、`14` 次失败），每条 selected source、target pose、seed 和失败计数均进入
+  manifest；10 条 target XY 全部不同，均在 `[-15,+15]×[-15,0] mm` 内。
+- 生成数据从各自 reset 重新执行并完成正式 physical success：`10/10`；生成回放明确使用
+  `replay_from_reset + preserve_reset_object_state + reencode_targets + physical_success_only`。
+  该模式只放宽官方生成轨迹的逐状态一致性，不放宽 formal success；source replay 仍为严格
+  状态/速度门禁。generated-one 的 scene/global/wrist 真实像素门禁已通过。
+- 期间修正了 `--demo-name` 单 demo 回放按局部索引套用错误 reset 的缺陷，并保留旧报告作为
+  诊断证据；未重跑 D2A 物理点、未改变 success 条件。
 
 1. 用冻结的 source anchors 生成脚本成功源，manifest 明确 `source_kind=scripted`；
 2. 完成 annotation、Mimic-one、replay-one，再完成 Mimic-ten 和抽样回放；
@@ -190,6 +208,8 @@ D2A-F 验收：50 点原始结果保持不变；修正后的 manifest 有唯一 
 5. 通过后独立提交 D2B，再进入 D2C，不重复调优已经通过的 one/ten。
 
 #### D2C：100 条批量与视觉抽查
+
+状态：**下一工作包：待执行**。
 
 1. 复用现有跨 demo 进程隔离，扩展数量参数和 `--resume` 即可；不新建并行调度框架；
 2. 顺序生成 100 条 state-only 成功数据，保留失败计数、随机种子和每条 target pose；
@@ -203,7 +223,7 @@ D2A-F 验收：50 点原始结果保持不变；修正后的 manifest 有唯一 
 
 ### D3：VR 随机位置采集预检与真人示教
 
-状态：**D3A 等待 D2A/D2B；D3B 等待操作者回场**。
+状态：**D3A 等待 D2C；D3B 等待操作者回场**。
 
 目标：把脚本代理替换为正式 VR source，而不是继续增加脚本数据规模。
 
@@ -266,9 +286,9 @@ D2A-F 验收：50 点原始结果保持不变；修正后的 manifest 有唯一 
 
 当前时间紧张交付达到 L1 即可提交，但本轮尚未达到：
 
-- D1、D2、D3A 完成；（当前 D2B/D2C 尚未完成，故不满足）
+- D1、D2A、D2A-F、D2B 已完成；D2C、D3A 尚未完成，故 D2 尚未整体关闭；
 - 随机 reset 已接入 VR runtime，但真人 Quest 门禁明确标记 pending；
-- 脚本代理完成 100 条多位置 smoke，并明确不是正式训练数据；（D2B 1→10 待执行）
+- 脚本代理完成 100 条多位置 smoke，并明确不是正式训练数据；（D2C 仍待执行）
 - 文档第一入口讲 VR 主线，脚本只作为 fallback；
 - 验证、运行证据、提交、推送和工作树状态完整。
 
@@ -322,12 +342,13 @@ D2A-F 验收：50 点原始结果保持不变；修正后的 manifest 有唯一 
 
 ## 9. 给执行 Agent 的长任务指令
 
-> 你是本计划的执行 Agent，本轮可以继续工作 5～6 小时。D1、D2A 和 D2A-F 已完成；唯一下一
-> 工作包是 D2B：复用 manifest 中冻结的 `[-15,+15] mm × [-15,0] mm` production region 和
-> `9/9` source anchors，用 scripted source 完成 source/annotation、Mimic 1→10 和回放。
+> 你是本计划的执行 Agent，本轮可以继续工作 5～6 小时。D1、D2A、D2A-F 和 D2B 已完成；唯一下一
+> 工作包是 D2C：复用 manifest 中冻结的 `[-15,+15] mm × [-15,0] mm` production region 和
+> 已通过的 source/annotation/Mimic 1→10 链路，完成 100 条 state-only 生成、抽样回放和两个
+> 不同 target 的视频。
 > generation 必须移除 `--fixed-reset-index 0`，target 使用 production region 内独立 seed，并
 > 在 manifest 记录 selected source、target pose、seed 和失败原因。不得重跑 D2A 物理点、不调抓取、
-> 不改 success；脚本数据始终标记 `source_kind=scripted`。D2B 通过后继续 D2C→D3A。
+> 不改 success；脚本数据始终标记 `source_kind=scripted`。D2C 通过后继续 D3A。
 > 后续 scripted source 仍需完成
 > annotation、Mimic 1→10→100、抽样回放和两个不同
 > target 视频；脚本数据始终标记 `source_kind=scripted`。如果时间允许，继续 D3A，在多个位置跑

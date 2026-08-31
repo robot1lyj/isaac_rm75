@@ -391,6 +391,126 @@ def select_source_anchors(
     }
 
 
+def validate_production_region(region: Mapping[str, object]) -> None:
+    """Validate the frozen rectangle and its source-anchor contract."""
+
+    if not isinstance(region, Mapping):
+        raise ValueError("production region must be a mapping")
+    try:
+        bounds = tuple(
+            _finite_float(value, name=f"bounds_m[{index}]")
+            for index, value in enumerate(region["bounds_m"])  # type: ignore[index]
+        )
+    except (KeyError, TypeError, ValueError) as exc:
+        raise ValueError("production region bounds_m must contain four numbers") from exc
+    if len(bounds) != 4:
+        raise ValueError("production region bounds_m must contain four numbers")
+    x_min, y_min, x_max, y_max = bounds
+    if not x_min < x_max or not y_min < y_max:
+        raise ValueError("production region bounds must have positive area")
+    try:
+        x_values = tuple(
+            _finite_float(value, name=f"x_offsets_m[{index}]")
+            for index, value in enumerate(region["x_offsets_m"])  # type: ignore[index]
+        )
+        y_values = tuple(
+            _finite_float(value, name=f"y_offsets_m[{index}]")
+            for index, value in enumerate(region["y_offsets_m"])  # type: ignore[index]
+        )
+    except (KeyError, TypeError, ValueError) as exc:
+        raise ValueError("production region must declare measured x/y offsets") from exc
+    if (
+        len(x_values) < 3
+        or len(y_values) < 3
+        or len(x_values) != len(set(x_values))
+        or len(y_values) != len(set(y_values))
+        or x_values != tuple(sorted(x_values))
+        or y_values != tuple(sorted(y_values))
+        or x_values[0] != x_min
+        or x_values[-1] != x_max
+        or y_values[0] != y_min
+        or y_values[-1] != y_max
+        or 0.0 not in x_values
+        or 0.0 not in y_values
+    ):
+        raise ValueError("production region measured axes do not cover its bounds and default")
+    try:
+        tested_points = int(region["tested_points"])
+        tested_successes = int(region["tested_successes"])
+    except (KeyError, TypeError, ValueError) as exc:
+        raise ValueError("production region must declare tested point counts") from exc
+    if tested_points < 1 or not 0 <= tested_successes <= tested_points:
+        raise ValueError("production region tested point counts are invalid")
+    if tested_successes * 9 < tested_points * 8:
+        raise ValueError("production region success rate is below 8/9")
+
+    try:
+        anchors = tuple(
+            _offset_tuple(offset, name=f"source_anchor_offsets[{index}]")
+            for index, offset in enumerate(region["source_anchor_offsets"])  # type: ignore[index]
+        )
+        anchor_successes = int(region["source_anchor_successes"])
+        anchor_total = int(region["source_anchor_total"])
+    except (KeyError, TypeError, ValueError) as exc:
+        raise ValueError("production region must declare source anchors") from exc
+    if (
+        len(anchors) != 9
+        or len(set(anchors)) != 9
+        or anchor_total != 9
+        or not 0 <= anchor_successes <= anchor_total
+        or anchor_successes < 8
+        or any(
+            not x_min <= x_m <= x_max
+            or not y_min <= y_m <= y_max
+            or yaw_rad != 0.0
+            for x_m, y_m, yaw_rad in anchors
+        )
+    ):
+        raise ValueError("production region source anchors are invalid")
+
+
+def production_region_bounds(
+    region: Mapping[str, object],
+) -> tuple[float, float, float, float]:
+    """Return validated ``(x_min, y_min, x_max, y_max)`` bounds."""
+
+    validate_production_region(region)
+    values = tuple(
+        _finite_float(value, name=f"bounds_m[{index}]")
+        for index, value in enumerate(region["bounds_m"])  # type: ignore[index]
+    )
+    return values  # type: ignore[return-value]
+
+
+def production_source_anchor_offsets(
+    region: Mapping[str, object],
+) -> tuple[tuple[float, float, float], ...]:
+    """Return the validated 3x3 source anchors from a frozen region."""
+
+    validate_production_region(region)
+    return tuple(
+        _offset_tuple(offset, name=f"source_anchor_offsets[{index}]")
+        for index, offset in enumerate(region["source_anchor_offsets"])  # type: ignore[index]
+    )
+
+
+def sample_production_offsets(
+    region: Mapping[str, object], *, seed: int, count: int
+) -> tuple[tuple[float, float, float], ...]:
+    """Sample independent continuous XY targets inside the frozen region."""
+
+    if isinstance(seed, bool) or not isinstance(seed, int) or seed < 0:
+        raise ValueError("production target seed must be a non-negative integer")
+    if isinstance(count, bool) or not isinstance(count, int) or count < 1:
+        raise ValueError("production target count must be positive")
+    x_min, y_min, x_max, y_max = production_region_bounds(region)
+    generator = random.Random(seed)
+    return tuple(
+        (generator.uniform(x_min, x_max), generator.uniform(y_min, y_max), 0.0)
+        for _ in range(count)
+    )
+
+
 def freeze_production_region(
     profile: ResetProfile,
     success_by_offset: Mapping[tuple[float, float, float], bool],
@@ -511,7 +631,11 @@ __all__ = [
     "ResetSampler",
     "central_anchor_offsets",
     "freeze_production_region",
+    "production_region_bounds",
+    "production_source_anchor_offsets",
+    "sample_production_offsets",
     "select_source_anchors",
+    "validate_production_region",
     "make_reset_profile",
     "quaternion_wxyz_from_yaw",
     "validate_reset_offset",

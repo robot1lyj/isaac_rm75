@@ -49,10 +49,19 @@ def _load_report(path: Path) -> dict[str, object]:
     demo = demos[0]
     _require(isinstance(demo, dict), f"replay demo is not an object: {path}")
     _require(bool(demo.get("formal_success")), f"replay demo failed: {path}")
-    _require(float(demo.get("max_state_error", 1.0)) <= STATE_TOLERANCE,
-             f"replay state error exceeds gate: {path}")
-    _require(float(demo.get("max_velocity_error", 1.0)) <= VELOCITY_TOLERANCE,
-             f"replay velocity error exceeds gate: {path}")
+    physical_success_only = bool(report.get("physical_success_only"))
+    if physical_success_only:
+        _require(bool(report.get("replay_from_reset")),
+                 f"physical-success-only replay must start from reset: {path}")
+        _require(bool(report.get("preserve_reset_object_state")),
+                 f"physical-success-only replay must preserve reset object state: {path}")
+        _require(bool(report.get("reencode_targets")),
+                 f"physical-success-only replay must re-encode targets: {path}")
+    else:
+        _require(float(demo.get("max_state_error", 1.0)) <= STATE_TOLERANCE,
+                 f"replay state error exceeds gate: {path}")
+        _require(float(demo.get("max_velocity_error", 1.0)) <= VELOCITY_TOLERANCE,
+                 f"replay velocity error exceeds gate: {path}")
     return report
 
 
@@ -67,6 +76,11 @@ def main() -> int:
             demo["isolated_replay_report"] = str(sorted(args.input, key=lambda value: value.name)[index].resolve())
             demos.append(demo)
         first = reports[0]
+        physical_success_only = bool(first.get("physical_success_only"))
+        _require(
+            all(bool(report.get("physical_success_only")) == physical_success_only for report in reports),
+            "replay reports mix strict and physical-success-only modes",
+        )
         result = {
             "schema_version": 1,
             "stage": "mimic_replay",
@@ -82,6 +96,7 @@ def main() -> int:
             "preserve_reset_object_state": bool(first.get("preserve_reset_object_state")),
             "restore_recorded_reset_state": bool(first.get("restore_recorded_reset_state")),
             "reencode_targets": bool(first.get("reencode_targets")),
+            "physical_success_only": physical_success_only,
             "isolated_process_per_demo": True,
             "all_formal_success": True,
             "demos": demos,

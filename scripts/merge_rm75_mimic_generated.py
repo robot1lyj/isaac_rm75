@@ -109,6 +109,12 @@ def main() -> int:
         first_metadata = entries[0][2]
         first_api = first_metadata.get("official_api", {})
         _require(isinstance(first_api, dict), "first generated manifest lacks official_api")
+        production_region = first_metadata.get("production_region")
+        for _, _, metadata in entries[1:]:
+            _require(
+                metadata.get("production_region") == production_region,
+                "generated parts do not share one production region",
+            )
         offsets: list[dict[str, float]] = []
         demos: list[dict[str, object]] = []
         attempts = successes = failures = 0
@@ -141,6 +147,15 @@ def main() -> int:
         _require(attempts == successes + failures,
                  f"generated counters do not balance: {attempts} != {successes}+{failures}")
         _require(len(offsets) == 10, f"generated offsets are incomplete: {len(offsets)}")
+        if production_region is not None:
+            unique_targets = {
+                (round(value["x_m"], 9), round(value["y_m"], 9))
+                for value in offsets
+            }
+            _require(
+                len(unique_targets) >= 5,
+                f"generated targets cover only {len(unique_targets)} XY positions",
+            )
         fixed_index = fixed_indices[0] if all(
             value == fixed_indices[0] for value in fixed_indices
         ) else None
@@ -161,6 +176,10 @@ def main() -> int:
             "generation_guarantee": bool(first_metadata.get("generation_guarantee")),
             "max_num_failures": first_metadata.get("max_num_failures"),
             "official_api": first_api,
+            "production_manifest": first_metadata.get("production_manifest"),
+            "production_region": production_region,
+            "target_reset_seed": first_metadata.get("target_reset_seed"),
+            "target_reset_sampling": first_metadata.get("target_reset_sampling"),
             "counters": {
                 "successes": successes,
                 "failures": failures,

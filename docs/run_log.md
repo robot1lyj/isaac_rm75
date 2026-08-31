@@ -2,6 +2,24 @@
 
 当前文件只保留本机 4060 Ti 主线的有效验证。旧阶段的精确记录由 Git 历史追溯。
 
+## 2026-08-31：D2B scripted source→annotation→Mimic 1→10 完整链路
+
+- 命令：`ACCEPT_EULA=Y PRIVACY_CONSENT=Y RM75_MIMIC_OUTPUT_TAG=d2b
+  RM75_MIMIC_TARGET_SEED=30260830 ./scripts/run_rm75_mimicgen_pipeline.sh all --resume`；使用
+  `fasim-isaac:5.1.0-rm75-lab232`、ubuntu、单环境和本机 RTX 4060 Ti，D2A manifest 没有重扫。
+- source-one/source-ten 使用冻结的 `[-15,+15]×[-15,0] mm` region 内 9 个 anchors，成功分别为
+  `1/1`、`10/10`；annotation `10/10`，canonical datagen fields 均为对应 episode 长度的
+  finite `[T,4,4]`。
+- Mimic-one `1` 条成功、`2` 次尝试、`1` 次失败；Mimic-ten `10` 条成功、`24` 次尝试、
+  `14` 次失败。十个 target XY 均为连续采样且互不相同，manifest 保留每条 seed、selected source、
+  target/reset offset 和计数。
+- 生成 replay 从各自 reset 重新执行，正式 physical success 为 `10/10`。由于官方生成 target
+  action 经 stateful IK/contact dynamics 后不保证逐状态重现，generated replay 使用显式
+  `physical_success_only`，仍强制 formal success；source replay 继续使用严格 state/velocity gate。
+- `pipeline_generated_one_d2b` 的 scene/global/wrist 真实像素已通过；`all --resume` 的 host
+  validator 最终返回 `RM75_MIMIC_PIPELINE_STAGE_OK stage=verify-all`。D2B 仍是 scripted provenance，
+  不能写成 VR-source 或 L2。
+
 ## 2026-08-31：D2A-F 冻结器修正与现有 manifest 重算
 
 - 命令：`python3 scripts/scan_rm75_reset_region.py --select-only --manifest-file

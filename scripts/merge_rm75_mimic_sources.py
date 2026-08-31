@@ -101,6 +101,17 @@ def main() -> int:
         # manifest becomes resumable.
         summaries = validate_dataset(args.output_file, stage="source", expected_demos=10)
         first_metadata = entries[0][2]
+        production_region = first_metadata.get("production_region")
+        source_anchor_offsets = first_metadata.get("source_anchor_offsets")
+        for _, _, metadata in entries[1:]:
+            _require(
+                metadata.get("production_region") == production_region,
+                "source parts do not share one production region",
+            )
+            _require(
+                metadata.get("source_anchor_offsets") == source_anchor_offsets,
+                "source parts do not share one source-anchor set",
+            )
         demos: list[dict[str, object]] = []
         offsets: list[dict[str, float]] = []
         total_attempts = 0
@@ -137,8 +148,15 @@ def main() -> int:
             "attempt_limit": first_metadata.get("attempt_limit", 30),
             "settle_steps": first_metadata.get("settle_steps"),
             "post_settle_object_reset": bool(first_metadata.get("post_settle_object_reset")),
-            "object_randomization": True,
+            "object_randomization": first_metadata.get("object_randomization", False),
             "isolated_process_per_demo": True,
+            "production_manifest": first_metadata.get("production_manifest"),
+            "production_region": production_region,
+            "source_anchor_offsets": source_anchor_offsets,
+            "source_anchor_successes": first_metadata.get("source_anchor_successes"),
+            "reset_sampling": "frozen_source_anchors"
+            if production_region is not None
+            else "legacy_sequence",
             "reset_object_offsets": offsets,
             "script_config": first_metadata.get("script_config", {}),
             "demos": demos,

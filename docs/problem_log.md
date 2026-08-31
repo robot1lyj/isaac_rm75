@@ -2,6 +2,25 @@
 
 本文只保留会影响 4060 Ti VR 采集和后续 Mimic 的问题。旧环境事故由 Git 历史追溯。
 
+## MIMIC-20260831-01 D2B 生成回放 reset 选择与像素门禁
+
+- 状态：已修复并通过 D2B；残留的渲染器问题不影响 state-only 批量，D2C 通过专用视频门禁处理。
+- 症状：对合并的十条 generated HDF5 使用 `--demo-name demo_N` 单独回放时，旧实现按筛选后
+  列表的局部 `index=0` 取 reset offset；`demo_1` 可能误用 `demo_0` 的物体位置，`demo_2`
+  曾因此在正式 physical success 末端失败。
+- 根因与修复：回放器改为按 manifest 中的 episode name 建立 `demo_N → reset_offset` 映射；
+  重新按正确 target 位置回放后 generated `10/10` formal success。旧报告保留在
+  `outputs/datasets/rm75_mimic/pipeline_generated_ten_d2b_parts_replay/` 的
+  `*.stale-before-reset-map.json`，未作为验收输入。
+- 另一个现象：generated replay 的 canonical target 经 stateful IK/contact dynamics 后不保证与
+  录制的 states 逐元素一致，但可保持正式抓取 success。新增的 `physical_success_only` 只对
+  generated replay 显式开放，仍要求从 reset、保留 reset object state、重编码 canonical targets
+  和 formal success；source replay 仍严格比较 state/velocity。
+- 在批量 generated-ten replay 的结束像素采集上，Isaac Sim 5.1 Replicator 偶发报告
+  `datawindow_overscan_* is None`。因此 D2B 的 generated-one 负责 scene/global/wrist 像素门禁，
+  generated-ten 只做逐 demo physical replay；D2C 按计划用两个独立 target 视频完成视觉门禁，
+  不把失败的渲染读取伪装成有效像素。
+
 ## MIMIC-20260831-06 D2A 冻结器错误使用中心锚点前置门禁
 
 - 状态：已修复；50 个物理点有效，D2A-F 已从现有 manifest 完成冻结重算。

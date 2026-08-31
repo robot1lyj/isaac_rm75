@@ -249,6 +249,37 @@ python3 scripts/scan_rm75_reset_region.py \
   --select-only --manifest-file outputs/datasets/rm75_mimic/d2a_reset_scan.json
 ```
 
+D2B 当前 scripted fallback 使用已冻结的 production region 完成 source→annotation→Mimic
+1→10；它是多位置工程验证，不是 `vr_teleop` 数据采集：
+
+```bash
+cd /storage1t/isaac_sim
+export ACCEPT_EULA=Y PRIVACY_CONSENT=Y
+export RM75_MIMIC_OUTPUT_TAG=d2b
+export RM75_MIMIC_TARGET_SEED=30260830
+./scripts/run_rm75_mimicgen_pipeline.sh all --resume
+```
+
+该命令固定使用 D2A 的 `[-15,+15] mm × [-15,0] mm` region 和 `9/9` source anchors；source
+与 annotation 各为 10 条成功，Mimic-one 为 `1` 条（`2` 次尝试、`1` 次失败），Mimic-ten 为
+`10` 条（`24` 次尝试、`14` 次失败），10 个 target XY 均为连续采样且互不相同。生成回放从
+各自 reset 重新执行并要求 formal physical success；generated replay 的 stateful IK 状态不
+要求逐元素复现，因此入口使用显式 `--physical-success-only`，source replay 仍为严格状态/速度
+门禁。`all --resume` 最后执行 host `verify-all`，不覆盖已有产物。
+
+主要 D2B 产物（均在 `outputs/`，不进 Git）：
+
+```text
+outputs/datasets/rm75_mimic/pipeline_source_one_d2b.hdf5(.json/.replay.json)
+outputs/datasets/rm75_mimic/pipeline_source_ten_d2b.hdf5(.json/.replay.json)
+outputs/datasets/rm75_mimic/pipeline_annotated_ten_d2b.hdf5(.json)
+outputs/datasets/rm75_mimic/pipeline_generated_one_d2b.hdf5(.json/.replay.json)
+outputs/datasets/rm75_mimic/pipeline_generated_ten_d2b.hdf5(.json/.replay.json)
+```
+
+`pipeline_generated_one_d2b.replay.json` 负责已通过的 scene/global/wrist 真实像素门禁；D2C
+再对两个不同 target 录制视频。D2B 全部仍标记 `source_kind=scripted`，不能写成 VR source 或 L2。
+
 Recorder A/B 与正式 HDF5 重开门禁：
 
 ```bash
@@ -356,9 +387,10 @@ outputs/datasets/rm75_mimic/pipeline_generated_ten_s5c.hdf5(.json/.replay.json)
 ```
 
 主验证入口为 `python3 scripts/validate_rm75_mimic_pipeline.py --stage all ...`，并由上述
-`verify-all` 检查 HDF5 重开、canonical datagen fields、官方 API provenance、reset-only
-包络、逐 demo replay 和误差门槛。当前该入口仍属于结构/物理 smoke validator；它尚不检查
-被选 source→target 的实际非恒等变换、十条分布多样性或独立 global camera。
+`verify-all` 检查 HDF5 重开、canonical datagen fields、官方 API provenance、冻结 region、
+source anchor、连续 target 覆盖、逐 demo replay 和对应误差/physical-success 门槛。D2B 已通过
+10 个不同 target XY；generated-one 的真实 scene/global/wrist 像素负责单条视觉证据，D2C 再补
+两个不同 target 的视频。该路径仍是 scripted fallback，不能替代 VR source。
 
 `replay_rm75_mimic_dataset.py` 支持对单条回放附加：
 

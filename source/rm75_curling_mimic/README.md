@@ -20,7 +20,8 @@
 `scripts/scan_rm75_reset_region.py`；它只用于物理可达性和数据链路预检，结果必须保持
 `source_kind=scripted`。当前 50 点扫描已完成，D2A-F 已从现有 manifest 删除错误的中心 3×3
 前置门禁并冻结最大连续合格矩形 `[-15,+15]×[-15,0] mm`（区域 `14/15`、source anchors
-`9/9`）；下一步为 D2B，脚本结果不能写成 `vr_teleop`。
+`9/9`）；D2B 已完成 source/annotation/Mimic 1→10、10/10 physical replay 和 host 验收，下一步
+为 D2C 100 条批量。脚本结果不能写成 `vr_teleop`。
 
 最后一个也是唯一一个子任务将 `subtask_term_signal` 设为 `None`。它的终点就是成功
 episode 的终点，不需要人为添加一个用于切段的尾部信号；环境仍必须在

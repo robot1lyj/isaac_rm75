@@ -10,9 +10,9 @@
 - 速度 IK 回退基线为 `f732842`，数学核提交为 `fd844f3`。唯一 runtime 已由速度 IK 接管并
   通过静止、下行、35 s 持位、B reset 和同一 VRP1 前 50 s 原速回放；scale=2 最终门禁
   全局滞后约 `50 ms`、方向一致率 `95.4%`。Recorder A/B 与 HDF5 重开门禁也已通过；
-  真人 Quest 暂不可用；S5A 已跑通脚本源→PhysX/Recorder→官方 annotation/DataGenerator→
-  回放的工程 smoke，且脚本数据不冒充真人数据。2026-08-31 审计确认 `s5c` 十条 generated
-  同 reset、仅 3 个唯一 action，global 也是 scene 副本，故增强有效性和完整视觉验收未通过。
+  真人 Quest 暂不可用；D2B 已用 scripted source 跑通冻结 region 下 source/annotation/Mimic 1→10、
+  10/10 physical replay 和 host verify-all，脚本数据不冒充真人数据。generated-one 的
+  scene/global/wrist 像素已通过；D2C 100 条与视频、D3B 真人 Quest 仍未完成。
 - 唯一运行基准：RTX 4060 Ti 8 GB，本机仓库 `/storage1t/isaac_sim`，镜像
   `fasim-isaac:5.1.0-rm75-lab232`。
 - 当前显存证据：单环境、state-only、headless manager 的采样峰值约 4,617 MiB；这不等于
@@ -54,7 +54,7 @@
   重开和移动回放门禁。
 - D1 的 9 点 reset-only 已通过，最大请求位置/旋转误差 `0.720 mm/0.691 mrad`。D2A-F 已从
   50 点 manifest 修正并冻结 production region：`[-15,+15]×[-15,0] mm`、区域 `14/15`、
-  boundary-covering anchors `9/9`；未重扫物理点。下一步 D2B，D3B 真人 Quest 仍是硬边界，
+  boundary-covering anchors `9/9`；D2B 已完成，下一步 D2C。D3B 真人 Quest 仍是硬边界，
   scripted/synthetic 不得冒充 `vr_teleop`。
 
 ## 硬边界

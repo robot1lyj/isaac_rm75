@@ -324,6 +324,11 @@ def main() -> int:
                 "datagen_info_pool": "DataGenInfoPool",
                 "auto": True,
             },
+            "production_manifest": source_metadata.get("production_manifest"),
+            "production_region": source_metadata.get("production_region"),
+            "source_anchor_offsets": source_metadata.get("source_anchor_offsets", []),
+            "source_anchor_successes": source_metadata.get("source_anchor_successes"),
+            "reset_sampling": source_metadata.get("reset_sampling"),
             "reset_object_offsets": [
                 demo["reset_offset"]
                 for demo in source_metadata.get("demos", [])
