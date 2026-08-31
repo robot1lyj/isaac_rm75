@@ -23,7 +23,7 @@ ROS 2 节点与 Isaac 使用同一 `fasim-isaac:5.1.0-rm75-lab232` 容器。
 - S5A scripted source、正式 success、官方 annotation/DataGenerator 和逐 demo 回放工程 smoke
   已通过；D1/D2A-F/D2B/D2C 与 P0 batch gate 已完成。P1 修复 VR production reset/Recorder，P2
   已让 live manifest 写入 `vr_teleop` demo/reset/seed 映射并让 annotation/generation/validator
-  传播 source kind；D3B/L2 仍必须使用真实 Quest/VR source，RGB 后置。
+  传播 source kind；P5 只做有调用证据的交付清理、必要注释和文档收敛，不能借机重构核心链路；D3B/L2 仍必须使用真实 Quest/VR source，RGB 后置。
 - 旧水果任务不得恢复为当前实现。
 
 ## 放行门禁

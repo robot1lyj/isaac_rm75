@@ -12,7 +12,7 @@
   全局滞后约 `50 ms`、方向一致率 `95.4%`。D2B scripted 1→10、D2C 100 条和视频 batch gate
   已通过；100 条共 191 attempts、100 个不同 XY，抽样 physical replay `9/10`。P1 已修复
   VR production reset 的 D2A 9 anchors 和 5-term Recorder target 回归；P2 已让 live manifest
-  写入 `vr_teleop` demo/reset/seed 映射并让下游按 source kind 传播；P3 三个一键入口和 P4 编号文档已完成，当前停在需要真人 Quest 的 D3B/P5。
+  写入 `vr_teleop` demo/reset/seed 映射并让下游按 source kind 传播；P3 三个一键入口和 P4 编号文档已完成。当前进入 P5 交付减肥：先列调用/输出去留清单，再清理冗余、补必要注释和收敛文档；真人 Quest D3B/L2 仍是现场硬边界。
 - 唯一运行基准：RTX 4060 Ti 8 GB，本机仓库 `/storage1t/isaac_sim`，镜像
   `fasim-isaac:5.1.0-rm75-lab232`。
 - 当前显存证据：单环境、state-only、headless manager 的采样峰值约 4,617 MiB；这不等于
@@ -65,7 +65,7 @@
 - `outputs/`、`.cache/`、数据集和权重不提交。
 - 腕部相机保持固定外参，不按冰壶动态 look-at；视觉验收必须看真实像素。
 - 旧水果任务和旧入口不恢复；历史只通过 Git 追溯。
-- 稳定参数和命令只在 `PROJECT_SETUP.md` 维护；编号计划入口是 `docs/core/README.md`。
+- 稳定参数和命令只在 `PROJECT_SETUP.md` 维护；编号用户文档入口是 `docs/core/README.md`，唯一活动计划为 `docs/plans/2026-08-30-rm75-scripted-mimicgen-full-pipeline.md`。
 
 ## 完成、提交与写回
 
