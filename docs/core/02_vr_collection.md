@@ -1,24 +1,22 @@
 # 02 Quest 遥操作采集
 
-Quest 遥操作是本项目的主要示教数据来源。Quest Browser 通过 WebXR（浏览器访问头显和手柄
-追踪的标准接口）读取右手柄，再经 WebSocket（浏览器与主机之间的持续双向连接）把输入发送
-给 Isaac Lab。采集运行时使用 Recorder 同步记录每个控制步，并输出 HDF5 数据文件及配套的
-JSON manifest（记录来源、reset 位置、随机种子和文件映射的清单）。
+Quest 遥操作是主要示教数据来源。Quest Browser 通过 WebXR 读取右手柄，经 WebSocket 把输入
+发送给 Isaac Lab。采集运行时用 Recorder 同步记录每个控制步，并输出 HDF5 数据文件及 JSON
+manifest。
 
-只有 Quest 会话经 Recorder 成功导出的数据可标记为 `source_kind=vr_teleop`。自动接口测试
-产生的数据标记为 `runtime_reset_gate`，自动轨迹数据标记为 `scripted`，不得修改为 Quest
-来源。
+只有 Quest 会话经 Recorder 导出的数据可以标记为 `source_kind=vr_teleop`。自动接口测试使用
+`runtime_reset_gate`，自动轨迹使用 `scripted`；不要把这两类数据改成 Quest 来源。
 
 ## 1. 准备网络和主机 IP
 
-Quest 与运行 Isaac Sim 的计算机必须接入同一局域网。主机执行：
+Quest 和运行 Isaac Sim 的计算机需要接入同一局域网。主机执行：
 
 ```bash
 ip -4 route get 1.1.1.1
 ```
 
-使用输出中 `src` 后的地址，例如 `192.168.1.23`。不要使用 `127.0.0.1`、Docker 网桥地址、
-VPN 地址或不属于 Quest 当前网络的地址。下文用 `192.168.1.23` 表示主机局域网 IP。
+取输出中 `src` 后的地址，例如 `192.168.1.23`。不要使用 `127.0.0.1`、Docker 网桥地址、
+VPN 地址或不属于 Quest 当前网络的地址。以下示例用 `192.168.1.23` 表示主机局域网 IP。
 
 若主机启用了防火墙，应允许 Quest 访问 TCP `8080` 和 `8443`。其中 `8080` 提供控制网页，
 `8443` 接收手柄 WebSocket 数据。可先检查：
@@ -39,8 +37,8 @@ export RM75_QUEST_HOST=192.168.1.23
 ./scripts/run_rm75_vr_collection.sh --tag quest_001
 ```
 
-`RM75_QUEST_HOST` 必须填写上一步取得的主机局域网 IP。`--tag` 是本次产物名称的一部分，
-只允许字母、数字、下划线和连字符；每次采集使用新 tag，入口不会覆盖既有文件。
+`RM75_QUEST_HOST` 填写上一步取得的主机局域网 IP。`--tag` 是本次产物名称的一部分，
+tag 只能包含字母、数字、下划线和连字符；每次采集使用新 tag，入口不会覆盖既有文件。
 
 等待终端出现：
 
@@ -50,10 +48,9 @@ Quest Browser: http://192.168.1.23:8080
 Quest WebSocket: ws-direct://192.168.1.23:8443
 ```
 
-入口会加载 `scenes/rm75_curling_runtime.usda`，并读取生产 reset 配置
-`assets/rm75_curling/d2a_reset_scan.json`。其中 `D2A` 是本项目内部的历史阶段编号，含义是
-“reset 区域扫描与冻结”：扫描可达位置并固定为后续 reset 使用的配置。它不是 Isaac Sim 或
-Mimic 的标准术语，也不是使用者需要执行的阶段。该文件提供 9 个已确认可达的冰壶位置。
+入口会加载 `scenes/rm75_curling_runtime.usda`，并读取 reset 配置
+`assets/rm75_curling/d2a_reset_scan.json`。`D2A` 是项目内部对“reset 区域扫描与冻结”阶段的
+编号，文件记录了 9 个可达的冰壶位置。D2A 不是运行步骤。
 
 采集期间保持此终端运行，不要并行启动 Mink、目标合并器、轨迹适配器或其他关节写入程序。
 完整启动参数见：
@@ -64,7 +61,7 @@ Mimic 的标准术语，也不是使用者需要执行的阶段。该文件提�
 
 ## 3. 在 Quest Browser 中授权 HTTP 开发地址
 
-本项目当前在受控局域网内使用 HTTP 提供控制页。WebXR 要求页面属于安全来源；仅能打开
+控制页在受控局域网内通过 HTTP 提供。WebXR 要求页面属于安全来源；仅能打开
 `http://192.168.1.23:8080` 并不代表 WebXR 已获授权。直接通过局域网 IP 使用时，在 Quest
 Browser 中执行以下一次性设置：
 
@@ -78,11 +75,11 @@ Browser 中执行以下一次性设置：
    “允许”。如果以前选择过“阻止”，在地址栏的网站信息或权限设置中清除该站点权限，再
    重新打开页面。
 
-该 Chromium 开发选项只应用于可信的隔离局域网和精确地址。采集结束后应恢复为 Disabled；
-若主机 IP 改变，必须同步更新该地址。Meta 的常规 WebXR 部署建议使用 HTTPS，本项目的 HTTP
+该 Chromium 开发选项只用于可信的隔离局域网和精确地址。采集结束后恢复为 Disabled；
+若主机 IP 改变，需同步更新该地址。Meta 的常规 WebXR 部署建议使用 HTTPS，项目的 HTTP
 信任仅用于本地仿真采集。
 
-页面“实时日志”必须同时出现以下两项，才能继续：
+继续前，页面“实时日志”应同时出现以下两项：
 
 ```text
 安全上下文=是 navigator.xr=是
@@ -109,34 +106,34 @@ adb reverse tcp:8443 tcp:8443
 ws-direct://192.168.1.23:8443
 ```
 
-若自动值不是当前主机 IP，手动改为上面的格式。`ws-direct://` 是本项目用于选择直接
+若自动值不是主机 IP，手动改为上面的格式。`ws-direct://` 是页面用于选择直接
 WebSocket 模式的页面前缀，不能填写 `http://`、`ws://` 或容器 IP。
 
 按以下顺序操作：
 
 1. 点击“连接”，等待状态变为“已连接”，实时日志显示“Direct WebSocket 已打开”。
-2. 选择“单臂（右）”。当前 RM75 采集只使用 Quest 右手柄。
+2. 选择“单臂（右）”。RM75 采集使用 Quest 右手柄。
 3. 面向希望的机器人 `+X` 方向，点击“开启手柄追踪”。
 4. 在浏览器权限提示中选择“允许”，等待日志显示“VR 会话已建立”和
    “已标定朝向：进入 VR 时的头部前方 = 机器人 +X”。
-5. 等待主机日志显示当前 reset 已完成，先松开右 Grip，再按住 Grip 建立末端锚点并开始
-   当前 episode。
+5. 等待主机日志显示 reset 已完成，先松开右 Grip，再按住 Grip 建立末端锚点并开始
+   episode。
 
-页面能打开只说明 HTTP 正常；“已连接”只说明 WebSocket 正常；必须再看到 WebXR 支持、
-VR 会话建立和朝向标定，手柄位姿才会进入采集运行时。
+页面打开、WebSocket 已连接、WebXR 会话建立和朝向标定分别对应独立环节；全部正常后，手柄
+位姿才会进入采集运行时。
 
 ## 5. 右手柄操作
 
 | Quest 操作 | 系统行为 |
 | --- | --- |
 | 进入 XR | 以头部水平方向标定机器人 `+X` |
-| 首次按下右 Grip | 建立末端锚点并开始当前 episode |
+| 首次按下右 Grip | 建立末端锚点并开始 episode |
 | 松开右 Grip | 暂停增量运动，继续记录同步保持步，不执行 reset |
 | 右 Trigger | 控制 OmniPicker 闭合量 |
-| 右 A | 保存当前 episode；写盘并重新打开文件确认成功后执行 reset |
-| 右 B | 放弃当前 episode 并执行 reset，不增加 HDF5 中的 demo 数量 |
+| 右 A | 保存 episode；写盘并重新打开文件确认成功后执行 reset |
+| 右 B | 放弃 episode 并执行 reset，不增加 HDF5 中的 demo 数量 |
 
-每次 reset 后都必须先松开、再按下 Grip。输入中断超过 `0.25 s` 时，运行时暂停控制并锁存
+每次 reset 后先松开、再按下 Grip。输入中断超过 `0.25 s` 时，运行时暂停控制并锁存
 最后一个末端目标，不自动 reset。任务成功信号只用于数据质量记录，不自动保存 episode。
 
 按 A 后，等待主机运行日志出现 `RM75_COLLECTION_EXPORT_OK` 和新的

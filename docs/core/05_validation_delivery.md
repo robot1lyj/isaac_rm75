@@ -1,11 +1,11 @@
-# 05 验证与交付标准
+# 05 验证与交付
 
-验证依据为落盘后的 HDF5、manifest、回放报告、视频和真实渲染像素。内存状态、USD Prim
+检查以落盘后的 HDF5、manifest、回放报告、视频和真实渲染像素为准。内存状态、USD Prim
 层级或自动接口测试不能替代 Quest 遥操作数据。
 
-## 1. 工程验证
+## 1. 工程检查
 
-| 项目 | 完成标准 |
+| 项目 | 检查内容 |
 | --- | --- |
 | 场景与资产 | USD 依赖可解析，reset 和双相机契约通过 |
 | 自动轨迹数据 | 100 条数据，至少 20 个不同目标位置 |
@@ -13,7 +13,7 @@
 | 视频 | 两个不同目标位置的全局视角视频和报告 |
 | VR 软件接口 | 60 Hz 采集、A/B、reset、来源校验 |
 
-最小代码和资产验证：
+代码和资产检查：
 
 ```bash
 cd /storage1t/isaac_sim
@@ -30,7 +30,7 @@ git diff --check
 
 已有批量数据只进行只读校验，不因文档或注释修改重新生成 100 条数据。
 
-## 2. Quest 数据验证
+## 2. Quest 数据检查
 
 - 至少 10 条成功 `source_kind=vr_teleop` source，覆盖至少 5 个 reset 位置；
 - manifest 与 HDF5 demo、reset 样本、偏移和随机种子一一对应；
@@ -41,9 +41,9 @@ git diff --check
 - 全局视角同时显示 Scout、RM75、OmniPicker、黄色手柄和任务区域，腕部视角无无效帧、
   遮挡、近裁剪或异常滚转。
 
-完成以上项目后，方可声明 Quest 遥操作到 Mimic 数据生成全流程通过。
+这组检查用于确认 Quest 遥操作到 Mimic 数据生成的完整链路。
 
-## 3. 仓库交付检查
+## 3. 仓库文件检查
 
 - Git 提交中不包含 `outputs/`、`.cache/`、HDF5、MP4、权重和镜像归档；
 - 数据来源字段与实际采集方式一致，不修改成功标记或回放报告；
@@ -51,7 +51,7 @@ git diff --check
 - 镜像归档通过 SHA-256 和 zstd 完整性校验；
 - 新机器可加载镜像、克隆固定提交并完成最小验证。
 
-实际运行结果见 [`run_log.md`](../run_log.md)，风险和防复发约束见
+实际运行结果见 [`run_log.md`](../run_log.md)，问题记录见
 [`problem_log.md`](../problem_log.md)，镜像交接见
 [`07_image_delivery.md`](07_image_delivery.md)。
 

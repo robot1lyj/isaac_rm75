@@ -3,8 +3,7 @@
 交接内容由 GitHub 项目代码和 Docker 镜像归档组成。数据集、视频、缓存、运行日志和权重不
 属于代码交付；如需移交，应使用独立的数据交付流程。
 
-本文中的 Docker 镜像是包含 Isaac Sim 运行环境的可加载软件包；`x86_64` 表示常见的英特尔或
-AMD 64 位主机架构；zstd 是压缩工具；SHA-256 是用于确认文件未损坏的校验摘要。
+Docker 镜像归档包含 Isaac Sim 运行环境，代码和运行数据单独交付。
 
 ## 1. 固定信息
 
@@ -13,7 +12,7 @@ Git 仓库：git@github.com:robot1lyj/isaac_rm75.git
 分支：main
 镜像标签：fasim-isaac:5.1.0-rm75-lab232
 镜像平台：linux/amd64
-已验证 GPU：RTX 4060 Ti 8 GB
+运行基准 GPU：RTX 4060 Ti 8 GB
 ```
 
 镜像包含 Isaac Sim、Omniverse Kit 及相关组件，应仅通过受控存储或受控网络传输。交付方与
@@ -73,7 +72,7 @@ zstd -dc fasim-isaac_5.1.0-rm75-lab232_linux-amd64.tar.zst \
 docker image inspect fasim-isaac:5.1.0-rm75-lab232
 ```
 
-必须使用 `docker image save/load`，以保留镜像层和标签；不得使用
+请使用 `docker image save/load` 保留镜像层和标签，不要用
 `docker export/import` 替代。
 
 ## 5. 拉取项目

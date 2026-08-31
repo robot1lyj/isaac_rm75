@@ -9,11 +9,11 @@
 | `rm75_mink_ik` | Mink differential IK 的 ROS 2 参数和节点入口 |
 | `rm75_ros2_control` | 标准 JointTrajectory、目标合并和仿真控制边界配置 |
 
-派生镜像通过 Jazzy 构建阶段编译工作区，并将 `/opt/ros/jazzy` 与合并安装目录复制到最终
-Isaac Sim 容器。当前镜像已包含 `isaac_vr`、`rm75_mink_ik` 运行节点和相关 Python 依赖。
+派生镜像在 Jazzy 构建阶段编译工作区，并将 `/opt/ros/jazzy` 与合并安装目录复制到最终
+Isaac Sim 容器。镜像包含 `isaac_vr`、`rm75_mink_ik` 运行节点和相关 Python 依赖。
 
-正式数据采集只启动 `isaac_vr` 映射功能，由 Isaac Lab 环境独占机器人写入。Mink、目标
-合并器和 trajectory backend 仅用于普通控制诊断，不得与正式采集运行时并发。
+Quest 数据采集只启动 `isaac_vr` 映射功能，由 Isaac Lab 环境写入机器人状态。Mink、目标
+合并器和 trajectory backend 仅用于普通控制诊断，不要与 Quest 采集运行时同时启动。
 
 关键配置：
 

@@ -32,14 +32,14 @@ Quest 在线目标和采集事件，不作为 Mimic 内部数据总线。
 
 ## Reset 与来源约束
 
-生产 reset 配置（记录冰壶初始位置及可达范围的 JSON 文件）位于
-`assets/rm75_curling/d2a_reset_scan.json`。其中 `D2A` 是本项目内部的历史阶段编号，含义是
-“reset 区域扫描与冻结”；文件名中的 `d2a` 为兼容既有脚本保留，不是使用者需要执行的阶段。
+reset 配置（记录冰壶初始位置及可达范围的 JSON 文件）位于
+`assets/rm75_curling/d2a_reset_scan.json`。其中 `D2A` 是项目内部对“reset 区域扫描与冻结”阶段的
+编号；文件名中的 `d2a` 为兼容既有脚本保留，不是运行步骤。
 该配置包含 9 个已验证锚点，区域为 `Δx=[-15,+15] mm`、
 `Δy=[-15,0] mm`。Quest 遥操作数据标记为 `vr_teleop`，自动轨迹数据标记
 为 `scripted`，自动 Recorder 接口测试标记为 `runtime_reset_gate`；三者不可互换。
 
-## 验证
+## 检查
 
 ```bash
 cd /storage1t/isaac_sim

@@ -37,7 +37,7 @@ python3 scripts/validate_rm75_mink_config.py
 python3 -m unittest discover -s tests -p 'test_rm75_mink_ik.py'
 ```
 
-正式 Quest 数据采集不经过 Mink；该节点只用于普通控制诊断。
+Quest 数据采集不经过 Mink；该节点只用于普通控制诊断。
 
 参考：[Mink Quickstart](https://kevinzakka.github.io/mink/tutorial/quickstart.html)、
 [Mink Inverse Kinematics API](https://kevinzakka.github.io/mink/api/inverse_kinematics.html)。

@@ -1,7 +1,7 @@
 # 04 Mimic 数据处理
 
-本流程接收已完成的 Quest 遥操作或自动轨迹 source，并执行官方标注、Mimic 扩增、物理回放、
-视频生成和批量检查。公共调度器为 `scripts/run_rm75_mimicgen_pipeline.sh`。
+本流程接收 Quest 遥操作或自动轨迹 source，执行标注、Mimic 扩增、物理回放、视频生成和批量
+检查。调度入口为 `scripts/run_rm75_mimicgen_pipeline.sh`。
 
 这里的 source 是输入的原始示教数据，target 是 Mimic 生成的新轨迹；`stage` 表示数据处理
 阶段，`source_kind` 表示实际采集方式。`datagen_info` 是 Isaac Lab 为 Mimic 轨迹生成保存的
@@ -15,7 +15,7 @@
 | 自动轨迹采集 | `run_rm75_scripted_to_mimic.sh` | `stage=scripted_source`、`source_kind=scripted` |
 
 入口在启动容器前检查 HDF5 数量、demo 名称、成功标记、reset 样本、偏移、随机种子和 manifest
-映射。缺少映射、来源不符或文件不完整时拒绝继续处理。
+映射。映射缺失、来源不符或文件不完整时会停止处理。
 
 ## 2. 处理顺序
 
@@ -45,14 +45,14 @@ Quest 遥操作数据入口：
   --tag scripted_001 --count 100 --resume
 ```
 
-官方 DataGenerator（Isaac Lab 的轨迹生成组件）负责对象相对变换、轨迹生成和成功导出。项目合并脚本只复制已通过校验的
-HDF5 group，不离线合成 action、state 或 `datagen_info`。
+官方 DataGenerator（Isaac Lab 的轨迹生成组件）负责对象相对变换、轨迹生成和成功导出。合并
+脚本只复制已通过检查的 HDF5 group，不离线合成 action、state 或 `datagen_info`。
 
 ## 3. 数据与回放契约
 
 - action、state、观测、末端目标和控制器状态在同一次 60 Hz `env.step()` 边界记录；
 - source 回放使用严格的状态与速度比较；
-- Mimic 生成数据从 reset 状态开始，并使用正式物理成功条件验证；
+- Mimic 生成数据从 reset 状态开始，并使用物理成功条件检查；
 - source 与 target 使用独立随机种子，target 在已验证 reset 区域内采样；
 - RGB 记录应在 state-only 数据链通过后逐级启用，不改变 episode 语义。
 

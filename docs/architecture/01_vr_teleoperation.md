@@ -4,10 +4,10 @@
 
 - `isaac_vr` 负责 Quest/WebXR 输入、坐标映射和 A/B 采集事件，不执行 IK 或写入机器人关节；
 - `rm75_mink_ik` 保持为独立诊断组件，便于复用和隔离故障；
-- 正式采集由 Isaac Lab 环境独占 reset、action、PhysX step 和 Recorder；
-- 协议沿用 84 字节 VRP1（本项目固定的 84 字节 VR 输入帧格式），在预留字节中记录右手 A/B 按下沿序号，
+- Quest 采集由 Isaac Lab 环境统一处理 reset、action、PhysX step 和 Recorder；
+- 协议沿用 84 字节 VRP1（项目使用的 84 字节 VR 输入帧格式），在预留字节中记录右手 A/B 按下沿序号，
   不传输证书或私钥；
-- 只接受最新 WebSocket 会话与最新输入帧，重连后必须重新执行 Grip 松开再按下。
+- 连接管理保留最新 WebSocket 会话和输入帧；重连后重新执行 Grip 松开再按下。
 
 OpenArm 复用范围见 `ros2_ws/src/isaac_vr/UPSTREAM.md`。
 
@@ -30,8 +30,8 @@ Quest Browser
 isaac_vr → Mink → target mux → target adapter → trajectory backend → PhysX
 ```
 
-两条链不得并发。正式采集进程每秒检查 ROS 图，发现外部目标或 `/joint_command` 写入者时
-停止运行。
+两条链不要同时运行。Quest 采集进程每秒检查 ROS 图；发现外部目标或 `/joint_command` 写入者
+时停止。
 
 ## 3. ROS 2 接口
 
@@ -60,8 +60,9 @@ isaac_vr → Mink → target mux → target adapter → trajectory backend → P
 - A/B 只发布采集请求，VR 节点不修改 USD、不判断任务成功、不写 HDF5；
 - B 事件后清除锚点，reset 完成且 Grip 重新武装后才能继续控制。
 
-七轴微分逆运动学（D-IK）以位置任务优先，并在零空间中执行姿态与 `work_ready` 正则。关节增量先完成有限值
-和软限位检查，再统一缩放，避免逐轴裁剪改变末端运动方向。
+七轴 D-IK（differential inverse kinematics，微分逆运动学）以位置任务优先，并在零空间中
+执行姿态与 `work_ready` 正则。关节增量先做有限值和软限位检查，再统一缩放，避免逐轴裁剪
+改变末端运动方向。
 
 ## 5. 关键文件
 

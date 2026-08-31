@@ -13,7 +13,7 @@ builtin_interfaces/Duration minimum_duration
 ```
 
 消息只描述目标，不绑定 Isaac、RealMan SDK 或 OpenArm。仿真兼容阶段可以由
-`sensor_msgs/msg/JointState` 转换；正式阶段由 `rm75_controller` 直接订阅它。
+`sensor_msgs/msg/JointState` 转换；Quest 采集之外的控制链由 `rm75_controller` 直接订阅它。
 
 构建验证（需要完整 ROS 2 环境）：
 

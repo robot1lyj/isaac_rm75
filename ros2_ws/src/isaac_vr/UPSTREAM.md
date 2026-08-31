@@ -1,8 +1,8 @@
-# OpenArm VR 上游复用与本项目派生边界
+# OpenArm VR 上游复用与派生边界
 
 来源仓库：`/home/lyj/openarm_ros2_docker`，提交
 `4aca8756fc7258b85449bbb1fbb6a8f81c8b9211`。Quest A/B 序号设计参考
-`/home/lyj/orin_VR`的 latest-only 按下沿实现，但本项目不复用其姿态切换或底盘语义。
+`/home/lyj/orin_VR` 的 latest-only 按下沿实现，但本包不复用其姿态切换或底盘语义。
 
 仍保持原样的范围：
 
@@ -15,7 +15,7 @@
 
 - `web/controller_stream.js`：Quest Touch `xr-standard` 右 A/B 按下沿；进入 XR 时用头部水平
   朝向消除 WebXR `local` reference space 的会话 yaw，再交给原增量 mapper；
-- `web/interface.js`：默认 WebSocket 主机跟随当前 HTTP 页面主机，避免复制旧机器 IP；
+- `web/interface.js`：默认 WebSocket 主机跟随 HTTP 页面主机，避免复制旧机器 IP；
 - `web/index.html`：显示进入 VR 时朝向机器人 `+X` 的标定说明；
 - `web/binary_protocol.js`：右手块 `+33/+34` 携带 A/B `uint8` 序号；
 - `include/openarm_vr/binary_protocol.hpp`、`src/binary_protocol.cpp`：解码序号；

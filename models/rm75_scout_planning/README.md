@@ -17,12 +17,12 @@
 - RM75 base 底部/安装面高度：`0.250238710 m`；
 - RM75 相对 Scout base frame 的安装偏移：`0.069208238 m`；
 - RM75 安装基座沿世界 `+X` 前移：`0.05 m`；
-- 当前 USD 的 `link7 → OmniPicker gripper_base` 固定偏移：`0.0735 m`。
+- USD 中 `link7 → OmniPicker gripper_base` 的固定偏移：`0.0735 m`。
 
-RM75 关节轴、前六个关节原点和关节限制来自当前 `Realman_RM75.usd`。当前 USD 的
+RM75 关节轴、前六个关节原点和关节限制来自 `Realman_RM75.usd`。该 USD 的
 `joint7` 原点是 `0.115 m`；RealMan 官方公开 Xacro 的默认 Link7 变体是 `0.144 m`。
-因此这份模型当前标记为 `usd_derived_pending_physical_calibration`，不能在校准前
-宣称和当前仿真 USD 完全一致。
+因此这份模型标记为 `usd_derived_pending_physical_calibration`，完成物理标定前不要将其
+视为与仿真 USD 完全一致。
 
 官方参考：
 
@@ -30,7 +30,7 @@ RM75 关节轴、前六个关节原点和关节限制来自当前 `Realman_RM75.
 - [RealMan rm_75.urdf.xacro](https://raw.githubusercontent.com/RealManRobot/ros2_rm_robot/humble/rm_description/urdf/rm_75.urdf.xacro)
 - [Mink collision avoidance limits](https://kevinzakka.github.io/mink/api/limits.html)
 
-## 当前边界
+## 使用边界
 
 1. 该 URDF 用于 Mink/FK/局部碰撞规避，不承载 USD 的灯光、材质、PhysX Drive 或 ROS
    Action Graph。

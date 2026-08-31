@@ -2,12 +2,11 @@
 
 ## 1. 产品用途
 
-本系统在固定 Scout Mini、RM75、OmniPicker、D405 和冰壶场景中采集手柄抓取示教，再通过
-Isaac Lab Mimic 扩增数据并执行物理回放和视频检查。第一阶段只要求机械臂夹住手柄并稳定
-保持。
+系统在固定 Scout Mini、RM75、OmniPicker、D405 和冰壶场景中采集手柄抓取示教，再通过
+Isaac Lab Mimic 扩增数据，并提供物理回放和视频检查工具。场景任务是夹住手柄并稳定保持。
 
-系统不控制 Scout 移动，不执行冰壶搬运，不连接真实机器人。已验证运行基准为 RTX 4060 Ti
-8 GB、Isaac Sim 5.1.0、Isaac Lab 2.3.2 和镜像
+系统不控制 Scout 移动，不执行冰壶搬运，不连接真实机器人。运行基准为 RTX 4060 Ti 8 GB、
+Isaac Sim 5.1.0、Isaac Lab 2.3.2 和镜像
 `fasim-isaac:5.1.0-rm75-lab232`。
 
 ## 2. 两条数据路径
@@ -23,10 +22,10 @@ Quest 遥操作
   → 相同的 Mimic 标注、扩增、回放和验证工具
 ```
 
-Quest 遥操作是项目的主要数据路径。自动轨迹采集用于确认软件和数据接口能够完整运行，不
-替代 Quest 数据。两条路径使用相同的场景初始化规则，来源字段不可更改或混用。
+Quest 遥操作是主要数据路径。自动轨迹采集用于检查软件和数据接口，不替代 Quest 数据。
+两条路径使用相同的场景初始化规则，来源字段不能混用。
 
-## 3. 使用顺序
+## 3. 使用流程
 
 1. 按 [`01_environment_setup.md`](01_environment_setup.md) 检查镜像、GPU、场景和相机。
 2. 使用 [`02_vr_collection.md`](02_vr_collection.md) 采集 Quest 数据，或使用
@@ -36,14 +35,13 @@ Quest 遥操作是项目的主要数据路径。自动轨迹采集用于确认�
 5. 发生异常时使用 [`06_troubleshooting.md`](06_troubleshooting.md)。
 6. 在新机器部署时使用 [`07_image_delivery.md`](07_image_delivery.md)。
 
-## 4. 完成条件
+## 4. 流程检查
 
-Quest 路径完成需要：至少 10 条成功 source，覆盖至少 5 个 reset 位置；抽取 3 条 source
-完成严格回放；随后完成 Mimic 1 条、10 条和 100 条扩增，并通过批量物理回放和两段视频
-检查。具体字段和数值要求见 [`05_validation_delivery.md`](05_validation_delivery.md)。
+Quest 数据路径的检查包括：至少 10 条成功 source、至少 5 个 reset 位置、3 条 source 回放、
+Mimic 1/10/100 条扩增、批量物理回放和两段视频。字段和数量要求见
+[`05_validation_delivery.md`](05_validation_delivery.md)。
 
-当前运行记录只写入 [`run_log.md`](../run_log.md)，不在用户入口文档中重复维护。问题和
-防复发约束见 [`problem_log.md`](../problem_log.md)。
+运行记录见 [`run_log.md`](../run_log.md)，问题记录见 [`problem_log.md`](../problem_log.md)。
 
 ## 官方依据
 

@@ -1,23 +1,23 @@
 # RM75 冰壶手柄仿真数据系统
 
-本项目在 Isaac Sim 中运行固定 Scout Mini、RM75、OmniPicker 和 D405 场景，用于采集冰壶
-手柄抓取示教，并通过 Isaac Lab Mimic 扩增数据。当前任务是机械臂接近手柄、闭合夹爪并
-稳定保持；不控制 Scout 底盘，不推动或搬运冰壶，不包含真实机器人控制后端。
+系统在 Isaac Sim 中运行固定的 Scout Mini、RM75、OmniPicker 和 D405 场景，用于采集冰壶
+手柄抓取示教，并通过 Isaac Lab Mimic 扩增数据。场景任务是接近手柄、闭合夹爪并保持稳定；
+不控制 Scout 底盘，不推动或搬运冰壶，也不包含真实机器人控制后端。
 
-## 项目内部标记
+## 数据来源标记
 
-| 内部标记 | 本项目中的含义 |
+| 标记 | 含义 |
 | --- | --- |
-| `source_kind` | 本项目清单中的数据来源字段，取值 `vr_teleop` 或 `scripted` |
-| `vr_teleop` | `source_kind` 的内部取值，表示数据来自 Quest 遥操作采集 |
-| `scripted` | `source_kind` 的内部取值，表示数据来自自动轨迹脚本 |
-| D2A | 本项目内部的历史阶段编号，含义为“reset 区域扫描与冻结”；不是外部标准术语，也不是用户要执行的步骤 |
+| `source_kind` | 清单中的数据来源字段，取值为 `vr_teleop` 或 `scripted` |
+| `vr_teleop` | `source_kind` 的取值，表示数据来自 Quest 遥操作 |
+| `scripted` | `source_kind` 的取值，表示数据来自自动轨迹脚本 |
+| `D2A` | 项目内部的历史编号，表示“reset 区域扫描与冻结”，不是运行命令或外部标准 |
 
 两种来源可以使用相同的 Mimic 工具，但来源标记不可互换。
 
 ## 1. 准备环境
 
-已验证配置如下：
+默认运行环境：
 
 | 项目 | 配置 |
 | --- | --- |
@@ -33,7 +33,7 @@
 
 ### 路径 A：Quest 遥操作采集
 
-该路径用于采集项目的主要示教数据。入口会同时启动 Isaac Lab 采集运行时和 VR 映射节点：
+该路径用于采集主要示教数据。入口会同时启动 Isaac Lab 采集运行时和 VR 映射节点：
 
 ```bash
 cd /storage1t/isaac_sim
@@ -41,7 +41,7 @@ export ACCEPT_EULA=Y
 ./scripts/run_rm75_vr_collection.sh --tag quest_001
 ```
 
-进入 Quest 页面后，右手 A 键保存当前 episode，B 键放弃当前 episode 并执行 reset。采集
+进入 Quest 页面后，右手 A 键保存 episode，B 键放弃 episode 并执行 reset。采集
 结束后，将生成的 HDF5 和 manifest 交给 Mimic：
 
 ```bash
@@ -71,14 +71,14 @@ export ACCEPT_EULA=Y
 ## 3. 输出位置
 
 数据集、manifest、回放报告、视频和截图统一写入 `outputs/`，运行缓存写入 `.cache/`。
-这两个目录以及 HDF5、MP4、权重和镜像归档均不进入 Git。
+Git 不包含这两个目录中的运行产物，也不包含 HDF5、MP4、权重和镜像归档。
 
 ## 4. 目录职责
 
 | 目录 | 内容 |
 | --- | --- |
-| `assets/rm75_curling/` | 正式场景、运行资产和生产 reset 配置 |
-| `scenes/` | 正式场景的运行覆盖层 |
+| `assets/rm75_curling/` | 场景、运行资产和 reset 配置 |
+| `scenes/` | 场景运行覆盖层 |
 | `source/rm75_curling_mimic/` | Isaac Lab 任务、Recorder 和 Mimic 适配 |
 | `control/` | 控制核心及 ROS 2 适配节点 |
 | `ros2_ws/` | Quest 输入、控制消息和 ROS 2 包源码 |
