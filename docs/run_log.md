@@ -22,6 +22,10 @@
 - C3 为三个公开入口、下层 pipeline、Recorder/collection/reset/Mimic recorder/replay/validator
   补充输入输出、A/B 原子边界、同一步写入、provenance、formal physical success、进程隔离和
   resume 契约注释；未改变运行逻辑，shell 语法和入口 help 均通过。
+- C4 将根 README 收敛为 VR 正式主线（采集→Mimic）与 scripted 辅助两段 Quick Start，core
+  用户编号固定为 `00～06`，维护者计划移出编号；`docs/README.md` 改为两级路由。
+  `PROJECT_SETUP.md` 从 452 行压缩为 172 行稳定参考，移除 S5 smoke、旧结果和重复底层教程。
+  Markdown 相对链接、入口路径、过期名称和文档预算检查均通过。
 
 ## 2026-08-31：P4 README 与编号文档收敛完成
 

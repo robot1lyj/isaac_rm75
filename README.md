@@ -10,7 +10,7 @@ RM75 夹住冰壶手柄并稳定保持；不驱动 Scout，不推动或抬起冰
 - 运行：容器内 `ubuntu`，项目只读挂载，`outputs/` 和 `.cache/` 单独可写；
 - 相机：global scene `720×640`，wrist/D405 `225×225`；验收必须查看真实像素。
 
-## Quick Start A：正式 VR
+## Quick Start A：正式 VR 主线（采集 → Mimic）
 
 真人 Quest 采集由一个入口启动 runtime 和 mapper：
 
@@ -21,7 +21,15 @@ export ACCEPT_EULA=Y
 ```
 
 A 保存 episode，B 放弃并 reset。只有真人 Recorder export 才能产生
-`source_kind=vr_teleop`；自动门禁不会冒充真人数据。
+`source_kind=vr_teleop`；自动门禁不会冒充真人数据。采集完成后，将同一对 source 文件交给
+共同 Mimic 下游：
+
+```bash
+./scripts/run_rm75_vr_to_mimic.sh \
+  --source outputs/datasets/rm75_vr_<tag>.hdf5 \
+  --manifest outputs/datasets/rm75_vr_<tag>.json \
+  --count 100 --resume
+```
 
 ## Quick Start B：scripted 辅助路径
 
@@ -35,20 +43,11 @@ export ACCEPT_EULA=Y
 
 该路径所有数据都标记 `source_kind=scripted`，用于工程验证和演示，不代表 VR 示教。
 
-真实 VR source 采集完成后，再使用：
-
-```bash
-./scripts/run_rm75_vr_to_mimic.sh \
-  --source outputs/datasets/rm75_vr_<tag>.hdf5 \
-  --manifest outputs/datasets/rm75_vr_<tag>.json \
-  --count 100 --resume
-```
-
 ## 当前完成度
 
-P0–P4 已完成：D2C scripted 100 条、demo_77/demo_69 视频和 batch gate、VR Recorder/reset
-接口、来源 provenance、三个一键入口及编号文档均已交付。D3B 真人 Quest source 和 D4
-真实 VR→Mimic 仍等待真人，当前不能宣称 L2 或“VR→Mimic 全流程完成”。
+P0–P4 已完成，P5 C0～C4 已完成：D2C scripted 100 条、VR Recorder/reset 接口、来源
+provenance、三个一键入口及收敛后的文档均已交付。D3B 真人 Quest source 和 D4 真实
+VR→Mimic 仍等待真人，当前不能宣称 L2 或“VR→Mimic 全流程完成”。
 
 ## 输出与文档
 

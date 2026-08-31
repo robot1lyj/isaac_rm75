@@ -10,10 +10,11 @@
 4. [`04_mimic_pipeline.md`](04_mimic_pipeline.md)：两种 source 共用的 annotation/generation/replay。
 5. [`05_validation_delivery.md`](05_validation_delivery.md)：L0/L1/L2、视频和交付清单。
 6. [`06_troubleshooting.md`](06_troubleshooting.md)：常见故障、恢复和停止条件。
-7. [`../plans/2026-08-28-rm75-velocity-ik.md`](../plans/2026-08-28-rm75-velocity-ik.md)：
-   `f732842` 基线之后的速度 IK 设计、实施阶段、回退和验收指标。
-8. [`../plans/2026-08-30-rm75-scripted-mimicgen-full-pipeline.md`](../plans/2026-08-30-rm75-scripted-mimicgen-full-pipeline.md)：
-   唯一活动计划：可达区域 reset 下的 VR 采集→官方 Mimic 主线；脚本仅作辅助路径。
+## 维护者入口
+
+- [`速度 IK 设计记录`](../plans/2026-08-28-rm75-velocity-ik.md)：历史设计和回退依据；
+- [`唯一活动计划`](../plans/2026-08-30-rm75-scripted-mimicgen-full-pipeline.md)：VR 采集→官方
+  Mimic 主线、scripted 辅助路径和当前交付边界。
 
 维护恢复入口是 [`AGENTS.md`](../../AGENTS.md)、[`kernel.md`](../cache/kernel.md) 和
 [`context_index.md`](../cache/context_index.md)。历史事实不属于当前入口，以 Git 历史追溯。

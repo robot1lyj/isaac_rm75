@@ -11,9 +11,9 @@ synthetic 结果不能替代正式 source。
 | L1 | scripted source 多位置、官方 Mimic、物理回放、样本和两段视频 | D2C 已完成 |
 | L2 | 真人 Quest `vr_teleop` source、至少 10 条/5 reset，再完成 VR→Mimic 100 条 | 等待真人 |
 
-P0 已保留 `demo_83` MP4 与三次失败记录，改用 formal replay 成功的 `demo_69`，并通过 D2C
-`verify-batch`；这两段视频的 global scene 真实像素均能看到 Scout、RM75、夹爪、黄色把手
-和任务区域。不要删除失败证据，也不要修改 success 或既有 100 条数据。
+D2C 最终 scripted batch 已通过 `verify-batch`：100 条、抽样 `9/10`，两个不同 target 的
+global scene 视频和真实像素证据均已落盘。失败历史和诊断证据只在运行日志/问题记录及本机
+outputs 中维护；不要修改 success 或既有 100 条数据。
 
 ## 最小验证
 

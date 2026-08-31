@@ -24,14 +24,9 @@ validator。scripted 只用于 smoke、回归和演示，不能冒充真人 VR �
 
 | 阶段 | 状态 | 证据或缺口 |
 | --- | --- | --- |
-| D1 reset | 完成 | 共享 reset event；9 点 reset-only `9/9` |
-| D2A production region | 完成 | `[-15,+15]×[-15,0] mm`；区域 `14/15`，source anchors `9/9` |
-| D2B scripted 1→10 | 完成 | annotation、Mimic、generated physical replay `10/10` |
-| D2C scripted 100 | 完成 | `100/100`、191 attempts、100 个 target XY、抽样 `9/10`；视频 `77/69` 通过 |
-| P0 | 完成 | demo_83 MP4/三次失败证据保留；demo_69 fallback 后 verify-batch 通过 |
-| P1/P2 | 完成 | Recorder 5-term/EEF target、production reset、source provenance 接口通过 |
-| P3 | 完成 | 三个一键入口、参数拒绝、全仓库 `113/113` host tests |
-| P4 | 完成 | README 与 `docs/core/00～06` 单一路线已收敛 |
+| 自动门禁 | 完成 | D2A production region、scripted 1→10→100、physical replay、抽样 `9/10` 和视频 batch gate |
+| VR 接口 | 完成 | 5-term Recorder、production reset、`vr_teleop` provenance 和三个一键入口 |
+| 文档与代码收敛 | 进行中 | P5 C0～C4 已完成，C5 正在收尾 |
 | D3B 真人 VR | 等待真人 | 至少 10 条 `vr_teleop`、至少 5 个 reset、抽 3 条回放 |
 | D4 VR→Mimic | 等待 D3B | 用真实 VR source 完成 1→10→100、回放和视频 |
 
