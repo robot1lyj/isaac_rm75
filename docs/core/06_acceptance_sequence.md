@@ -10,10 +10,12 @@
    之后补抓持/禁止碰撞校准。
 6. **S4 Recorder**（自动门禁完成）：A 写盘、B 放弃、失败保留、HDF5 重开和移动回放已通过；
    待 Quest A live 与一条真实示教回放后放行 S5。
-7. **S5/S5A 源示教**：脚本化源示教已完成 10/10 成功并逐条确定性回放；脚本 provenance
-   与真人 Quest 语义分离，真人复验仍待操作者恢复后进行。
-8. **S6 Mimic 小批**：1 条可视生成和 10 条官方生成均完成，10/10 逐条回放通过；当前
-   采用逐 demo 独立 Isaac Sim 进程后合并的可复现门禁。
+7. **S5/S5A 源示教**：脚本 source 10/10 与逐条回放 smoke 已完成；当前只覆盖固定 X/yaw
+   和窄 Y，抓取自动标定、控制 profile 对照与冻结 holdout 尚未放行。脚本 provenance 与
+   真人 Quest 分离，真人复验仍待操作者。
+8. **S6 Mimic 小批**：官方 DataGenerator 与 10/10 回放工程 smoke 已完成；当前十条同 reset、
+   只有 3 个唯一 action，且独立 global 证据缺失，所以增强有效性仍为 NO-GO。下一步先修
+   transform/diversity/相机 validator，再用冻结分布生成新 tag。
 9. **S7 扩展**：双 RGB 数据、随机化和并行环境逐级做 8 GB 显存门禁。
 
 阶段放行必须按顺序。可以提前实现不依赖 live 结果的接口和单测，但不能因此宣称后续阶段

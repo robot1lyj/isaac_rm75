@@ -10,9 +10,9 @@
 - 速度 IK 回退基线为 `f732842`，数学核提交为 `fd844f3`。唯一 runtime 已由速度 IK 接管并
   通过静止、下行、35 s 持位、B reset 和同一 VRP1 前 50 s 原速回放；scale=2 最终门禁
   全局滞后约 `50 ms`、方向一致率 `95.4%`。Recorder A/B 与 HDF5 重开门禁也已通过；
-  真人 Quest 暂不可用，S5A 已完成：读取把手位姿生成脚本源示教，经 PhysX/Recorder、官方
-  标注、Mimic 生成和逐条回放完成闭环；脚本数据不得冒充真人数据。十条 source、annotation、
-  generation、replay 采用逐 demo 独立 Isaac Sim 进程再合并。
+  真人 Quest 暂不可用；S5A 已跑通脚本源→PhysX/Recorder→官方 annotation/DataGenerator→
+  回放的工程 smoke，且脚本数据不冒充真人数据。2026-08-31 审计确认 `s5c` 十条 generated
+  同 reset、仅 3 个唯一 action，global 也是 scene 副本，故增强有效性和完整视觉验收未通过。
 - 唯一运行基准：RTX 4060 Ti 8 GB，本机仓库 `/storage1t/isaac_sim`，镜像
   `fasim-isaac:5.1.0-rm75-lab232`。
 - 当前显存证据：单环境、state-only、headless manager 的采样峰值约 4,617 MiB；这不等于
@@ -52,8 +52,9 @@
 - 已完成：v003 manager、观测/接触、采集 runtime 自动加载/Play、速度 IK 静止/下行/35 s
   持位、ROS B reset、Grip 重武装、单 writer，以及 Recorder 60 Hz/A 导出/B 丢弃/HDF5
   重开和移动回放门禁。
-- 已完成：S5A 正式 success/禁止碰撞、脚本源示教 10 条、官方标注、Mimic 1+10 生成回放；
-  待完成仅为 Quest 跟手/腕部/水平推石真人复验、双相机显存和后置并行扩展。
+- 已完成：S5A 正式 success、脚本 source/annotation/generation/replay 工程 smoke 与 source/
+  generated 场景视频；待完成 Mimic transform/diversity validator、冻结 holdout、抓取/控制器
+  对照、独立 global/wrist 视频，以及 Quest 真人复验、双 RGB 数据和后置并行扩展。
 
 ## 硬边界
 

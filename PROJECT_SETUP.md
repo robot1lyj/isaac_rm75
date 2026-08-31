@@ -283,10 +283,12 @@ docker run --rm --gpus all --network host --ipc host --user ubuntu \
 锚定、Trigger、A/B、断流、真实 RGB、显存峰值和控制周期。任何一级 OOM 或黑屏都停止
 叠加功能并写 `docs/problem_log.md`。
 
-## 8. 脚本化 MimicGen 全流程
+## 8. 脚本化 MimicGen smoke 与有效性复验
 
 在真人 Quest 复验不可用期间，S5A 使用仿真内实际把手位姿生成脚本源示教；数据明确标记
-`source_kind=scripted`，不等同于真人示教。固定 tag 的可复现实例：
+`source_kind=scripted`，不等同于真人示教。`s5c` 已证明工程链路能运行，但 2026-08-31
+审计确认其十条生成数据使用同一 reset 且只有 3 个唯一 action payload，因此以下命令只复现
+smoke 基线，不能作为 Mimic 数据增强有效性验收：
 
 ```bash
 cd /storage1t/isaac_sim
@@ -314,8 +316,19 @@ outputs/datasets/rm75_mimic/pipeline_generated_ten_s5c.hdf5(.json/.replay.json)
 ```
 
 主验证入口为 `python3 scripts/validate_rm75_mimic_pipeline.py --stage all ...`，并由上述
-`verify-all` 自动检查 HDF5 重开、canonical datagen fields、官方 API provenance、reset-only
-包络、逐 demo replay、状态误差 `<=0.01`、速度误差 `<=0.02` 和首 demo 三类像素证据。
+`verify-all` 检查 HDF5 重开、canonical datagen fields、官方 API provenance、reset-only
+包络、逐 demo replay 和误差门槛。当前该入口仍属于结构/物理 smoke validator；它尚不检查
+被选 source→target 的实际非恒等变换、十条分布多样性或独立 global camera。
+
+`replay_rm75_mimic_dataset.py` 支持对单条回放附加：
+
+```text
+--demo-name demo_0 --video-file <outputs/...mp4> --video-camera scene --video-fps 10
+```
+
+视频模式把原有 simulation step 同拍渲染，不增加物理 step，输出报告继续包含 formal success
+和逐步状态/速度误差。2026-08-31 的 source/generated H.264 复核视频位于
+`outputs/videos/rm75_mimic/`；这些可再生产物不进 Git。
 
 ## 9. Git 与产物
 

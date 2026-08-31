@@ -2,6 +2,21 @@
 
 本文只保留会影响 4060 Ti VR 采集和后续 Mimic 的问题。旧环境事故由 Git 历史追溯。
 
+## MIMIC-20260831-03 `s5c` 有效性门禁被窄分布和弱 validator 绕过
+
+- 状态：未解决；`s5c` 已降级并冻结为 smoke/诊断基线。
+- 症状：`verify-all` 报告 source/annotation/generation/replay 全通过，但十条 generated 使用
+  同一个 `(-10 mm,-7.5 mm,0°)` reset，action 只有 3 个唯一 payload；`global.png` 与 scene
+  字节完全相同，仍被 validator 当成独立视觉证据。
+- 根因：pipeline 的十条生成逐进程固定 `--fixed-reset-index 0`，并关闭 Mimic action/interpolation
+  noise；validator 只检查“相对标称位姿非零”和图片非空，不记录或比较 selected source→target
+  transform，不检查 reset/source/action 多样性，也不检查相机 prim/外参/像素独立性。
+- 影响：当前结果能证明官方链路和标称抓取可执行，不能证明对象中心迁移、鲁棒性、数据增强
+  或训练价值；旧计划的“完整完成”结论无效。
+- 防复发：先实现活动计划 R1 validator，再冻结 holdout 后生成；正式门禁至少要求 5 个 target
+  pose、3 个 selected source、实际非恒等 transform、无大组重复 action，以及独立 global/
+  scene/wrist 证据。当前 `s5c` 应在有效性 stage 下按预期失败。
+
 ## MIMIC-20260830-01 多 demo 共用 Kit 的 PhysX 接触历史污染
 
 - 状态：已修复；最终入口已固化为逐 demo 独立进程。
@@ -19,14 +34,14 @@
 
 ## MIMIC-20260830-02 P4 reset 包络边界接触不稳定
 
-- 状态：已规避，保留为当前脚本化数据的合法保守子包络。
+- 状态：仅对工程 smoke 做了规避；冻结 holdout 下的泛化问题仍未解决。
 - 事实：部分 yaw/正负 Y 边界组合在新 Isaac 进程中出现接触历史敏感的抓取失败；未放宽
   success 条件，也未把失败样本写入最终集。
 - 处理：冻结并实测通过的 reset-only 样本为 `x=-10 mm`、`y=-7.5,-6,-5,-4,-2.5,-1,0,
   +2.5,-9,+5 mm`、`yaw=0°`；不改变 Z/roll/pitch。十条 source 均首次尝试成功，最终
   manifest 记录每条偏移和 seed。
-- 防复发：新增 reset 样本必须重新经过真实 PhysX source/replay；不能只因在 P4 名义
-  `±15 mm/±5°` 范围内就直接当作通过，也不能复制同一动作伪造覆盖。
+- 防复发：新增 reset 样本必须在运行前冻结，并逐点报告真实 PhysX source/replay 成败；不能
+  看到失败后替换样本，不能只因位于名义包络就当作通过，也不能复制同一动作伪造覆盖。
 
 ## CTRL-20260828-01 旧位置步裁剪遮蔽速度 IK 目标轨迹
 

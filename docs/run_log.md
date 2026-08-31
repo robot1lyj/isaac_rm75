@@ -2,11 +2,31 @@
 
 当前文件只保留本机 4060 Ti 主线的有效验证。旧阶段的精确记录由 Git 历史追溯。
 
-## 2026-08-30：S5A 脚本化源示教与 MimicGen 全流程
+## 2026-08-31：S5A 可行性复核与视频证据
+
+- 重新执行 `ACCEPT_EULA=Y RM75_MIMIC_OUTPUT_TAG=s5c ... verify-all --resume`，现有 host
+  validator 仍返回成功；该结果只证明 HDF5 结构、官方 API 声明、物理回放和误差 smoke。
+- 直接读取最终 manifest/HDF5：十条 source 的 X 均为 `-10 mm`、yaw 均为 `0°`，只改变
+  Y；十条 generated 全部使用 `(-10 mm,-7.5 mm,0°)`，action 只有 3 个唯一 SHA256，存在
+  完全重复组。因此当前 generated-ten 不能作为有意义的数据增强集。
+- validator 的“非零变换”只检查相对场景标称位姿非零，没有比较 selected source 与 target；
+  generation 还显式关闭 action/interpolation noise。脚本控制 profile 把七轴跟踪误差放宽为
+  `2 rad`，抓取姿态使用硬编码 `0.5 rad` 偏移，均尚无计划要求的对照/自动标定证据。
+- `global.png` 是 scene RGB 的重复保存；source/generated 的 scene/global 分别逐字节相同，
+  所以 2026-08-30 日志中的“三视角交叉检查通过”撤回，独立 global 门禁仍未完成。
+- 回放器新增显式视频证据模式；它让原有 60 Hz simulation step 同拍 `render=True`，不插入
+  额外物理步。source demo_0 视频为 119 帧、720×640、10 FPS、11.9 s，generated demo_0
+  为 118 帧、11.8 s；两者 formal success，状态/速度误差均 `0.0/0.0`。
+- 已实际查看两段视频及 0/3/6/9/11 s 抽帧：机械臂均下降并夹住黄色把手，未见明显推石、
+  抬石或穿模，证明标称抓取可行；两段运动几乎相同，同时印证当前 Mimic 缺少有效增强。
+- 最终口径：S5A 工程链路与标称抓取 smoke 可用；Mimic transform、多样性、鲁棒性和独立
+  视觉验收未通过。活动计划已转为 R0～R5 收敛计划。
+
+## 2026-08-30：S5A 首次工程 smoke（2026-08-31 已降级复核）
 
 - 在本机 RTX 4060 Ti、`fasim-isaac:5.1.0-rm75-lab232`、ubuntu、单环境和 60 Hz PhysX
-  上完成计划 `docs/plans/2026-08-30-rm75-scripted-mimicgen-full-pipeline.md` 的 S5A
-  兜底闭环。源数据明确为 `source_kind=scripted`，不冒充 Quest 真人示教。
+  上首次跑通 S5A 工程链路；该结果后来按 2026-08-31 审计降级为 smoke，不再视为完整
+  Mimic 增强验收。源数据明确为 `source_kind=scripted`，不冒充 Quest 真人示教。
 - `pipeline_source_one_s5c.hdf5`：1/1 真实 PhysX 脚本抓持成功，714 samples，success
   连续计数 50；左右夹指末段接触力 `4.325/4.461 N`，冰壶水平位移
   `0.000438 mm`、高度变化 `0.0139 mm`、倾角 `0 rad`。从 reset 动作回放后仍为物理成功，
@@ -28,8 +48,8 @@
   attempts/successes/failures=`10/10/0`，samples 为 `714,717,714,714,717,717,714,717,714,717`，
   `data.total=7155`；10/10 独立动作回放均 `formal_success=true`，最大状态/速度误差均为
   `0.0/0.0`，最终 replay report 标记 `isolated_process_per_demo=true`。
-- 首条 source 与首条 Mimic 生成回放均实际查看 global、scene、wrist RGB：global/scene
-  可交叉看到 Scout、RM75、夹爪、黄色把手、冰壶和任务区域，wrist 可看到夹爪与把手夹持关系；
+- 首条 source 与首条 Mimic 生成回放曾查看 global、scene、wrist RGB；2026-08-31 复核确认
+  global 实际为 scene 副本，因此本条仅保留“scene/wrist 非空”的历史事实，不能作三视角交叉验收；
   source wrist/global 像素标准差约 `53.31/38.88`，generated wrist/global 约 `52.48/38.63`。
   截图均保存在 `outputs/screenshots/rm75_mimic/`，未进入 Git。
 - 官方 DataGenerator 同配置用 200 ms `nvidia-smi` 轮询采样峰值 `3393 MiB / 8188 MiB`，

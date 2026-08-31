@@ -18,15 +18,15 @@ ROS 2 节点与 Isaac 使用同一 `fasim-isaac:5.1.0-rm75-lab232` 容器。
 - 当前 USD 直接使用已有 RM75/OmniPicker/Scout 资产，不通过 ROS 2 导入模型。
 - ROS 2 只承担在线 VR 目标与仿真接口；Mimic 每步同步数据不得绕 DDS。
 - 已通过 manager reset/step、观测、接触张量和离线采集契约。
-- S5A 脚本源示教、正式 success/接触/禁止碰撞、Recorder adapter、官方 annotation、Mimic
-  1+10 生成及逐 demo HDF5 回放已验收；真人 Quest live 与双相机扩展仍待操作者。
+- S5A 脚本源示教、正式 success、官方 annotation/DataGenerator 和逐 demo 回放工程 smoke
+  已通过；`s5c` 同 reset/低 action 多样性，不能作为增强有效性证明。真人 Quest 与 RGB 扩展待验。
 - 旧水果任务不得恢复为当前实现。
 
 ## 放行门禁
 
 - `/clock`、关节状态、末端位姿、夹爪和目标命令连续且超时保护有效。
 - reset/step/对象位姿/成功信号可自动测试。
-- 腕部和场景相机实际像素通过交叉验收。
+- 腕部、场景和独立 global 相机实际像素/视频通过交叉验收；同 prim 或相同字节失败。
 - 成功示教 HDF5 可重开、校验和确定性回放。
-- `pipeline_*_s5c` 生成集通过字段、canonical datagen info、物理 success、逐条回放和真实
-  global/scene/wrist 像素检查；十条跨 demo 必须保持单进程隔离约束。
+- `pipeline_*_s5c` 仅为 smoke 基线；正式生成集还须证明 source→target 非恒等变换、至少
+  5 个 target pose、至少 3 个 source demo 和无大组重复 action；跨 demo 保持进程隔离。

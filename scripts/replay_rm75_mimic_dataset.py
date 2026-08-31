@@ -25,6 +25,23 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--result-file", type=Path)
     parser.add_argument("--screenshot-dir", type=Path)
     parser.add_argument(
+        "--video-file",
+        type=Path,
+        help="optionally record one replayed demo as a local MP4",
+    )
+    parser.add_argument(
+        "--video-camera",
+        choices=("scene", "wrist"),
+        default="scene",
+        help="camera stream written by --video-file",
+    )
+    parser.add_argument(
+        "--video-fps",
+        type=float,
+        default=10.0,
+        help="output video frame rate (physics remains at 60 Hz)",
+    )
+    parser.add_argument(
         "--demo-name",
         help="replay only one named demo from a multi-demo HDF5 (for isolated runs)",
     )
@@ -79,6 +96,15 @@ def parse_args() -> argparse.Namespace:
         parser.error("replay tolerances must be positive")
     if args.warmup_settle_steps is not None and args.warmup_settle_steps < 0:
         parser.error("--warmup-settle-steps must be non-negative")
+    if args.video_file is not None:
+        if args.demo_name is None:
+            parser.error("--video-file requires --demo-name")
+        if args.video_file.suffix.lower() != ".mp4":
+            parser.error("--video-file must use the .mp4 suffix")
+        if args.video_file.exists():
+            parser.error(f"refusing to overwrite video: {args.video_file}")
+        if not 0.0 < args.video_fps <= 60.0:
+            parser.error("--video-fps must be in (0, 60]")
     if args.screenshot_dir is not None:
         for name in ("demo_0_scene.png", "demo_0_global.png", "demo_0_wrist.png"):
             if (args.screenshot_dir / name).exists():
@@ -177,27 +203,129 @@ def load_target_eef_poses(episode, eef_name: str):
     return canonical_targets.get(eef_name)
 
 
+CAMERA_SPECS = {
+    "scene": {
+        "prim_path": "/World/envs/env_0/Task/Sensors/scene_camera",
+        "resolution": (720, 640),
+    },
+    "wrist": {
+        "prim_path": (
+            "/World/envs/env_0/Task/RM75Mount/RM75/link7/ee/ee_fb_405/"
+            "camera_stand_d405/d405/wrist_cam/wrist_camera"
+        ),
+        "resolution": (225, 225),
+    },
+}
+
+
+def _camera_rgb(camera, name: str, *, allow_empty: bool = False):
+    import numpy as np
+
+    rgba = camera.get_rgba()
+    if rgba is None:
+        if allow_empty:
+            return None
+        raise RuntimeError(f"camera returned no pixels: {camera.prim_path}")
+    value = np.asarray(rgba)
+    if value.size == 0:
+        if allow_empty:
+            return None
+        raise RuntimeError(f"camera returned an empty frame: {camera.prim_path}")
+    if value.dtype != np.uint8:
+        value = np.clip(
+            value * 255.0 if value.max() <= 1.0 else value, 0, 255
+        ).astype(np.uint8)
+    rgb = value[..., :3]
+    width, height = CAMERA_SPECS[name]["resolution"]
+    expected = (height, width, 3)
+    if rgb.shape != expected:
+        raise RuntimeError(f"{name} pixels={rgb.shape}, expected={expected}")
+    if float(rgb.std()) < 1.0:
+        raise RuntimeError(f"{name} image is effectively blank")
+    return rgb
+
+
+class ReplayVideoWriter:
+    """Capture rendered camera frames without adding physics steps."""
+
+    def __init__(self, path: Path, camera_name: str, requested_fps: float):
+        import cv2
+        from isaacsim.sensors.camera import Camera
+
+        self._cv2 = cv2
+        self.path = path
+        self.camera_name = camera_name
+        self.frame_interval = max(1, round(60.0 / requested_fps))
+        self.fps = 60.0 / self.frame_interval
+        spec = CAMERA_SPECS[camera_name]
+        self.camera = Camera(
+            prim_path=spec["prim_path"],
+            name=f"rm75_mimic_video_{camera_name}",
+            resolution=spec["resolution"],
+            frequency=60,
+        )
+        self.camera.initialize()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        writer = cv2.VideoWriter(
+            str(path),
+            cv2.VideoWriter_fourcc(*"mp4v"),
+            self.fps,
+            spec["resolution"],
+        )
+        if not writer.isOpened():
+            raise RuntimeError(f"failed to open MP4 writer: {path}")
+        self._writer = writer
+        self.frames = 0
+
+    def capture(self, step: int, sim) -> None:
+        if step % self.frame_interval:
+            return
+        rgb = None
+        for _ in range(4):
+            # Camera rendering refreshes Hydra/RTX only; unlike sim.step(), it
+            # does not advance PhysX or insert an unrecorded trajectory step.
+            sim.render()
+            rgb = _camera_rgb(self.camera, self.camera_name, allow_empty=True)
+            if rgb is not None:
+                break
+        if rgb is None:
+            return
+        self._writer.write(self._cv2.cvtColor(rgb, self._cv2.COLOR_RGB2BGR))
+        self.frames += 1
+
+    def close(self) -> dict[str, object]:
+        self.abort()
+        if self.frames < 2 or not self.path.is_file():
+            raise RuntimeError(
+                f"video capture produced too few frames: {self.frames}"
+            )
+        return {
+            "path": str(self.path),
+            "camera": self.camera_name,
+            "frames": self.frames,
+            "fps": self.fps,
+            "duration_s": self.frames / self.fps,
+        }
+
+    def abort(self) -> None:
+        if self._writer is not None:
+            self._writer.release()
+            self._writer = None
+
+
 def capture_cameras(env, output_dir: Path, torch) -> dict[str, object]:
     import numpy as np
     from PIL import Image
     from isaacsim.sensors.camera import Camera
 
     cameras = {
-        "scene": Camera(
-            prim_path="/World/envs/env_0/Task/Sensors/scene_camera",
-            name="rm75_mimic_replay_scene",
-            resolution=(720, 640),
+        name: Camera(
+            prim_path=spec["prim_path"],
+            name=f"rm75_mimic_replay_{name}",
+            resolution=spec["resolution"],
             frequency=20,
-        ),
-        "wrist": Camera(
-            prim_path=(
-                "/World/envs/env_0/Task/RM75Mount/RM75/link7/ee/ee_fb_405/"
-                "camera_stand_d405/d405/wrist_cam/wrist_camera"
-            ),
-            name="rm75_mimic_replay_wrist",
-            resolution=(225, 225),
-            frequency=20,
-        ),
+        )
+        for name, spec in CAMERA_SPECS.items()
     }
     for camera in cameras.values():
         camera.initialize()
@@ -206,20 +334,7 @@ def capture_cameras(env, output_dir: Path, torch) -> dict[str, object]:
         env.sim.step(render=True)
     result: dict[str, object] = {}
     for name, camera in cameras.items():
-        rgba = camera.get_rgba()
-        if rgba is None:
-            raise RuntimeError(f"camera returned no pixels: {camera.prim_path}")
-        value = np.asarray(rgba)
-        if value.dtype != np.uint8:
-            value = np.clip(
-                value * 255.0 if value.max() <= 1.0 else value, 0, 255
-            ).astype(np.uint8)
-        rgb = value[..., :3]
-        expected = (640, 720, 3) if name == "scene" else (225, 225, 3)
-        if rgb.shape != expected:
-            raise RuntimeError(f"{name} pixels={rgb.shape}, expected={expected}")
-        if float(rgb.std()) < 1.0:
-            raise RuntimeError(f"{name} image is effectively blank")
+        rgb = _camera_rgb(camera, name)
         path = output_dir / f"demo_0_{name}.png"
         Image.fromarray(rgb).save(path)
         result[name] = {
@@ -288,6 +403,11 @@ def main() -> int:
     cfg.terminations.time_out = None
     cfg.terminations.stone_below_ground = None
     cfg.recorders = {}
+    if ARGS.video_file is not None:
+        # Rendering is refreshed every action step for evidence capture only;
+        # no additional physics step is inserted into the replay trajectory.
+        cfg.sim.render_interval = 1
+        cfg.num_rerenders_on_reset = 4
     apply_scripted_source_ik_profile(
         cfg, control_dt_s=1.0 / CONTRACT.physics_hz
     )
@@ -296,6 +416,20 @@ def main() -> int:
     manifest = load_manifest(ARGS.manifest_file)
     reset_offsets = load_reset_offsets(ARGS.manifest_file)
     results: list[dict[str, object]] = []
+    video_writer = (
+        ReplayVideoWriter(ARGS.video_file, ARGS.video_camera, ARGS.video_fps)
+        if ARGS.video_file is not None
+        else None
+    )
+    if video_writer is not None:
+        env.sim.set_render_mode(env.sim.RenderMode.PARTIAL_RENDERING)
+        original_sim_step = env.sim.step
+
+        def step_with_video_render(*args, **kwargs):
+            kwargs["render"] = True
+            return original_sim_step(*args, **kwargs)
+
+        env.sim.step = step_with_video_render
     try:
         for index, name in enumerate(names):
             episode = dataset.load_episode(name, env.device)
@@ -447,6 +581,8 @@ def main() -> int:
                 instantaneous_history.append(
                     bool(env._rm75_grasp_quality_term.metrics()["instantaneous"][0])
                 )
+                if video_writer is not None:
+                    video_writer.capture(replayed_steps, env.sim)
                 if replayed_steps in (0, 1, 2, 49, 99, 149, 199, 249, 299, 349, 399, 449, 499, 549, 599, 649, 699) or (
                     state_error > 0.01 and not divergence_reported
                 ):
@@ -524,11 +660,16 @@ def main() -> int:
                 "max_velocity_error": max_velocity_error,
                 "formal_success": True,
             }
+            if video_writer is not None:
+                result["video"] = video_writer.close()
+                video_writer = None
             if index == 0 and ARGS.screenshot_dir is not None:
                 result["pixels"] = capture_cameras(env, ARGS.screenshot_dir, torch)
             results.append(result)
             print("RM75_MIMIC_REPLAY_EPISODE " + json.dumps(result, sort_keys=True), flush=True)
     finally:
+        if video_writer is not None:
+            video_writer.abort()
         env.close()
         dataset.close()
 
