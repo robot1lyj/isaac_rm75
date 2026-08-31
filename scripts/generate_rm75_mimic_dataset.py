@@ -23,7 +23,7 @@ from isaaclab.app import AppLauncher
 
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGE_ROOT = ROOT / "source/rm75_curling_mimic"
-DEFAULT_SCENE = ROOT / "outputs/gui_assembly/RM75_scout_curling_scene_v003.usd"
+DEFAULT_SCENE = ROOT / "assets/rm75_curling/RM75_scout_curling_scene_v003.usd"
 DEFAULT_SOURCE = ROOT / "outputs/datasets/rm75_scripted_source_annotated.hdf5"
 
 if str(PACKAGE_ROOT) not in sys.path:

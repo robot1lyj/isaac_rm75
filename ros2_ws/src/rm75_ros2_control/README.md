@@ -74,7 +74,7 @@ watchdog。完整 ROS 2 bringup 时，`control/rm75_target_adapter_node.py` 默�
 当前单容器兼容闭环的后端入口是
 `control/rm75_trajectory_backend_node.py`，订阅
 `/rm75_joint_trajectory_controller/joint_trajectory`，发布 `/joint_command`；可用
-`scripts/test_rm75_target_pipeline_v002.py` 对 v002 场景做 Isaac+ROS 2 单进程 smoke。
+`scripts/test_rm75_target_pipeline.py` 对正式场景做 Isaac+ROS 2 单进程 smoke。
 
 ## 来源
 

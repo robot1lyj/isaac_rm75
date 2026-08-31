@@ -16,7 +16,7 @@ DATASET_ROOT="$OUTPUT_ROOT/datasets"
 LOG_ROOT="$OUTPUT_ROOT/logs"
 IMAGE="${FASIM_IMAGE:-fasim-isaac:5.1.0-rm75-lab232}"
 SCENE_HOST="${RM75_SCENE_HOST:-$REPO_ROOT/scenes/rm75_curling_runtime.usda}"
-PRODUCTION_MANIFEST_HOST="${RM75_PRODUCTION_MANIFEST_HOST:-$REPO_ROOT/outputs/datasets/rm75_mimic/d2a_reset_scan.json}"
+PRODUCTION_MANIFEST_HOST="${RM75_PRODUCTION_MANIFEST_HOST:-$REPO_ROOT/assets/rm75_curling/d2a_reset_scan.json}"
 QUEST_HOST="${RM75_QUEST_HOST:-172.31.1.196}"
 GUI_MODE="${RM75_COLLECTION_GUI_MODE:-${ISAACSIM_GUI_MODE:-local}}"
 RESET_SEED="${RM75_RESET_SEED:-20260826}"
@@ -122,8 +122,8 @@ if [[ ! -f "$SCENE_HOST" ]]; then
     exit 3
 fi
 case "$PRODUCTION_MANIFEST_HOST" in
-    "$OUTPUT_ROOT"/*) ;;
-    *) echo "RM75_PRODUCTION_MANIFEST_HOST 必须位于 outputs/ 下: $PRODUCTION_MANIFEST_HOST" >&2; exit 4 ;;
+    "$REPO_ROOT"/*) ;;
+    *) echo "RM75_PRODUCTION_MANIFEST_HOST 必须位于仓库内: $PRODUCTION_MANIFEST_HOST" >&2; exit 4 ;;
 esac
 if [[ ! -f "$PRODUCTION_MANIFEST_HOST" ]]; then
     echo "缺少已冻结的 production manifest: $PRODUCTION_MANIFEST_HOST" >&2

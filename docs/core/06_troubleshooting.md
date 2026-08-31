@@ -26,7 +26,7 @@ S1 日志位于 `outputs/logs/rm75_vr_<tag>.*.log`；S2/S3 的 Python/Docker 标
 
 - [`docs/run_log.md`](../run_log.md)
 - [`docs/problem_log.md`](../problem_log.md)
-- [`docs/plans/2026-08-30-rm75-scripted-mimicgen-full-pipeline.md`](../plans/2026-08-30-rm75-scripted-mimicgen-full-pipeline.md)
+- [`PROJECT_SETUP.md`](../../PROJECT_SETUP.md)
 
 对于 S2/S3，只有完整且通过 validator 的 artifact 才可 `--resume`；缺失分片可以续跑，完整
 输出不可静默覆盖。S1 没有续采集开关，失败后保留现场并使用新 tag 重新启动。

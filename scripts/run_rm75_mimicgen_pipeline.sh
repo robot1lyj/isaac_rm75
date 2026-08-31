@@ -9,7 +9,7 @@ set -Eeuo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 IMAGE="${FASIM_IMAGE:-fasim-isaac:5.1.0-rm75-lab232}"
-SCENE_HOST="${RM75_SCENE_HOST:-$REPO_ROOT/outputs/gui_assembly/RM75_scout_curling_scene_v003.usd}"
+SCENE_HOST="${RM75_SCENE_HOST:-$REPO_ROOT/assets/rm75_curling/RM75_scout_curling_scene_v003.usd}"
 OUTPUT_ROOT="$REPO_ROOT/outputs"
 DATASET_DIR="$OUTPUT_ROOT/datasets/rm75_mimic"
 SCREENSHOT_ROOT="$OUTPUT_ROOT/screenshots/rm75_mimic"
@@ -84,7 +84,11 @@ case "$SCENE_HOST" in
     *) echo "RM75_SCENE_HOST 必须位于仓库内" >&2; exit 4;;
 esac
 
-D2A_MANIFEST="$DATASET_DIR/d2a_reset_scan.json"
+D2A_MANIFEST="${RM75_PRODUCTION_MANIFEST_HOST:-$REPO_ROOT/assets/rm75_curling/d2a_reset_scan.json}"
+case "$D2A_MANIFEST" in
+    "$REPO_ROOT"/*) ;;
+    *) echo "RM75_PRODUCTION_MANIFEST_HOST 必须位于仓库内" >&2; exit 4;;
+esac
 if [[ ! -f "$D2A_MANIFEST" ]]; then
     echo "缺少已冻结的 D2A manifest: $D2A_MANIFEST" >&2
     exit 5

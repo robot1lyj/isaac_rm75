@@ -41,7 +41,7 @@ usage() {
     RM75_RESET_SEED=20260826 RM75_AUTO_RESET_COUNT=9 \
     ./scripts/run_rm75_vr_reset_runtime.sh
   ACCEPT_EULA=Y ISAACSIM_GUI_MODE=headless RM75_RESET_MODE=reachable_xy \
-    RM75_PRODUCTION_MANIFEST_HOST=outputs/datasets/rm75_mimic/d2a_reset_scan.json \
+    RM75_PRODUCTION_MANIFEST_HOST=assets/rm75_curling/d2a_reset_scan.json \
     RM75_AUTO_RESET_COUNT=8 ./scripts/run_rm75_vr_reset_runtime.sh
   ACCEPT_EULA=Y ISAACSIM_GUI_MODE=headless RM75_AUTO_RECORD_STEPS=9 \
     ./scripts/run_rm75_vr_reset_runtime.sh
@@ -181,16 +181,16 @@ fi
 
 production_manifest_args=()
 if [ "$RESET_MODE" = "reachable_xy" ] && [ -z "$PRODUCTION_MANIFEST_HOST" ]; then
-    PRODUCTION_MANIFEST_HOST="$REPO_ROOT/outputs/datasets/rm75_mimic/d2a_reset_scan.json"
+    PRODUCTION_MANIFEST_HOST="$REPO_ROOT/assets/rm75_curling/d2a_reset_scan.json"
 fi
 if [ -n "$PRODUCTION_MANIFEST_HOST" ]; then
     PRODUCTION_MANIFEST_HOST="$(realpath -m "$PRODUCTION_MANIFEST_HOST")"
     case "$PRODUCTION_MANIFEST_HOST" in
-        "$OUTPUT_ROOT"/*)
-            PRODUCTION_MANIFEST_CONTAINER="/workspace/FaSim-Isaac/outputs/${PRODUCTION_MANIFEST_HOST#"$OUTPUT_ROOT"/}"
+        "$REPO_ROOT"/*)
+            PRODUCTION_MANIFEST_CONTAINER="/workspace/FaSim-Isaac/${PRODUCTION_MANIFEST_HOST#"$REPO_ROOT"/}"
             ;;
         *)
-            echo "RM75_PRODUCTION_MANIFEST_HOST 必须位于 $OUTPUT_ROOT 下" >&2
+            echo "RM75_PRODUCTION_MANIFEST_HOST 必须位于仓库内" >&2
             exit 4
             ;;
     esac

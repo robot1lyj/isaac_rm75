@@ -12,9 +12,7 @@
 6. [`06_troubleshooting.md`](06_troubleshooting.md)：常见故障、恢复和停止条件。
 ## 维护者入口
 
-- [`速度 IK 设计记录`](../plans/2026-08-28-rm75-velocity-ik.md)：历史设计和回退依据；
-- [`唯一活动计划`](../plans/2026-08-30-rm75-scripted-mimicgen-full-pipeline.md)：VR 采集→官方
-  Mimic 主线、scripted 辅助路径和当前交付边界。
+- [`新机器交接`](../plans/2026-08-31-rm75-new-machine-handoff.md)：镜像打包、GitHub 安装与验收。
 
 维护恢复入口是 [`AGENTS.md`](../../AGENTS.md)、[`kernel.md`](../cache/kernel.md) 和
 [`context_index.md`](../cache/context_index.md)。历史事实不属于当前入口，以 Git 历史追溯。

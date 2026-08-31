@@ -13,7 +13,7 @@ export ACCEPT_EULA=Y
 ```
 
 `--resume` 可省略；新 tag 会拒绝覆盖已有文件。入口固定读取
-`outputs/datasets/rm75_mimic/d2a_reset_scan.json` 的完成状态和 9 个 source anchors，按
+`assets/rm75_curling/d2a_reset_scan.json` 的完成状态和 9 个 source anchors，按
 `source → annotation → Mimic 1 → Mimic 10 → Mimic N` 调度。不会重扫 D2A、修改 success、
 调抓取参数或建立第二套 pipeline。参数说明：
 

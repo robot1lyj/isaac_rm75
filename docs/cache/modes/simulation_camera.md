@@ -6,9 +6,8 @@
 
 1. `PROJECT_SETUP.md`
 2. `docs/problem_log.md`
-3. `docs/reference/rm75_scout_curling_v002_ros2.md`
-4. `scripts/build_rm75_scout_curling_scene_v002.py`
-5. `scripts/validate_rm75_scout_curling_scene_v002.py`
+3. `docs/reference/rm75_scout_curling_v003_cameras.md`
+4. `scripts/validate_rm75_scout_curling_scene_v003.py`
 
 ## 当前边界
 
@@ -16,6 +15,7 @@
 - 镜头沿夹爪工作方向，保持固定外参，禁止运行时对冰壶单独 look-at。
 - 截图时机械臂必须保持任务准备关节目标，不能只写初始 state 后任其回弹。
 - 全局相机用于 VLA 数据时应覆盖机械臂全身、夹爪、主要工作台和目标物，并减少无关背景。
+- 正式 USD 已固定在 `assets/rm75_curling/`；不恢复旧场景构建脚本，修改前先保留原层并做依赖检查。
 
 ## 视觉验收
 

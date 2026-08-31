@@ -20,6 +20,7 @@ outputs 中维护；不要修改 success 或既有 100 条数据。
 ```bash
 cd /storage1t/isaac_sim
 python3 -m unittest discover -s tests -p 'test_*.py'
+ACCEPT_EULA=Y ./scripts/validate_rm75_assets.sh
 bash -n scripts/run_rm75_vr_collection.sh scripts/run_rm75_vr_to_mimic.sh \
   scripts/run_rm75_scripted_to_mimic.sh scripts/run_rm75_mimicgen_pipeline.sh
 git diff --check

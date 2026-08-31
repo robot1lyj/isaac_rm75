@@ -134,7 +134,7 @@ run_lower() {
 }
 
 echo "RM75_SCRIPTED_TO_MIMIC_START tag=$MIMIC_TAG count=$COUNT source_kind=scripted"
-echo "production reset: outputs/datasets/rm75_mimic/d2a_reset_scan.json (9 source anchors)"
+echo "production reset: assets/rm75_curling/d2a_reset_scan.json (9 source anchors)"
 run_lower source-one
 run_lower source-ten
 run_lower annotate

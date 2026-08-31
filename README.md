@@ -45,13 +45,14 @@ export ACCEPT_EULA=Y
 
 ## 当前完成度
 
-P0–P4 已完成，P5 C0～C5 已完成：D2C scripted 100 条、VR Recorder/reset 接口、来源
-provenance、三个一键入口及收敛后的文档均已交付。D3B 真人 Quest source 和 D4 真实
-VR→Mimic 仍等待真人，当前不能宣称 L2 或“VR→Mimic 全流程完成”。
+工程交付已收尾：正式 USD 与最小依赖随 Git 发布，scripted 100 条、VR Recorder/reset、
+provenance、三个一键入口和新机教程均通过验证。真人 Quest source 和真实 VR→Mimic 仍等待
+现场，当前交付等级为 L1，不能宣称 L2。
 
 ## 输出与文档
 
-`outputs/`、`.cache/`、HDF5、MP4、截图、日志和权重都是本机可再生产物，不进入 Git。
+正式场景和 reset 清单位于 `assets/rm75_curling/`。`outputs/`、`.cache/`、HDF5、MP4、截图、
+日志和权重都是本机可再生产物，不进入 Git。
 从 [`docs/core/00_project_plan.md`](docs/core/00_project_plan.md) 开始阅读编号文档；稳定
 路径、参数和详细命令见 [`PROJECT_SETUP.md`](PROJECT_SETUP.md)。运行证据见
 [`docs/run_log.md`](docs/run_log.md)，故障记录见 [`docs/problem_log.md`](docs/problem_log.md)。

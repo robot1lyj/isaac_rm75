@@ -26,7 +26,7 @@
 底座；任务只闭合夹爪、接触并稳定保持把手，不驱动 Scout，不推动或抬起冰壶。
 
 ```text
-源场景：/storage1t/isaac_sim/outputs/gui_assembly/RM75_scout_curling_scene_v003.usd
+源场景：/storage1t/isaac_sim/assets/rm75_curling/RM75_scout_curling_scene_v003.usd
 正式运行层：/storage1t/isaac_sim/scenes/rm75_curling_runtime.usda
 容器运行层：/workspace/FaSim-Isaac/scenes/rm75_curling_runtime.usda
 规划模型：/storage1t/isaac_sim/models/rm75_scout_planning/
@@ -45,8 +45,7 @@
 
 ```bash
 cd /storage1t/isaac_sim
-python3 scripts/validate_rm75_scout_curling_scene_v003.py \
-  outputs/gui_assembly/RM75_scout_curling_scene_v003.usd
+ACCEPT_EULA=Y ./scripts/validate_rm75_assets.sh
 ```
 
 ## 3. 相机与像素验收
@@ -79,7 +78,7 @@ VR 专用低延迟 profile 位于
 ## 5. Reset 与 VR 采集语义
 
 正式生产 reset 只读取
-`outputs/datasets/rm75_mimic/d2a_reset_scan.json` 中冻结的 9 个 source anchors，区域为
+`assets/rm75_curling/d2a_reset_scan.json` 中冻结的 9 个 source anchors，区域为
 `Δx=[-15,+15] mm、Δy=[-15,0] mm、yaw=0`。reset offset 相对冰壶默认世界位姿表达；manifest
 必须保存 demo、reset sample/index/offset、seed 和 HDF5 的一一映射。
 
@@ -153,15 +152,13 @@ git diff --check
 git check-ignore outputs/
 ```
 
-正式可复用输出只留在本机：v003 USD/资产、D2A manifest/anchors、D2B/D2C final HDF5/manifest/
-replay/report、VR 回归 fixture、必要的真实像素证据和视频。输出、`.cache/`、数据集、视频、
-截图、日志与权重不得加入 Git。
+正式场景、最小 USD 依赖和 D2A production manifest 已纳入 Git；D2B/D2C HDF5、replay、
+视频、截图、日志、`.cache/` 和权重仍只留在本机，不得加入 Git。
 
 ## 8. Git 与官方依据
 
-唯一远程为 `ssh://git@172.31.10.10:2222/lyj/isaac-sim-rm75.git`，分支 `main`。提交摘要使用
-中文，作者固定为 `linyongjia <991348580@qq.com>`，提交后推送 `origin/main`；不强推、不改写
-历史，不上传完整 `outputs/`。
+唯一远程为 `git@github.com:robot1lyj/isaac_rm75.git`，分支 `main`。提交摘要使用中文，作者
+固定为 `linyongjia <991348580@qq.com>`，提交后推送 `origin/main`；不上传 `outputs/`。
 
 - [Isaac Sim 5.1 文档](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/index.html)
 - [Isaac Sim 5.1 System Requirements](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/installation/requirements.html)
@@ -170,3 +167,4 @@ replay/report、VR 回归 fixture、必要的真实像素证据和视频。输�
 - [Isaac Lab 2.3.2 Teleoperation and Imitation Learning with Mimic](https://isaac-sim.github.io/IsaacLab/v2.3.2/source/overview/imitation-learning/teleop_imitation.html)
 - [Isaac Lab 2.3.2 Mimic datagen API](https://isaac-sim.github.io/IsaacLab/v2.3.2/source/api/lab_mimic/isaaclab_mimic.datagen.html)
 - [Isaac Sim 5.1 Physics Simulation Fundamentals](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/physics/simulation_fundamentals.html)
+- [Isaac Sim 5.1 Asset Structure](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/robot_setup/asset_structure.html)

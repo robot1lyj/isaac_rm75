@@ -1,0 +1,48 @@
+{
+  "env_id": "Isaac-RM75-Curling-Handle-Grasp-IK-Rel-Mimic-v0",
+  "image": "fasim-isaac:5.1.0-rm75-lab232",
+  "production_region": {
+    "area_m2": 0.00045,
+    "bounds_m": [
+      -0.015,
+      -0.015,
+      0.015,
+      0.0
+    ],
+    "minimum_anchor_successes": 8,
+    "minimum_axis_points": 3,
+    "minimum_success_rate": 0.8888888888888888,
+    "selection_rule": "largest area; then success rate; then successes; then lexicographic bounds",
+    "source_anchor_coverage_area_m2": 0.00045,
+    "source_anchor_offsets": [
+      [-0.015, -0.015, 0.0],
+      [-0.015, -0.0075, 0.0],
+      [-0.015, 0.0, 0.0],
+      [-0.0075, -0.015, 0.0],
+      [-0.0075, -0.0075, 0.0],
+      [-0.0075, 0.0, 0.0],
+      [0.015, -0.015, 0.0],
+      [0.015, -0.0075, 0.0],
+      [0.015, 0.0, 0.0]
+    ],
+    "source_anchor_selection_rule": "maximum boundary coverage; then successes; then lexicographic axes",
+    "source_anchor_successes": 9,
+    "source_anchor_total": 9,
+    "source_anchor_x_offsets_m": [-0.015, -0.0075, 0.015],
+    "source_anchor_y_offsets_m": [-0.015, -0.0075, 0.0],
+    "tested_failures": 1,
+    "tested_points": 15,
+    "tested_success_rate": 0.9333333333333333,
+    "tested_successes": 14,
+    "x_offsets_m": [-0.015, -0.0075, 0.0, 0.0075, 0.015],
+    "y_offsets_m": [-0.015, -0.0075, 0.0]
+  },
+  "provenance": "scripted_physical_success_isolated_process_scan",
+  "scan_seed": 20260831,
+  "scene": "assets/rm75_curling/RM75_scout_curling_scene_v003.usd",
+  "schema_version": 1,
+  "selected_scan": "shrunk_half",
+  "source_kind": "scripted",
+  "stage": "d2a_reset_scan",
+  "status": "completed"
+}

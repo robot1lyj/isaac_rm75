@@ -30,7 +30,7 @@ from rm75_curling_mimic.reset_profile import (  # noqa: E402
 )
 
 
-DEFAULT_SCENE = ROOT / "outputs/gui_assembly/RM75_scout_curling_scene_v003.usd"
+DEFAULT_SCENE = ROOT / "assets/rm75_curling/RM75_scout_curling_scene_v003.usd"
 DEFAULT_ARTIFACT_DIR = ROOT / "outputs/datasets/rm75_mimic/d2a_reset_scan"
 DEFAULT_MANIFEST = ROOT / "outputs/datasets/rm75_mimic/d2a_reset_scan.json"
 DEFAULT_CACHE_ROOT = ROOT / ".cache/isaaclab-runtime"

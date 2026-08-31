@@ -20,8 +20,8 @@
     "camera": "d405_link"
   },
   "calibration": {
-    "source_scene": "outputs/gui_assembly/RM75_scout_curling_scene_v002.usd",
-    "source_scout": "outputs/gui_assembly/scout_mini_chassis_only.usd",
+    "source_scene": "assets/rm75_curling/RM75_scout_curling_scene_v003.usd",
+    "source_scout": "assets/rm75_curling/scout_mini_chassis_only.usd",
     "scout_ground_offset_m": -0.410781698,
     "scout_base_frame_height_m": 0.181030472,
     "scout_base_top_height_m": 0.250238710,

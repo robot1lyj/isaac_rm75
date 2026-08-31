@@ -33,7 +33,7 @@ from rm75_curling_mimic.reset_profile import (  # noqa: E402
     validate_production_region,
 )
 
-DEFAULT_SCENE = ROOT / "outputs/gui_assembly/RM75_scout_curling_scene_v003.usd"
+DEFAULT_SCENE = ROOT / "assets/rm75_curling/RM75_scout_curling_scene_v003.usd"
 DEFAULT_DATASET = ROOT / "outputs/datasets/rm75_mimic/source_scripted.hdf5"
 DEFAULT_MANIFEST = ROOT / "outputs/datasets/rm75_mimic/source_scripted.json"
 DEFAULT_SCREENSHOTS = ROOT / "outputs/screenshots/rm75_mimic"

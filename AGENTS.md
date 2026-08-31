@@ -13,11 +13,11 @@
   - 提交前运行与风险相称的验证以及 `git diff --check`；提交后检查最新提交和干净状态。
   - 使用中文提交摘要；作者固定为 `linyongjia / 991348580@qq.com`。
   - 自动提交入口：`bash /home/lyj/.codex/skills/git-lyj/scripts/auto_commit.sh <repo> "<中文摘要>"`。
-  - 唯一远程为 `origin=ssh://git@172.31.10.10:2222/lyj/isaac-sim-rm75.git`；用户已授权
-    每次提交后推送 `origin/main`。不向备用远程自动推送，不强推、不改写历史。
+  - 唯一远程为 `origin=git@github.com:robot1lyj/isaac_rm75.git`；用户已授权每次提交后推送
+    `origin/main`。除本次经用户明确授权的首次覆盖迁移外，不强推、不改写历史。
   - 不提交 `outputs/`、`.cache/`、数据集、权重或其他大文件。
-- 子模块规则：`robots/` 与 `environment/fiveages_env/` 由主仓库固定提交管理；不把子模块
-  中的临时修改混入主项目功能。
+- 资产规则：正式场景在 `assets/rm75_curling/`；`robots/` 只保留该场景的最小依赖闭包。
+  不恢复完整多机器人子模块，不在 `assets/` 中保存运行输出。
 - 运行边界：优先复用现有镜像，不擅自重建 Isaac Sim 基础镜像；容器内以 `ubuntu` 用户
   运行，项目只读挂载，输出目录单独可写。
 - 官方资料规则：每次涉及 Isaac Sim、USD、物理、传感器、ROS 2、控制或 Mimic，先核对

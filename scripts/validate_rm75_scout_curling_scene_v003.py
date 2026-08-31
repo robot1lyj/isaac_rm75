@@ -8,19 +8,35 @@ import math
 import sys
 from pathlib import Path
 
-from pxr import Gf, Sdf, Usd, UsdGeom, UsdRender
+_SIMULATION_APP = None
+try:
+    from pxr import Gf, Sdf, Usd, UsdGeom, UsdRender
+except ModuleNotFoundError:
+    # Isaac Sim 5.1 exposes pxr only after Kit starts.  This keeps the
+    # validator directly runnable through /isaac-sim/python.sh while still
+    # allowing reuse from an already initialized application.
+    from isaacsim import SimulationApp
 
-from build_rm75_scout_curling_scene_v003 import (
-    ROBOT_ROOT,
-    SCENE_CAMERA_EYE,
-    SCENE_CAMERA_PATH,
-    SCENE_RENDER_PRODUCT_PATH,
-    WORK_READY_DEG,
-    WRIST_CAMERA_PATH,
-    WRIST_MOUNT_PATH,
-    WRIST_PARENT_PATH,
-    WRIST_RENDER_PRODUCT_PATH,
-)
+    _SIMULATION_APP = SimulationApp({"headless": True})
+    from pxr import Gf, Sdf, Usd, UsdGeom, UsdRender
+
+ROBOT_ROOT = "/World/RM75Mount/RM75"
+WRIST_PARENT_PATH = f"{ROBOT_ROOT}/link7/ee/ee_fb_405/camera_stand_d405/d405"
+WRIST_MOUNT_PATH = f"{WRIST_PARENT_PATH}/wrist_cam"
+WRIST_CAMERA_PATH = f"{WRIST_MOUNT_PATH}/wrist_camera"
+SCENE_CAMERA_PATH = "/World/Sensors/scene_camera"
+SCENE_RENDER_PRODUCT_PATH = "/Render/Products/scene_camera_rgb"
+WRIST_RENDER_PRODUCT_PATH = "/Render/Products/wrist_camera_rgb"
+WORK_READY_DEG = {
+    "joint1": -3.0,
+    "joint2": 20.0,
+    "joint3": 10.0,
+    "joint4": 50.0,
+    "joint5": -10.0,
+    "joint6": 80.0,
+    "joint7": 0.0,
+}
+SCENE_CAMERA_EYE = Gf.Vec3d(1.35, -1.35, 1.20)
 
 
 def _prim(stage: Usd.Stage, path: str) -> Usd.Prim:
@@ -150,4 +166,8 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    try:
+        raise SystemExit(main())
+    finally:
+        if _SIMULATION_APP is not None:
+            _SIMULATION_APP.close()

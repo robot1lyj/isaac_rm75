@@ -91,7 +91,7 @@ docker run --rm --gpus all --network host --user ubuntu \
   --volume "$PWD/.cache/isaaclab-runtime/kit-data:/isaac-sim/kit/data" \
   --entrypoint /isaac-sim/python.sh fasim-isaac:5.1.0-rm75-lab232 \
   /workspace/FaSim-Isaac/scripts/test_rm75_curling_manager_env.py \
-  --scene /workspace/FaSim-Isaac/outputs/gui_assembly/RM75_scout_curling_scene_v003.usd \
+  --scene /workspace/FaSim-Isaac/assets/rm75_curling/RM75_scout_curling_scene_v003.usd \
   --steps 2
 ```
 

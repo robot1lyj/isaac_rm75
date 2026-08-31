@@ -21,7 +21,7 @@ OmniPicker + D405 冰壶手柄 Isaac Sim 场景。稳定版本、路径和完整
 ## 场景与规划契约
 
 ```text
-源场景：outputs/gui_assembly/RM75_scout_curling_scene_v003.usd
+源场景：assets/rm75_curling/RM75_scout_curling_scene_v003.usd
 正式运行层：scenes/rm75_curling_runtime.usda
 规划模型：models/rm75_scout_planning/
 ```

@@ -41,8 +41,7 @@ validator。scripted 只用于 smoke、回归和演示，不能冒充真人 VR �
 
 稳定参数和完整命令归档在 [`PROJECT_SETUP.md`](../../PROJECT_SETUP.md)；有效运行证据在
 [`docs/run_log.md`](../run_log.md)，问题根因在 [`docs/problem_log.md`](../problem_log.md)。
-活动执行顺序以 [`2026-08-30 计划`](../plans/2026-08-30-rm75-scripted-mimicgen-full-pipeline.md)
-为准。
+新机器安装和镜像迁移见 [`交接教程`](../plans/2026-08-31-rm75-new-machine-handoff.md)。
 
 ## 交付与停止边界
 

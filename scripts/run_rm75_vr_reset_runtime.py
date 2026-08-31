@@ -48,12 +48,8 @@ from isaacsim import SimulationApp
 
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGE_ROOT = ROOT / "source/rm75_curling_mimic"
-DEFAULT_SCENE = (
-    ROOT / "outputs/gui_assembly/RM75_scout_curling_scene_v003.usd"
-)
-DEFAULT_PRODUCTION_MANIFEST = (
-    ROOT / "outputs/datasets/rm75_mimic/d2a_reset_scan.json"
-)
+DEFAULT_SCENE = ROOT / "assets/rm75_curling/RM75_scout_curling_scene_v003.usd"
+DEFAULT_PRODUCTION_MANIFEST = ROOT / "assets/rm75_curling/d2a_reset_scan.json"
 FIXED_SEED = 20260826
 DEFAULT_RESET_MANIFEST = (
     ROOT

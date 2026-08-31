@@ -5,7 +5,7 @@
 )
 
 def Xform "World" (
-    prepend references = @../outputs/gui_assembly/RM75_scout_curling_scene_v003.usd@</World>
+    prepend references = @../assets/rm75_curling/RM75_scout_curling_scene_v003.usd@</World>
 )
 {
     over "RM75Mount"
