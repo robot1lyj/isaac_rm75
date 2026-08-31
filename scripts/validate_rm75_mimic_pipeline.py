@@ -13,6 +13,7 @@ import argparse
 import json
 import math
 from pathlib import Path
+import re
 import sys
 from typing import Any
 
@@ -69,6 +70,14 @@ def _host_artifact_path(value: str) -> Path:
 def _require(condition: bool, message: str) -> None:
     if not condition:
         raise ValidationError(message)
+
+
+def _demo_index(name: str) -> int:
+    """Return the numeric index from a canonical ``demo_<index>`` name."""
+
+    match = re.fullmatch(r"demo_(\d+)", name)
+    _require(match is not None, f"invalid demo name: {name!r}")
+    return int(match.group(1))
 
 
 def _json_attr(value: Any) -> dict[str, Any]:
@@ -128,7 +137,7 @@ def validate_dataset(
         data = dataset["data"]
         env_args = _json_attr(data.attrs.get("env_args"))
         _require(env_args.get("env_name") == ENV_ID, "HDF5 env_name is not RM75 Mimic")
-        names = sorted(data.keys())
+        names = sorted(data.keys(), key=_demo_index)
         _require(names == [f"demo_{i}" for i in range(len(names))],
                  f"demo names are not contiguous: {names}")
         if expected_demos is not None:
