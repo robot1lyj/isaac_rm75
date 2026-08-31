@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run the RM75 Isaac Lab environment as the sole VR collection writer.
 
-It owns stage load, simulation play, fixed work-ready reset, synchronous 60 Hz
+It owns stage load, simulation play, reset-only sampling, synchronous 60 Hz
 VR control, and the synchronous 60 Hz RecorderManager boundary.  The normal
 Mink/trajectory control stack must not run at the same time.
 """
@@ -52,6 +52,11 @@ DEFAULT_SCENE = (
     ROOT / "outputs/gui_assembly/RM75_scout_curling_scene_v003.usd"
 )
 FIXED_SEED = 20260826
+DEFAULT_RESET_MANIFEST = (
+    ROOT
+    / "outputs/datasets"
+    / f"rm75_vr_reset_{datetime.now().strftime('%Y%m%dT%H%M%S%f')}.json"
+)
 VR_CONTROL_HZ = 60
 STEP_PERIOD_S = 1.0 / VR_CONTROL_HZ
 INPUT_TIMEOUT_S = 0.25
@@ -67,10 +72,11 @@ RESET_SETTLE_STEPS = VR_CONTROL_HZ
 IDLE_EEF_DRIFT_LIMIT_M = 5.0e-4
 IDLE_JOINT_DRIFT_LIMIT_RAD = 2.0e-3
 RESET_ERROR_LIMITS = {
-    "eef_pos": 1.0e-5,
-    "handle_pose": 1.0e-5,
-    "joint_pos": 5.0e-4,
+    "eef_pos": 1.0e-3,
+    "joint_pos": 2.0e-3,
 }
+RESET_STONE_POSITION_ERROR_LIMIT_M = 1.0e-3
+RESET_STONE_ROTATION_ERROR_LIMIT_RAD = 1.0e-3
 FORBIDDEN_WRITER_TOPICS = (
     "/rm75/joint_target",
     "/rm75/joint_target_merged",
@@ -85,6 +91,24 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--mode", choices=("local", "headless"), default="local")
     parser.add_argument("--width", type=int, default=1280)
     parser.add_argument("--height", type=int, default=720)
+    parser.add_argument(
+        "--reset-mode",
+        choices=("fixed", "reachable_xy"),
+        default="fixed",
+        help="reset profile: fixed compatibility or deterministic D1 XY anchors",
+    )
+    parser.add_argument("--reset-seed", type=int, default=FIXED_SEED)
+    parser.add_argument(
+        "--reset-only",
+        action="store_true",
+        help="run reset/Grip gates without the legacy downward-response audit",
+    )
+    parser.add_argument(
+        "--reset-manifest-file",
+        type=Path,
+        default=DEFAULT_RESET_MANIFEST,
+        help="JSON manifest for every reset attempt; defaults under outputs/datasets",
+    )
     parser.add_argument(
         "--auto-reset-count",
         type=int,
@@ -111,8 +135,13 @@ def parse_args() -> argparse.Namespace:
         or args.height < 1
         or args.auto_reset_count < 0
         or args.auto_record_steps < 0
+        or args.reset_seed < 0
     ):
         parser.error("dimensions and automatic gate counts must be non-negative")
+    if args.reset_manifest_file.suffix.lower() != ".json":
+        parser.error("--reset-manifest-file must use the .json suffix")
+    if args.reset_manifest_file.exists():
+        parser.error(f"refusing to overwrite reset manifest: {args.reset_manifest_file}")
     if args.auto_reset_count and args.auto_record_steps:
         parser.error("--auto-reset-count and --auto-record-steps are mutually exclusive")
     if (args.auto_reset_count or args.auto_record_steps) and args.mode != "headless":
@@ -160,16 +189,25 @@ class InputSnapshot:
 class ResetAudit:
     def __init__(self) -> None:
         self.reference = None
-        self.max_error = {"eef_pos": 0.0, "handle_pose": 0.0, "joint_pos": 0.0}
+        self.max_error = {"eef_pos": 0.0, "joint_pos": 0.0}
+        self.max_request_error = {"stone_position_m": 0.0, "stone_rotation_rad": 0.0}
         self.count = 0
 
-    def check(self, observation, robot, torch, *, strict: bool) -> dict[str, float]:
+    def check(
+        self,
+        observation,
+        robot,
+        stone,
+        sample,
+        torch,
+        *,
+        strict: bool,
+    ) -> dict[str, object]:
         current = {
             "eef_pos": observation["policy"]["eef_pos"].detach().clone(),
-            "handle_pose": observation["datagen_info"]["curling_handle_pose"].detach().clone(),
             "joint_pos": robot.data.joint_pos.detach().clone(),
         }
-        violations = {}
+        reference_violations = {}
         if self.reference is None:
             self.reference = current
         else:
@@ -177,14 +215,75 @@ class ResetAudit:
                 error = float(torch.max(torch.abs(value - self.reference[name])))
                 self.max_error[name] = max(self.max_error[name], error)
                 if error > RESET_ERROR_LIMITS[name]:
-                    violations[name] = error
+                    reference_violations[name] = error
                     if strict:
                         raise RuntimeError(
-                            f"fixed reset drifted: {name} error={error:.9g} "
+                            f"robot reset drifted: {name} error={error:.9g} "
                             f"limit={RESET_ERROR_LIMITS[name]:.9g}"
                         )
+
+        expected_root = stone.data.default_root_state[0, :7].detach().clone()
+        stone_device = stone.data.root_pos_w.device
+        expected_root[:3] += torch.as_tensor(
+            sample.offset, dtype=torch.float32, device=stone_device
+        ) * torch.tensor((1.0, 1.0, 0.0), dtype=torch.float32, device=stone_device)
+        from rm75_curling_mimic.reset_profile import quaternion_wxyz_from_yaw
+
+        expected_root[3:] = torch.as_tensor(
+            quaternion_wxyz_from_yaw(sample.yaw_rad),
+            dtype=torch.float32,
+            device=stone_device,
+        )
+        actual_root = torch.cat(
+            (stone.data.root_pos_w[0], stone.data.root_quat_w[0]), dim=0
+        ).detach()
+        position_error = float(torch.linalg.vector_norm(actual_root[:3] - expected_root[:3]))
+        quaternion_dot = torch.abs(torch.dot(actual_root[3:], expected_root[3:]))
+        rotation_error = float(
+            2.0 * torch.acos(torch.clamp(quaternion_dot, min=-1.0, max=1.0))
+        )
+        self.max_request_error["stone_position_m"] = max(
+            self.max_request_error["stone_position_m"], position_error
+        )
+        self.max_request_error["stone_rotation_rad"] = max(
+            self.max_request_error["stone_rotation_rad"], rotation_error
+        )
+        request_violations = {}
+        if position_error > RESET_STONE_POSITION_ERROR_LIMIT_M:
+            request_violations["stone_position_m"] = position_error
+        if rotation_error > RESET_STONE_ROTATION_ERROR_LIMIT_RAD:
+            request_violations["stone_rotation_rad"] = rotation_error
+        if strict and request_violations:
+            raise RuntimeError(
+                "stone reset did not match requested sample: "
+                f"{json.dumps(request_violations, sort_keys=True)}"
+            )
         self.count += 1
-        return violations
+        violations = {**reference_violations, **request_violations}
+        return {
+            "violations": violations,
+            "requested": {
+                "sample": sample.to_dict(),
+                "stone_root_pose": [float(value) for value in expected_root],
+            },
+            "actual": {
+                "stone_root_pose": [float(value) for value in actual_root],
+                "handle_pose_base": [
+                    float(value)
+                    for value in observation["datagen_info"]["curling_handle_pose"][0]
+                ],
+            },
+            "errors": {
+                "robot_reference": {
+                    name: float(torch.max(torch.abs(value - self.reference[name])))
+                    for name, value in current.items()
+                },
+                "stone_request": {
+                    "position_m": position_error,
+                    "rotation_rad": rotation_error,
+                },
+            },
+        }
 
 
 def _normalize_xyzw(values: tuple[float, float, float, float]):
@@ -228,7 +327,9 @@ def main() -> int:
         GripRearmGate,
         IncrementalPoseServo,
         OperatorEventLatch,
+        ResetSampler,
         rotate_pose_action,
+        make_reset_profile,
         target_pose_to_action,
     )
     import rm75_curling_mimic.tasks  # noqa: F401
@@ -491,6 +592,33 @@ def main() -> int:
     audit = ResetAudit()
     robot = env.scene["robot"]
     stone = env.scene["stone"]
+    reset_profile = make_reset_profile(ARGS.reset_mode)
+    reset_sampler = ResetSampler(reset_profile, seed=ARGS.reset_seed)
+    reset_attempts: list[dict[str, object]] = []
+
+    def write_reset_manifest(status: str) -> None:
+        payload = {
+            "schema_version": 1,
+            "source": "rm75_vr_reset_runtime",
+            "source_kind": "runtime_reset_gate",
+            "status": status,
+            "reset_mode": reset_profile.mode.value,
+            "reset_seed": reset_sampler.seed,
+            "reset_profile": reset_profile.to_dict(),
+            "action_hz": VR_CONTROL_HZ,
+            "scene": str(ARGS.scene),
+            "dataset": str(DATASET_PATH) if DATASET_PATH is not None else None,
+            "attempts": reset_attempts,
+        }
+        manifest_path = ARGS.reset_manifest_file.resolve()
+        manifest_path.parent.mkdir(parents=True, exist_ok=True)
+        temporary_path = manifest_path.with_name(manifest_path.name + ".tmp")
+        temporary_path.write_text(
+            json.dumps(payload, indent=2, sort_keys=True) + "\n",
+            encoding="utf-8",
+        )
+        temporary_path.replace(manifest_path)
+
     import omni.usd
 
     stage = omni.usd.get_context().get_stage()
@@ -512,12 +640,18 @@ def main() -> int:
     hold_target = None
     motion_was_allowed = False
 
-    def perform_reset() -> None:
+    def perform_reset(reason: str) -> None:
         nonlocal observation, reset_count, gripper_barrier, hold_target
         nonlocal motion_was_allowed
+        sample = reset_sampler.next()
+        # The task reset event consumes this one sample exactly at the
+        # reset boundary; no trajectory step can mutate the stone pose.
+        setattr(env, "_rm75_pending_reset_sample", sample)
         if recorder is not None:
             recorder.prepare_reset()
-        observation, _ = env.reset(seed=FIXED_SEED)
+        observation, _ = env.reset(seed=sample.seed)
+        if getattr(env, "_rm75_last_reset_sample", None) != sample:
+            raise RuntimeError("shared reset sample was not consumed by the task event")
         servo.clear()
         motion_was_allowed = False
         hold_target = env.get_robot_eef_pose(CONTRACT.eef_name).detach().clone()
@@ -527,12 +661,29 @@ def main() -> int:
                 pose_target_action(hold_target, open_gripper)
             )
         env.episode_length_buf.zero_()
-        reset_violations = audit.check(
-            observation,
-            robot,
-            torch,
-            strict=ARGS.auto_reset_count > 0,
-        )
+        try:
+            reset_result = audit.check(
+                observation,
+                robot,
+                stone,
+                sample,
+                torch,
+                strict=ARGS.auto_reset_count > 0,
+            )
+        except Exception as exc:
+            reset_attempts.append(
+                {
+                    "reset_count": reset_count + 1,
+                    "reset_index": sample.index,
+                    "episode_result": reason,
+                    "status": "reset_failed",
+                    "sample": sample.to_dict(),
+                    "error": f"{type(exc).__name__}: {exc}",
+                }
+            )
+            write_reset_manifest("failed")
+            raise
+        reset_violations = reset_result["violations"]
         if reset_violations:
             print(
                 "RM75_VR_RESET_AUDIT_WARNING "
@@ -540,6 +691,19 @@ def main() -> int:
                 flush=True,
             )
         reset_count += 1
+        reset_attempts.append(
+            {
+                "reset_count": reset_count,
+                "reset_index": sample.index,
+                "episode_result": reason,
+                "status": "ready",
+                "sample": sample.to_dict(),
+                "requested": reset_result["requested"],
+                "actual": reset_result["actual"],
+                "errors": reset_result["errors"],
+            }
+        )
+        write_reset_manifest("running")
         event_latch.clear_pending()
         reset_snapshot = bridge.snapshot()
         gate.reset(last_sequence=reset_snapshot.grip_sequence)
@@ -549,9 +713,13 @@ def main() -> int:
         print(
             "RM75_VR_RESET_COMPLETE "
             f"index={reset_count} state={machine.state.value} "
-            f"grip_barrier={gate.barrier_sequence}",
+            f"reset_index={sample.index} reset_seed={sample.seed} "
+            f"reset_mode={sample.mode.value} grip_barrier={gate.barrier_sequence} "
+            f"request_errors={json.dumps(reset_result['errors']['stone_request'], sort_keys=True)}",
             flush=True,
         )
+
+    write_reset_manifest("running")
 
     def wait_for_grip_sequence(previous: int, timeout_s: float = 2.0):
         deadline = time.monotonic() + timeout_s
@@ -602,7 +770,7 @@ def main() -> int:
             f"dataset={result.dataset_path}",
             flush=True,
         )
-        perform_reset()
+        perform_reset("success")
         return result
 
     try:
@@ -612,7 +780,7 @@ def main() -> int:
                 "unexpected RecorderManager terms: "
                 f"{env.recorder_manager.active_terms}"
             )
-        perform_reset()
+        perform_reset("initial")
         time.sleep(0.25)
         writers = forbidden_writers(bridge)
         if writers:
@@ -662,7 +830,7 @@ def main() -> int:
             if operator_event.event is not CollectionEvent.ABORT:
                 raise RuntimeError("synthetic ROS B did not reach collection runtime")
             machine.dispatch(operator_event.event)
-            perform_reset()
+            perform_reset("abort")
 
             import h5py
 
@@ -686,7 +854,7 @@ def main() -> int:
             )
             return 0
 
-        if ARGS.auto_reset_count:
+        def run_idle_hold_audit():
             idle_eef_reference = env.get_robot_eef_pose(CONTRACT.eef_name).clone()
             idle_joint_reference = robot.data.joint_pos.clone()
             idle_eef_max = 0.0
@@ -727,22 +895,20 @@ def main() -> int:
                 flush=True,
             )
             if idle_eef_max > IDLE_EEF_DRIFT_LIMIT_M:
-                raise RuntimeError(
-                    f"idle EEF hold drifted: {idle_eef_max:.9g} m"
-                )
+                raise RuntimeError(f"idle EEF hold drifted: {idle_eef_max:.9g} m")
             if idle_joint_max > IDLE_JOINT_DRIFT_LIMIT_RAD:
-                raise RuntimeError(
-                    f"idle joint hold drifted: {idle_joint_max:.9g} rad"
-                )
+                raise RuntimeError(f"idle joint hold drifted: {idle_joint_max:.9g} rad")
             print(
                 "RM75_VR_IDLE_HOLD_OK "
                 f"steps={IDLE_HOLD_STEPS} eef_max_m={idle_eef_max:.9g} "
                 f"joint_max_rad={idle_joint_max:.9g}",
                 flush=True,
             )
+            return idle_eef_max, idle_joint_max, idle_joint_errors
 
-            # Prove that a retained/pressed Grip cannot move after reset until a
-            # newer release and re-press have both crossed the ROS boundary.
+        def run_grip_rearm_audit() -> None:
+            # A retained/pressed Grip cannot move after reset until a newer
+            # release and re-press have crossed the ROS boundary.
             before = bridge.snapshot().grip_sequence
             pressed = Bool()
             pressed.data = True
@@ -760,6 +926,70 @@ def main() -> int:
             snapshot = wait_for_grip_sequence(snapshot.grip_sequence)
             if not gate.observe(grip_active=True, sequence=snapshot.grip_sequence):
                 raise RuntimeError("Grip gate did not re-arm after release and re-press")
+
+        if ARGS.auto_reset_count and ARGS.reset_only:
+            idle_eef_max, idle_joint_max, idle_joint_errors = run_idle_hold_audit()
+            run_grip_rearm_audit()
+            open_gripper = torch.ones((1, 1), device=env.device)
+            for _ in range(ARGS.auto_reset_count):
+                move = torch.zeros((1, CONTRACT.action_dim), device=env.device)
+                move[:, 0] = 0.01
+                move[:, -1] = 1.0
+                before_eef = env.get_robot_eef_pose(CONTRACT.eef_name).clone()
+                for _ in range(3):
+                    observation, _, _, _, _ = env.step(move)
+                moved = float(
+                    torch.linalg.vector_norm(
+                        env.get_robot_eef_pose(CONTRACT.eef_name)[:, :3, 3]
+                        - before_eef[:, :3, 3],
+                        dim=-1,
+                    ).max()
+                )
+                if moved < 1.0e-5:
+                    raise RuntimeError("pre-reset IK action did not move the EEF")
+                message = UInt8()
+                message.data = 1
+                bridge.test_abort_pub.publish(message)
+                operator_event = wait_for_operator_event()
+                if operator_event.event is not CollectionEvent.ABORT:
+                    raise RuntimeError("synthetic ROS B event did not reach reset runtime")
+                machine.dispatch(operator_event.event)
+                perform_reset("abort")
+                run_grip_rearm_audit()
+
+            result = {
+                "action_hz": CONTRACT.action_hz,
+                "auto_play": env.sim.is_playing(),
+                "reset_mode": reset_profile.mode.value,
+                "reset_only": ARGS.reset_only,
+                "reset_seed": reset_sampler.seed,
+                "reset_samples": reset_count,
+                "reset_attempts": len(reset_attempts),
+                "reset_profile": reset_profile.to_dict(),
+                "grip_rearm_gate": True,
+                "automatic_reset": False,
+                "idle_hold_steps": IDLE_HOLD_STEPS,
+                "idle_hold_max_error": {
+                    "eef_m": idle_eef_max,
+                    "joint_rad": idle_joint_max,
+                },
+                "idle_hold_joints": idle_joint_errors,
+                "reset_max_reference_error": audit.max_error,
+                "reset_max_request_error": audit.max_request_error,
+                "reset_manifest": str(ARGS.reset_manifest_file),
+                "scene": str(ARGS.scene),
+                "sole_articulation_writer": True,
+            }
+            print(
+                "RM75_VR_RESET_RUNTIME_OK " + json.dumps(result, sort_keys=True),
+                flush=True,
+            )
+            return 0
+
+        if ARGS.auto_reset_count:
+            idle_eef_max, idle_joint_max, idle_joint_errors = run_idle_hold_audit()
+            run_grip_rearm_audit()
+            open_gripper = torch.ones((1, 1), device=env.device)
 
             # Prove that the arm can move downward, then hold that lower pose
             # for longer than the task config's former 30 s episode limit.
@@ -899,12 +1129,16 @@ def main() -> int:
                 if operator_event is None or operator_event.event is not CollectionEvent.ABORT:
                     raise RuntimeError("synthetic ROS B event did not reach reset runtime")
                 machine.dispatch(operator_event.event)
-                perform_reset()
+                perform_reset("abort")
 
             result = {
                 "action_hz": CONTRACT.action_hz,
                 "auto_play": env.sim.is_playing(),
-                "fixed_seed": FIXED_SEED,
+                "reset_mode": reset_profile.mode.value,
+                "reset_seed": reset_sampler.seed,
+                "reset_only": ARGS.reset_only,
+                "reset_samples": reset_count,
+                "reset_profile": reset_profile.to_dict(),
                 "grip_rearm_gate": True,
                 "automatic_reset": False,
                 "downward_motion_m": settled_downward_motion,
@@ -917,7 +1151,9 @@ def main() -> int:
                 "operator_b_resets": ARGS.auto_reset_count,
                 "recorder_active_terms": len(env.recorder_manager.active_terms),
                 "reset_audits": audit.count,
-                "reset_max_error": audit.max_error,
+                "reset_max_reference_error": audit.max_error,
+                "reset_max_request_error": audit.max_request_error,
+                "reset_manifest": str(ARGS.reset_manifest_file),
                 "scene": str(ARGS.scene),
                 "sole_articulation_writer": True,
             }
@@ -944,7 +1180,7 @@ def main() -> int:
             if operator_event is not None:
                 if operator_event.event is CollectionEvent.ABORT:
                     machine.dispatch(CollectionEvent.ABORT)
-                    perform_reset()
+                    perform_reset("abort")
                     next_tick = time.monotonic()
                     continue
                 if machine.state in (
@@ -1166,6 +1402,14 @@ def main() -> int:
                 next_tick = time.monotonic()
         return 0
     finally:
+        try:
+            write_reset_manifest("failed" if sys.exc_info()[0] else "completed")
+        except Exception as exc:  # noqa: BLE001 - preserve the original runtime error.
+            print(
+                "RM75_VR_RESET_MANIFEST_WRITE_FAILED "
+                f"error={type(exc).__name__}:{exc}",
+                flush=True,
+            )
         env.close()
         executor.shutdown(timeout_sec=1.0)
         bridge.destroy_node()

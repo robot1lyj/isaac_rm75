@@ -1,7 +1,7 @@
 # RM75 VR 遥操作到 Mimic 数据生成交付计划
 
-状态：**D0 已完成，唯一下一工作包为 D1；允许执行 Agent 在 5～6 小时内连续推进
-D1→D2→D3A，最终产品仍须使用 VR 遥操作源数据**。
+状态：**D1 已完成，唯一下一工作包为 D2A；允许执行 Agent 在 5～6 小时内连续推进
+D2A→D2B→D2C→D3A，最终产品仍须使用 VR 遥操作源数据**。
 
 最后更新：2026-08-31。
 
@@ -29,7 +29,7 @@ DataGenerator、回放和批量运行。它不能替代 VR 源示教，不能被
 | 交付层级 | 含义 | 当前状态 |
 | --- | --- | --- |
 | L0 工程 smoke | 固定/近固定位置的脚本源能跑通 Recorder→标注→Mimic→回放 | 已完成 |
-| L1 当前可交付 | 随机 reset 接入 VR runtime，并用脚本代理证明多位置和批量链路 | 未完成 |
+| L1 当前可交付 | 随机 reset 接入 VR runtime，并用脚本代理证明多位置和批量链路 | 进行中（D1 完成） |
 | L2 最终产品 | 真实 VR 随机位置示教作为源数据，完成 Mimic 批量生成 | 等待真人复验 |
 
 执行者必须在报告中标明当前达到 L0、L1 或 L2；L1 不得写成“VR 全流程已完成”。
@@ -102,7 +102,7 @@ D1 的厘米级范围只验证 sampler、reset 和状态机，不作为数据泛
 
 ### D1：把统一随机 reset 接入 VR 采集 runtime
 
-状态：**未开始，唯一下一工作包**。
+状态：**已完成**。
 
 目标：让 VR 采集入口在每次 A/B 后得到新的可达冰壶位置，同时保持现有 A/B、Grip 重武装、
 单 writer 和 Recorder 语义不变。
@@ -123,9 +123,20 @@ D1 的厘米级范围只验证 sampler、reset 和状态机，不作为数据泛
 - reset 只发生在边界，机器人 reset、单 writer、A/B 与 Grip 重武装门禁继续通过；
 - 不要求真人 Quest 在本工作包内到场。
 
+证据：`python3 tests/test_rm75_vr_reset.py` 34/34、全仓库单测 96/96、Python/Shell 语法、
+`validate_isaac_vr.py` 和 `git diff --check` 通过。使用
+`RM75_RESET_MODE=reachable_xy RM75_RESET_SEED=20260826 RM75_RESET_ONLY=1
+RM75_AUTO_RESET_COUNT=8` 完成初始 reset 加 8 次 synthetic B，共 9/9 个 D1 锚点；
+manifest 为 `outputs/datasets/rm75_vr_reset_d1_final.json`，所有 attempt 为 `ready`，
+请求/实际位置最大误差 `0.720 mm`，旋转误差 `0.691 mrad`，机器人参考 EEF/关节最大误差
+`0.0175 mm/0.000205 rad`。fixed 模式的 reset-only 回归也通过。
+
+剩余：D2A 扫描 25 点并按预声明规则冻结 production region；D1 不包含真人 Quest 验收。
+下一步：开始 D2A，不修改 success 条件或控制器。
+
 ### D2：扩大可达区域并用脚本代理验证完整链路
 
-状态：**未开始，等待 D1**。
+状态：**进行中，下一子工作包为 D2A**。
 
 目标：在真人不在场时，证明同一 reset 契约能支撑“多位置 source→annotation→官方
 DataGenerator→replay”，为 VR 正式数据排除基础设施故障。

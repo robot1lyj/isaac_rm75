@@ -35,7 +35,7 @@ VR 当前链路见 [`vr_teleop.md`](vr_teleop.md)。
 ```text
 Quest/WebXR
   → isaac_vr mapper（ROS 2 mapped pose / gripper / A/B）
-  → rm75_vr_reset_runtime（状态机、固定 reset、7D relative action）
+  → rm75_vr_reset_runtime（状态机、共享 reset profile、7D relative action）
   → Isaac Lab action manager + 带 work_ready 零空间正则的 D-IK action term
   → PhysX articulation
   → RecorderManager（Grip 门控、60 Hz、A 导出/B 丢弃）
@@ -49,8 +49,9 @@ Quest/WebXR
 同一个 Isaac Lab 进程。采集 runtime 每秒检查 ROS 图；发现 Mink target、trajectory 或
 `/joint_command` publisher 就失败关闭，防止两个控制器同时写机器人。
 
-普通链证明了 ROS 2 目标可以驱动仿真；采集链已经证明自动加载/Play、ROS A/B、固定状态、
-单 writer 与 HDF5 重开。还不能批量录正式源示教，因为缺少：
+普通链证明了 ROS 2 目标可以驱动仿真；采集链已经证明自动加载/Play、ROS A/B、共享 reset
+profile、单 writer 与 HDF5 重开。D1 的 9 点 reset-only 门禁已通过；还不能批量录正式源示教，
+因为缺少：
 
 1. Quest B 与 reset 后 Grip 重武装实机门禁；
 2. 底盘/地面禁止碰撞传感器，以及双指力阈值与连续 10 步真实抓持校准；

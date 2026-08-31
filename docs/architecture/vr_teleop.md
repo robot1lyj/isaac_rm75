@@ -15,8 +15,8 @@
   `base_footprint` Z-up 的轴映射，不使用上一台设备的绝对朝向。
 - `teleop` 只有 trajectory backend 能写 `/joint_command`；Mimic 的
   `record/generate/replay` 后续改为环境 action term 单写，二者不并发。
-- 采集 launch 不启动 Mink/trajectory；Isaac Lab runtime 自动加载场景、自动 Play，
-  并把 mapped pose 转成同步 7D action。
+- 采集 launch 不启动 Mink/trajectory；Isaac Lab runtime 自动加载场景、自动 Play，使用共享
+  reset profile 在 episode 边界采样冰壶，并把 mapped pose 转成同步 7D action。
 - 同时存在旧、新 Quest 页面时，只有最新 WebSocket 会话能写控制帧；会话切换立即清空
   mapper/button 状态并要求一次 Grip release，旧连接只保留到自行关闭，不能混流。
 
@@ -128,8 +128,8 @@ C++ IK 或 ROS 2 composition；当前 Python Mink 不能直接做 C++ intra-proc
   后即使第一个 B 恰好复用旧序号也必须生效。
 - A/B 只发布中性采集请求；VR 包不 reset USD、不判断任务成功、不写 HDF5。
 - B 发布后 mapper 立即清锚；必须观察到新的 Grip release，下一次 press 才能重新建锚。
-- 人工 B reset 的固定状态误差只告警、不退出 Isaac；自动 reset 门禁仍以严格误差失败，
-  避免把接触后的毫米级 PhysX settling 误判成显卡或程序崩溃。
+- 人工 B reset 的机器人参考误差只告警、不退出 Isaac；自动 reset 门禁仍严格比较请求 stone
+  root 与实际 root，避免把接触后的 settling 或跨位置 handle pose 变化误判成程序崩溃。
 - Grip 第一次有效按下由 runtime 开始 episode；松开只停运动/清锚，不自动 reset。
 - 接近冰壶前必须先完成静止、小位移、旋转、松手、断流和软急停门禁。
 

@@ -22,15 +22,22 @@ esac
 MODE="${ISAACSIM_GUI_MODE:-local}"
 WIDTH="${ISAACSIM_GUI_WIDTH:-1280}"
 HEIGHT="${ISAACSIM_GUI_HEIGHT:-720}"
+RESET_MODE="${RM75_RESET_MODE:-fixed}"
+RESET_SEED="${RM75_RESET_SEED:-20260826}"
+RESET_ONLY="${RM75_RESET_ONLY:-0}"
 AUTO_RESET_COUNT="${RM75_AUTO_RESET_COUNT:-0}"
 AUTO_RECORD_STEPS="${RM75_AUTO_RECORD_STEPS:-0}"
 DATASET_HOST="${RM75_DATASET_HOST:-}"
+RESET_MANIFEST_HOST="${RM75_RESET_MANIFEST_HOST:-}"
 
 usage() {
     cat <<'EOF'
 用法：
   ACCEPT_EULA=Y ./scripts/run_rm75_vr_reset_runtime.sh
   ACCEPT_EULA=Y ISAACSIM_GUI_MODE=headless RM75_AUTO_RESET_COUNT=10 \
+    ./scripts/run_rm75_vr_reset_runtime.sh
+  ACCEPT_EULA=Y ISAACSIM_GUI_MODE=headless RM75_RESET_MODE=reachable_xy \
+    RM75_RESET_SEED=20260826 RM75_AUTO_RESET_COUNT=9 \
     ./scripts/run_rm75_vr_reset_runtime.sh
   ACCEPT_EULA=Y ISAACSIM_GUI_MODE=headless RM75_AUTO_RECORD_STEPS=9 \
     ./scripts/run_rm75_vr_reset_runtime.sh
@@ -45,9 +52,13 @@ usage() {
   FASIM_IMAGE/FASIM_CONTAINER_NAME
   ISAACSIM_GUI_MODE=local|headless
   ISAACSIM_GUI_WIDTH/HEIGHT（默认 1280×720）
+  RM75_RESET_MODE=fixed|reachable_xy（默认 fixed）
+  RM75_RESET_SEED（默认 20260826）
+  RM75_RESET_ONLY=0|1（默认 0；只跑 reset/Grip 门禁时设为 1）
   RM75_AUTO_RESET_COUNT（默认 0）
   RM75_AUTO_RECORD_STEPS（默认 0；建议门禁值 9）
   RM75_DATASET_HOST（可选，必须是 outputs/ 下尚不存在的 .hdf5）
+  RM75_RESET_MANIFEST_HOST（可选，必须是 outputs/ 下尚不存在的 .json）
 EOF
 }
 
@@ -91,6 +102,21 @@ if ! [[ "$AUTO_RECORD_STEPS" =~ ^[0-9]+$ ]]; then
     echo "RM75_AUTO_RECORD_STEPS 必须是非负整数" >&2
     exit 4
 fi
+case "$RESET_MODE" in
+    fixed|reachable_xy) ;;
+    *)
+        echo "RM75_RESET_MODE 只能是 fixed 或 reachable_xy" >&2
+        exit 4
+        ;;
+esac
+if ! [[ "$RESET_SEED" =~ ^[0-9]+$ ]]; then
+    echo "RM75_RESET_SEED 必须是非负整数" >&2
+    exit 4
+fi
+if ! [[ "$RESET_ONLY" =~ ^[01]$ ]]; then
+    echo "RM75_RESET_ONLY 必须是 0 或 1" >&2
+    exit 4
+fi
 if [ "$AUTO_RESET_COUNT" -gt 0 ] && [ "$AUTO_RECORD_STEPS" -gt 0 ]; then
     echo "RM75_AUTO_RESET_COUNT 与 RM75_AUTO_RECORD_STEPS 不能同时启用" >&2
     exit 4
@@ -127,6 +153,30 @@ if [ -n "$DATASET_HOST" ]; then
         exit 4
     fi
     dataset_args=(--dataset-file "$DATASET_CONTAINER")
+fi
+
+manifest_args=()
+if [ -n "$RESET_MANIFEST_HOST" ]; then
+    RESET_MANIFEST_HOST="$(realpath -m "$RESET_MANIFEST_HOST")"
+    case "$RESET_MANIFEST_HOST" in
+        "$OUTPUT_ROOT"/*)
+            RESET_MANIFEST_CONTAINER="/workspace/FaSim-Isaac/outputs/${RESET_MANIFEST_HOST#"$OUTPUT_ROOT"/}"
+            ;;
+        *)
+            echo "RM75_RESET_MANIFEST_HOST 必须位于 $OUTPUT_ROOT 下" >&2
+            exit 4
+            ;;
+    esac
+    if [ -e "$RESET_MANIFEST_HOST" ]; then
+        echo "拒绝覆盖已有 reset manifest: $RESET_MANIFEST_HOST" >&2
+        exit 4
+    fi
+    manifest_args=(--reset-manifest-file "$RESET_MANIFEST_CONTAINER")
+fi
+
+reset_only_args=()
+if [ "$RESET_ONLY" = "1" ]; then
+    reset_only_args=(--reset-only)
 fi
 
 mkdir -p \
@@ -192,6 +242,10 @@ exec docker "${docker_args[@]}" "$IMAGE" \
     --mode "$MODE" \
     --width "$WIDTH" \
     --height "$HEIGHT" \
+    --reset-mode "$RESET_MODE" \
+    --reset-seed "$RESET_SEED" \
     --auto-reset-count "$AUTO_RESET_COUNT" \
     --auto-record-steps "$AUTO_RECORD_STEPS" \
-    "${dataset_args[@]}"
+    "${dataset_args[@]}" \
+    "${manifest_args[@]}" \
+    "${reset_only_args[@]}"

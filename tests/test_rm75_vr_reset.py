@@ -9,7 +9,13 @@ import torch
 PACKAGE_ROOT = Path(__file__).resolve().parents[1] / "source/rm75_curling_mimic"
 sys.path.insert(0, str(PACKAGE_ROOT))
 
-from rm75_curling_mimic import GripRearmGate, IncrementalPoseServo  # noqa: E402
+from rm75_curling_mimic import (  # noqa: E402
+    GripRearmGate,
+    IncrementalPoseServo,
+    ResetMode,
+    ResetProfile,
+    ResetSampler,
+)
 from rm75_curling_mimic.action_codec import (  # noqa: E402
     integrate_joint_velocity_reference,
     joint_limit_avoidance_velocity,
@@ -102,6 +108,41 @@ class GripRearmGateTest(unittest.TestCase):
         gate.reset(last_sequence=0)
         with self.assertRaises(ValueError):
             gate.observe(grip_active=False, sequence=-1)
+
+
+class ResetSamplerTest(unittest.TestCase):
+    def test_reachable_xy_is_reproducible_and_covers_each_d1_anchor(self):
+        profile = ResetProfile.reachable_xy()
+        first = ResetSampler(profile, seed=20260826)
+        second = ResetSampler(profile, seed=20260826)
+        first_samples = [first.next() for _ in range(9)]
+        second_samples = [second.next() for _ in range(9)]
+
+        self.assertEqual(
+            [sample.to_dict() for sample in first_samples],
+            [sample.to_dict() for sample in second_samples],
+        )
+        self.assertEqual({sample.offset for sample in first_samples}, set(profile.candidates))
+        self.assertEqual(first_samples[0].mode, ResetMode.REACHABLE_XY)
+        self.assertNotEqual(first_samples[0].offset, first_samples[1].offset)
+        self.assertEqual(first.next_index, 9)
+
+    def test_fixed_mode_preserves_compatibility_for_every_boundary(self):
+        sampler = ResetSampler(ResetProfile.fixed(), seed=20260826)
+        samples = [sampler.next() for _ in range(3)]
+
+        self.assertEqual([sample.offset for sample in samples], [(0.0, 0.0, 0.0)] * 3)
+        self.assertEqual([sample.seed for sample in samples], [20260826] * 3)
+        self.assertTrue(all(sample.mode is ResetMode.FIXED for sample in samples))
+
+    def test_profile_rejects_out_of_bounds_xy_and_yaw(self):
+        with self.assertRaises(ValueError):
+            ResetProfile.reachable_xy(x_offsets_m=(0.031,))
+        with self.assertRaises(ValueError):
+            ResetProfile.fixed(offset_m=(0.0, 0.0, 0.001))
+
+        with self.assertRaises(ValueError):
+            ResetSampler(mode="not-a-reset-mode")
 
 
 class IncrementalPoseServoTest(unittest.TestCase):

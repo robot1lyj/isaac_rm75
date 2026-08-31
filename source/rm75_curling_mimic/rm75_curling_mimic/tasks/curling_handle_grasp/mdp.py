@@ -12,6 +12,7 @@ from isaaclab.managers import ManagerTermBase, SceneEntityCfg
 from isaaclab.sensors import ContactSensor
 
 from ...contract import GraspSuccessTracker
+from ...reset_profile import ResetSample, quaternion_wxyz_from_yaw
 
 if TYPE_CHECKING:
     from isaaclab.envs import ManagerBasedRLEnv
@@ -407,24 +408,36 @@ def stone_below_ground(
 
 
 def reset_curling_stone_pose(env: ManagerBasedRLEnv, env_ids: torch.Tensor) -> None:
-    """Apply a reset-only XY/yaw sample supplied by a pipeline runner.
+    """Apply one reset-only XY/yaw sample supplied by a pipeline runner.
 
     The default task remains deterministic because the hook is a no-op unless
-    a runner installs ``_rm75_reset_pose_sequence`` before ``env.reset``.  The
-    event is intentionally reset-only; it is never called from a scripted
-    trajectory step.
+    a runner installs ``_rm75_pending_reset_sample`` before ``env.reset``.  The
+    legacy sequence attribute remains accepted for already-produced scripted
+    smoke data, but new runners must use the shared reset profile.  The event
+    is intentionally reset-only; it is never called from a scripted trajectory
+    step.
     """
 
-    sequence = getattr(env, "_rm75_reset_pose_sequence", None)
-    if not sequence:
-        return
-    if not isinstance(sequence, (list, tuple)):
-        raise TypeError("_rm75_reset_pose_sequence must be a list or tuple")
-    index = int(getattr(env, "_rm75_reset_pose_index", 0))
-    entry = sequence[index % len(sequence)]
-    setattr(env, "_rm75_reset_pose_index", index + 1)
-    if len(entry) != 3:
-        raise ValueError("reset stone pose entries must be (x_offset_m, y_offset_m, yaw_rad)")
+    pending = getattr(env, "_rm75_pending_reset_sample", None)
+    if pending is not None:
+        if not isinstance(pending, ResetSample):
+            raise TypeError("_rm75_pending_reset_sample must be a ResetSample")
+        entry = pending.offset
+        setattr(env, "_rm75_last_reset_sample", pending)
+        setattr(env, "_rm75_pending_reset_sample", None)
+    else:
+        sequence = getattr(env, "_rm75_reset_pose_sequence", None)
+        if not sequence:
+            return
+        if not isinstance(sequence, (list, tuple)):
+            raise TypeError("_rm75_reset_pose_sequence must be a list or tuple")
+        index = int(getattr(env, "_rm75_reset_pose_index", 0))
+        entry = sequence[index % len(sequence)]
+        setattr(env, "_rm75_reset_pose_index", index + 1)
+        if len(entry) != 3:
+            raise ValueError(
+                "reset stone pose entries must be (x_offset_m, y_offset_m, yaw_rad)"
+            )
     offsets = torch.as_tensor(entry, dtype=torch.float32, device=env.device)
     if offsets.shape != (3,) or not bool(torch.all(torch.isfinite(offsets))):
         raise ValueError("reset stone pose offsets must be finite")
@@ -440,10 +453,10 @@ def reset_curling_stone_pose(env: ManagerBasedRLEnv, env_ids: torch.Tensor) -> N
         dim=-1,
     )
     yaw = offsets[2]
-    default_pose[:, 3] = torch.cos(yaw / 2.0)
-    default_pose[:, 4] = 0.0
-    default_pose[:, 5] = 0.0
-    default_pose[:, 6] = torch.sin(yaw / 2.0)
+    default_quaternion = quaternion_wxyz_from_yaw(float(yaw))
+    default_pose[:, 3:] = torch.as_tensor(
+        default_quaternion, dtype=torch.float32, device=env.device
+    )
     stone.write_root_pose_to_sim(default_pose, env_ids=ids)
     stone.write_root_velocity_to_sim(
         torch.zeros((ids.numel(), 6), dtype=torch.float32, device=env.device),

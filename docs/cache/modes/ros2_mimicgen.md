@@ -21,8 +21,8 @@ ROS 2 节点与 Isaac 使用同一 `fasim-isaac:5.1.0-rm75-lab232` 容器。
 - ROS 2 只承担在线 VR 目标与仿真接口；Mimic 每步同步数据不得绕 DDS。
 - 已通过 manager reset/step、观测、接触张量和离线采集契约。
 - S5A 脚本源示教、正式 success、官方 annotation/DataGenerator 和逐 demo 回放工程 smoke
-  已通过；`s5c` 同 reset/低 action 多样性，只是 L0。当前先接入统一 XY 随机 reset 并用脚本
-  完成 L1 代理门禁，再做 D3A 无人采集预检；D3B/L2 必须使用真实 Quest/VR source，RGB 后置。
+  已通过；`s5c` 同 reset/低 action 多样性，只是 L0。D1 统一 XY reset 已通过 9 点门禁，当前
+  下一步是 D2A 25 点脚本抓取扫描；D3A 仍在其后，D3B/L2 必须使用真实 Quest/VR source，RGB 后置。
 - 旧水果任务不得恢复为当前实现。
 
 ## 放行门禁

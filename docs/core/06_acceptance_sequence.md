@@ -5,8 +5,8 @@
 3. **S1 VR 离线**（完成）：协议、Grip 锚定、Trigger、A/B、WebSocket 和断流保护测试通过。
 4. **S2 VR live**（基本通过）：方向、Trigger 已实测，1.5 倍平移/旋转的旧轨迹回放稳定；
    待 Quest 复测跟手、腕部旋转和水平推石。
-5. **S3 manager/reset**（ROS live 完成，下一步 Quest）：自动加载/Play、单 writer、10 个 ROS B
-   reset、15 cm 下行、断流无限持位、重连首个 B 和 Grip 重武装已通过；再实测 Quest B，
+5. **S3 manager/reset**（D1 reset-only 完成，下一步 D2A/Quest）：自动加载/Play、单 writer、
+   9 个共享 profile reset、断流无限持位、重连首个 B 和 Grip 重武装已通过；再实测 Quest B，
    之后补抓持/禁止碰撞校准。
 6. **S4 Recorder**（自动门禁完成）：A 写盘、B 放弃、失败保留、HDF5 重开和移动回放已通过；
    待 Quest A live 与一条真实示教回放后放行 S5。

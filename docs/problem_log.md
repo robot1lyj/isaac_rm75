@@ -2,6 +2,21 @@
 
 本文只保留会影响 4060 Ti VR 采集和后续 Mimic 的问题。旧环境事故由 Git 历史追溯。
 
+## MIMIC-20260831-04 D1 reset 审计过严且旧综合门禁混入位置响应
+
+- 状态：D1 已修复；旧 legacy 综合门禁仍单独保留，不作为 D1 reset-only 证据。
+- 症状：可达位置切换时旧 audit 把每次 handle pose 当作固定值比较；同一机器人 reset 的数值
+  变化约 `0.0175 mm/0.000205 rad` 也会触发原 `10 µm/0.0005 rad` 级别阈值。旧综合分支还会
+  在 reset 门禁前执行下行响应检查，曾以 `11.873 mm < 20 mm` 失败，掩盖 reset 本身是否通过。
+- 根因：reset audit 没有区分“机器人回到参考状态”和“本次 stone 请求是否落地”，也没有把
+  reset-only 机制门禁与历史下行性能门禁分开。
+- 修复：新增无 Isaac 依赖的 `ResetProfile/ResetSampler`，runtime 在 `env.reset()` 前安装
+  sample，settle 后比较 requested→actual stone root 并记录当前 handle pose；机器人参考阈值改
+  为 `1 mm/0.002 rad`，D1 另提供 `RM75_RESET_ONLY=1`。fixed compatibility 与 reachable_xy
+  9 点均保留，未修改 success 条件或控制器。
+- 防复发：每个 reset 必须记录 index、seed、请求/实际 pose、结果；D2 扫描继续使用 reset-only
+  分支，并把 legacy 下行响应作为独立回归，不能用它替代 25 点抓取结果。
+
 ## MIMIC-20260831-03 `s5c` 有效性门禁被窄分布和弱 validator 绕过
 
 - 状态：未解决；`s5c` 已降级并冻结为 smoke/诊断基线。

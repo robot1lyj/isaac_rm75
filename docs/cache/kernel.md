@@ -34,7 +34,7 @@
   `+X/-Y/+Z`。Trigger 可独立控制夹爪；控制超时保持最后指令，不追随测量值漂移。
 - VR 响应参数由 `isaac_vr/config/rm75_teleop_control.yaml` 单独覆盖；不修改通用控制默认值，
   不用加 stiffness 掩盖 mapper/轨迹整形延迟。
-- VR 平移/旋转比例均为 `2.0`，正常帧不做 EMA；只有 B 触发固定 reset，松手/断流/等待
+- VR 平移/旋转比例均为 `2.0`，正常帧不做 EMA；只有 B 触发共享 reset profile，松手/断流/等待
   无时限只 PAUSE 持位；
   reset 后必须新 Grip release→press 才能动作，重连复用旧 uint8 序号也不能吞首个 B。
 - VR 只允许最新 WebSocket 会话写控制帧；切换会话清锚并要求 Grip release。VR action 为
@@ -52,9 +52,9 @@
 - 已完成：v003 manager、观测/接触、采集 runtime 自动加载/Play、速度 IK 静止/下行/35 s
   持位、ROS B reset、Grip 重武装、单 writer，以及 Recorder 60 Hz/A 导出/B 丢弃/HDF5
   重开和移动回放门禁。
-- 当前活动计划为可达区域随机 reset→VR Recorder→官方 annotation→DataGenerator→回放。
-  长任务可连续推进 D1 reset、D2 脚本多位置批量和 D3A 无人预检；D3B 真人 Quest 仍是硬边界。
-  scripted/synthetic 数据不得替代或冒充 `vr_teleop`。
+- D1 已接入 `fixed/reachable_xy` reset profile；以 seed `20260826` 完成 9 点 headless reset-only
+  门禁，最大请求位置/旋转误差 `0.720 mm/0.691 mrad`，manifest 在 outputs。下一步是 D2A 25 点
+  扫描；D3B 真人 Quest 仍是硬边界。scripted/synthetic 数据不得替代或冒充 `vr_teleop`。
 
 ## 硬边界
 

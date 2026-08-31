@@ -2,6 +2,25 @@
 
 当前文件只保留本机 4060 Ti 主线的有效验证。旧阶段的精确记录由 Git 历史追溯。
 
+## 2026-08-31：D1 统一 reset profile 与 9 点 runtime 门禁
+
+- 新增 `rm75_curling_mimic.reset_profile`，以 stone 默认 root 的 world/env XY 相对偏移统一
+  `fixed` 和 `reachable_xy`；D1 网格为 `Δx={-10,-5,0} mm`、`Δy={-8,-1.5,+5} mm`、
+  `yaw=0`，seed 固定声明为 `20260826`。runtime 在 `env.reset()` 前安装 sample，settle 后
+  审计 requested→actual stone root，并把 handle pose、index、seed、结果写入 manifest。
+- 最终命令：`ACCEPT_EULA=Y PRIVACY_CONSENT=Y ISAACSIM_GUI_MODE=headless
+  RM75_RESET_MODE=reachable_xy RM75_RESET_SEED=20260826 RM75_RESET_ONLY=1
+  RM75_AUTO_RESET_COUNT=8 RM75_RESET_MANIFEST_HOST=outputs/datasets/rm75_vr_reset_d1_final.json
+  ./scripts/run_rm75_vr_reset_runtime.sh`。初始 reset 加 8 个 synthetic B，共 9/9 个锚点，
+  每点 `status=ready`，9 个候选各出现一次；manifest 状态为 `completed`。
+- 该运行通过 `RM75_VR_RESET_RUNTIME_OK`：请求/实际 stone 位置最大误差
+  `0.000719712 m`，旋转最大误差 `0.000690534 rad`；机器人参考 EEF/关节最大误差
+  `0.000017523 m/0.000204511 rad`；10 s idle hold 的 EEF/关节最大漂移
+  `0.000052563 m/0.001808703 rad`。单 writer、A/B 和 Grip release→re-press 均通过。
+- fixed reset-only 兼容回归同样通过；`python3 tests/test_rm75_vr_reset.py` 34/34、全仓库
+  unittest 96/96、`validate_isaac_vr.py`、Python/Shell 语法和 `git diff --check` 通过。
+  D1 不包含真人 Quest 验收；下一步是按计划执行 D2A 25 点脚本抓取扫描。
+
 ## 2026-08-31：S5A 可行性复核与视频证据
 
 - 重新执行 `ACCEPT_EULA=Y RM75_MIMIC_OUTPUT_TAG=s5c ... verify-all --resume`，现有 host

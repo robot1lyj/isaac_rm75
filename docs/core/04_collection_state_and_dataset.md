@@ -31,19 +31,24 @@ FINALIZING -- write failed --> SAVE_ERROR -- retry --> FINALIZING
   action/state，避免 replay 时间轴断裂；buffer 不切段。
 - A 只请求 finalize。只有 export、flush、重开和字段校验全部成功后才 reset。
 - 写盘失败保留场景和 buffer，允许重试；不得自动清场。
-- B 在活动 episode 中丢弃 buffer；在 READY 中只执行一次干净 reset。当前阶段不随机化。
-- 当前第一阶段 reset 使用固定 seed 和固定状态，不做随机化。reset 后必须收到一帧新的
-  Grip release，再次 press 才能重新动作；旧输入或一直按住的 Grip 不能穿过 reset。
+- B 在活动 episode 中丢弃 buffer；在 READY 中只执行一次干净 reset。reset 使用共享
+  `rm75_curling_mimic.reset_profile`，支持 `fixed` 兼容模式和显式 seed 的 `reachable_xy` 模式。
+- 当前 D1 已声明并通过相对 stone 默认 root 的 3×3 XY 锚点：
+  `Δx={-10,-5,0} mm`、`Δy={-8,-1.5,+5} mm`、`yaw=0`。reset 后必须收到一帧新的 Grip
+  release，再次 press 才能重新动作；旧输入或一直按住的 Grip 不能穿过 reset。
 
 ## 当前采集 runtime
 
 `run_rm75_vr_reset_runtime.sh` 是采集链的唯一 Isaac 入口：自动加载 v003、自动 Play，环境
-action manager 独占 articulation。`start_rm75_vr_reset_stack.sh` 只启动 Quest mapper；若 ROS
+action manager 独占 articulation；它在 `env.reset()` 前安装 sampler sample，settle 后审计
+requested→actual stone root 和当前 handle pose。`start_rm75_vr_reset_stack.sh` 只启动 Quest mapper；若 ROS
 图出现 Mink/trajectory/`/joint_command` writer，runtime 失败关闭。A 已接
-RecorderManager 成功导出；B 丢弃内存 episode 后执行真实 `env.reset(seed=20260826)`。
+RecorderManager 成功导出；B 丢弃内存 episode 后执行真实 `env.reset(seed=sample.seed)`。
 
-自动门禁已连续发布 10 个 ROS B 事件，完成累计 11 次 reset audit；EEF、冰壶和关节状态
-最大误差均为 0，Grip release→re-press 门禁通过。该结果不代替 Quest 按键 live 验收。
+D1 reset-only 自动门禁已连续发布 8 个 ROS B 事件，完成初始加后续共 9 次 reset；9 个锚点
+均实际应用，位置误差最大 `0.720 mm`、旋转误差最大 `0.691 mrad`，机器人参考 EEF/关节
+最大误差 `0.0175 mm/0.000205 rad`，单 writer 与 Grip release→re-press 门禁通过。该结果
+不代替 Quest 按键 live 验收；legacy full audit 仍由上面的兼容命令单独覆盖。
 runtime 关闭所有自动 termination：松 Grip/断流只 PAUSE 并无限期持位，只有 B
 触发 reset。15 cm ROS 下行、2 s 断流持位和相同序号的两次 B 已通过进程间 live 门禁。
 

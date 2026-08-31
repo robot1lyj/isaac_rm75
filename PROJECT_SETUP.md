@@ -105,8 +105,8 @@ watchdog、soft-estop 和 PhysX position drive 仍然生效。需要调手感时
 
 ## 5. 本机采集入口与可选 WebRTC
 
-正式采集/reset 验收从本机图形桌面终端启动；它自动加载 v003、自动启动 physics timeline、
-固定 reset 到 `work_ready`，不允许手工打开 USD 或点 Play：
+正式采集/reset 验收从本机图形桌面终端启动；它自动加载 v003、自动启动 physics timeline，
+并在 `work_ready` 边界应用共享 reset profile，不允许手工打开 USD 或点 Play：
 
 ```bash
 cd /storage1t/isaac_sim
@@ -199,7 +199,7 @@ docker run --rm --gpus all --network host --user ubuntu \
   --resets 100 --steps 2
 ```
 
-采集入口的自动加载/自动 Play、单写入者、ROS B reset 和 Grip 重武装门禁：
+采集入口的自动加载/自动 Play、单写入者、ROS B reset 和 Grip 重武装门禁（legacy full audit）：
 
 ```bash
 ACCEPT_EULA=Y ISAACSIM_GUI_MODE=headless RM75_AUTO_RESET_COUNT=10 \
@@ -208,6 +208,22 @@ ACCEPT_EULA=Y ISAACSIM_GUI_MODE=headless RM75_AUTO_RESET_COUNT=10 \
 
 放行标志是 `RM75_VR_RESET_RUNTIME_OK`；当前基线为 10 个 B reset、累计 11 次 reset audit，
 EEF、冰壶和 15 个关节的最大误差均为 0；另包含下行后 35 s 仿真保持且不自动 reset。
+
+D1 统一 reset profile 的 9 点 headless 门禁（初始 reset 加 8 个 synthetic B）使用
+`reachable_xy`；`RM75_RESET_ONLY=1` 只验证 reset 边界、实际 stone/handle pose、机器人保持、
+单 writer、A/B 和 Grip 重武装，不混入 legacy 下行响应审计：
+
+```bash
+ACCEPT_EULA=Y ISAACSIM_GUI_MODE=headless \
+  RM75_RESET_MODE=reachable_xy RM75_RESET_SEED=20260826 RM75_RESET_ONLY=1 \
+  RM75_AUTO_RESET_COUNT=8 \
+  RM75_RESET_MANIFEST_HOST=outputs/datasets/rm75_vr_reset_d1_<timestamp>.json \
+  ./scripts/run_rm75_vr_reset_runtime.sh
+```
+
+`RM75_AUTO_RESET_COUNT` 表示 synthetic B 次数，因此上述命令产生 9 个 reset sample；每次
+成功或放弃都会推进 sampler。`RM75_RESET_MODE=fixed` 保留固定零偏移兼容回归；所有 manifest
+必须写到 `outputs/` 下的新 JSON，不能覆盖已有结果。
 
 Recorder A/B 与正式 HDF5 重开门禁：
 
