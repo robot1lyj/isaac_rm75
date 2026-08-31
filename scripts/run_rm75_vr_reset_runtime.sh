@@ -48,8 +48,8 @@ usage() {
 
 说明：
   local（默认）自动加载 runtime layer、自动 Play、固定 work_ready reset，不手工打开 USD。
-  headless 可运行 reset 门禁或 Recorder A/B+HDF5 门禁，完成后自动退出。
-  live 运行后，另开终端执行 ./scripts/start_rm75_vr_reset_stack.sh。
+  headless 可运行 reset 检查或 Recorder A/B+HDF5 检查，完成后自动退出。
+  在线运行后，另开终端执行 ./scripts/start_rm75_vr_reset_stack.sh。
   采集模式禁止运行 start_isaac_vr_stack.sh 的默认 Mink/trajectory 控制链。
 
 可选环境变量：
@@ -58,12 +58,12 @@ usage() {
   ISAACSIM_GUI_WIDTH/HEIGHT（默认 1280×720）
   RM75_RESET_MODE=fixed|reachable_xy（默认 fixed）
   RM75_RESET_SEED（默认 20260826）
-  RM75_RESET_ONLY=0|1（默认 0；只跑 reset/Grip 门禁时设为 1）
+  RM75_RESET_ONLY=0|1（默认 0；只跑 reset/Grip 检查时设为 1）
   RM75_AUTO_RESET_COUNT（默认 0）
-  RM75_AUTO_RECORD_STEPS（默认 0；建议门禁值 9）
+  RM75_AUTO_RECORD_STEPS（默认 0；建议检查值 9）
   RM75_DATASET_HOST（可选，必须是 outputs/ 下尚不存在的 .hdf5）
   RM75_RESET_MANIFEST_HOST（可选，必须是 outputs/ 下尚不存在的 .json）
-  RM75_PRODUCTION_MANIFEST_HOST（reachable_xy 必须提供；默认使用 D2A manifest）
+  RM75_PRODUCTION_MANIFEST_HOST（reachable_xy 必须提供；默认使用生产 reset 配置）
 EOF
 }
 
@@ -137,7 +137,7 @@ case "$MODE" in
 esac
 if { [ "$AUTO_RESET_COUNT" -gt 0 ] || [ "$AUTO_RECORD_STEPS" -gt 0 ]; } \
     && [ "$MODE" != "headless" ]; then
-    echo "自动门禁必须配合 ISAACSIM_GUI_MODE=headless" >&2
+    echo "自动检查必须配合 ISAACSIM_GUI_MODE=headless" >&2
     exit 4
 fi
 

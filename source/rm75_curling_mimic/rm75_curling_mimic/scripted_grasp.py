@@ -19,6 +19,8 @@ from .contract import CONTRACT
 
 
 class ScriptedGraspPhase(str, Enum):
+    """自动抓取轨迹的有限状态阶段。"""
+
     RESET_SETTLE = "RESET/SETTLE"
     OPEN_HOLD = "OPEN_HOLD"
     MOVE_TO_PREGRASP = "MOVE_TO_PREGRASP"
@@ -74,6 +76,8 @@ class ScriptedGraspConfig:
 
 @dataclass(frozen=True)
 class ScriptedTarget:
+    """单个控制步的阶段、末端目标位姿和夹爪动作。"""
+
     phase: ScriptedGraspPhase
     pose: torch.Tensor
     gripper_action: float

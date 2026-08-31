@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate the D2C generated batch, fixed replay sample, and video evidence."""
+"""验证生成批次、固定回放样本和视频证据。"""
 
 from __future__ import annotations
 

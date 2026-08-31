@@ -1,33 +1,35 @@
-# 04 Mimic pipeline
+# 04 Mimic 数据处理
 
-本页定义两种 source 的共同下游。底层实现是
-`scripts/run_rm75_mimicgen_pipeline.sh` 及其 Python annotation、DataGenerator、merge、
-replay 和 batch validator；三个一键入口只负责来源约束和阶段编排。
+本流程接收已完成的 Quest 遥操作或自动轨迹 source，并执行官方标注、Mimic 扩增、物理回放、
+视频生成和批量检查。公共调度器为 `scripts/run_rm75_mimicgen_pipeline.sh`。
 
-## 路径和来源
+这里的 source 是输入的原始示教数据，target 是 Mimic 生成的新轨迹；`stage` 表示数据处理
+阶段，`source_kind` 表示实际采集方式。`datagen_info` 是 Isaac Lab 为 Mimic 轨迹生成保存的
+对象相对位姿等标注信息；state-only 表示只记录状态和动作、不启用 RGB 图像。
 
-| source | 入口 | manifest 必须标记 | 用途 |
-| --- | --- | --- | --- |
-| 真人 Quest Recorder | `run_rm75_vr_to_mimic.sh` | `stage=vr_teleop_source`, `source_kind=vr_teleop` | 最终 VR→Mimic 主线 |
-| 仿真 scripted source | `run_rm75_scripted_to_mimic.sh` | `stage=scripted_source`, `source_kind=scripted` | smoke、回归、演示 |
+## 1. 来源入口
 
-source validator 还会检查 demo 名称、成功标记、HDF5 数量、reset sample、offset、seed 和
-`dataset_file` 一一对应。`runtime_reset_gate`、缺映射或 seed/offset 不一致会 fail closed；
-不能通过改 JSON 把 synthetic 数据升级为 VR。
+| 数据来源 | 入口 | 必需来源字段 |
+| --- | --- | --- |
+| Quest 遥操作 | `run_rm75_vr_to_mimic.sh` | `stage=vr_teleop_source`、`source_kind=vr_teleop` |
+| 自动轨迹采集 | `run_rm75_scripted_to_mimic.sh` | `stage=scripted_source`、`source_kind=scripted` |
 
-## 固定阶段
+入口在启动容器前检查 HDF5 数量、demo 名称、成功标记、reset 样本、偏移、随机种子和 manifest
+映射。缺少映射、来源不符或文件不完整时拒绝继续处理。
+
+## 2. 处理顺序
 
 ```text
 source
-  → official annotation（同步 env.step，生成 datagen_info）
-  → Mimic 1
-  → Mimic 10（独立进程分片后合并）
-  → Mimic N（独立 target reset/seed）
-  → sample physical replay + 两个 global scene 视频
-  → batch validator
+  → Isaac Lab 官方标注（datagen_info）
+  → Mimic 1 条
+  → Mimic 10 条
+  → Mimic 指定数量
+  → 物理抽样回放与两段全局视角视频
+  → 批量校验报告
 ```
 
-VR source 使用：
+Quest 遥操作数据入口：
 
 ```bash
 ./scripts/run_rm75_vr_to_mimic.sh \
@@ -36,28 +38,25 @@ VR source 使用：
   --count 100 --resume
 ```
 
-该入口在启动 Isaac/Docker 前验证 `source_kind=vr_teleop`；当前没有真人 source 时，
-只能做 CLI、拒绝边界和 host fixture，不能伪造端到端成功。
-
-scripted source 使用：
+自动轨迹数据入口：
 
 ```bash
-./scripts/run_rm75_scripted_to_mimic.sh --tag <tag> --count 100 --resume
+./scripts/run_rm75_scripted_to_mimic.sh \
+  --tag scripted_001 --count 100 --resume
 ```
 
-两条入口都把 target seed 与 source seed 分开，target 从 D2A 冻结 production region 连续采样。
-官方 DataGenerator 负责对象相对变换、轨迹生成和成功导出；项目 merge 工具只复制已验证的
-HDF5 group，不离线合成 action/state/datagen_info。
+官方 DataGenerator（Isaac Lab 的轨迹生成组件）负责对象相对变换、轨迹生成和成功导出。项目合并脚本只复制已通过校验的
+HDF5 group，不离线合成 action、state 或 `datagen_info`。
 
-## 数据与回放
+## 3. 数据与回放契约
 
-首批 source/annotation/generated 以 state-only 为基线：7D relative action、physics、EEF
-target 和 controller state 按 60 Hz 同步记录。generated replay 使用显式
-`physical-success-only`，仍要求从 reset、保留 reset object state、重编码 target 和正式
-success；source replay 继续使用严格 state/velocity gate。双 RGB 只能在 state-only 通过后
-逐级启用，不能改变 episode 语义或绕过相机像素验收。
+- action、state、观测、末端目标和控制器状态在同一次 60 Hz `env.step()` 边界记录；
+- source 回放使用严格的状态与速度比较；
+- Mimic 生成数据从 reset 状态开始，并使用正式物理成功条件验证；
+- source 与 target 使用独立随机种子，target 在已验证 reset 区域内采样；
+- RGB 记录应在 state-only 数据链通过后逐级启用，不改变 episode 语义。
 
-每个 N 产物包含：
+## 4. 产物与恢复
 
 ```text
 pipeline_generated_<N>_<tag>.hdf5/.json
@@ -69,11 +68,11 @@ outputs/videos/rm75_mimic/<tag>/demo_*.mp4
 pipeline_generated_<N>_<tag>.summary.json
 ```
 
-完整 artifact pair 可用 `--resume` 校验并跳过；不完整 pair、已有完整输出或不匹配 provenance
-不会被静默覆盖。`outputs/` 和 `.cache/` 始终属于本机再生产物。
+`--resume` 仅跳过成对存在且验证通过的产物。不完整文件、来源不匹配或已存在的完整输出不会
+被自动覆盖。所有生成文件位于 `outputs/` 或 `.cache/`，不进入 Git。
 
 ## 官方依据
 
 - [Isaac Lab 2.3.2 Teleoperation and Imitation Learning with Mimic](https://isaac-sim.github.io/IsaacLab/v2.3.2/source/overview/imitation-learning/teleop_imitation.html)
-- [Isaac Lab 2.3.2 Mimic datagen API](https://isaac-sim.github.io/IsaacLab/v2.3.2/source/api/lab_mimic/isaaclab_mimic.datagen.html)
-- [Isaac Lab 2.3.2 ManagerBasedRLMimicEnv API](https://isaac-sim.github.io/IsaacLab/v2.3.2/source/api/lab_mimic/isaaclab_mimic.envs.html)
+- [Isaac Lab 2.3.2 Mimic Data Generation API](https://isaac-sim.github.io/IsaacLab/v2.3.2/source/api/lab_mimic/isaaclab_mimic.datagen.html)
+- [Isaac Lab 2.3.2 Mimic Environment API](https://isaac-sim.github.io/IsaacLab/v2.3.2/source/api/lab_mimic/isaaclab_mimic.envs.html)

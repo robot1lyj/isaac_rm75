@@ -29,6 +29,8 @@ LEFT_OFFSET = 12
 
 @dataclass(frozen=True)
 class RightSample:
+    """从单个 VRP1 帧解码得到的右手控制器样本。"""
+
     client_ts_ms: int
     present: bool
     position: tuple[float, float, float]

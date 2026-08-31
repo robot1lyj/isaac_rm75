@@ -16,7 +16,7 @@ OmniPicker + D405 冰壶手柄 Isaac Sim 场景。稳定版本、路径和完整
 | ROS 2 | Jazzy，`ROS_LOCALHOST_ONLY=1` |
 
 当前单环境 state-only headless manager 峰值约 `4,617 MiB`；官方 Mimic 单环境采样曾测得
-约 `3,393 MiB / 8,188 MiB`。这两个数字不代表 GUI、双 RGB 或并行环境已经通过显存门禁。
+约 `3,393 MiB / 8,188 MiB`。这两个数字不代表 GUI、双 RGB 或并行环境已经完成显存检查。
 
 ## 场景与规划契约
 
@@ -36,12 +36,12 @@ OmniPicker + D405 冰壶手柄 Isaac Sim 场景。稳定版本、路径和完整
 
 | 相机 | 分辨率 | 用途与限制 |
 | --- | --- | --- |
-| `scene_camera_global_view` | `720×640` | 看到 Scout、RM75、夹爪、把手和任务区域 |
+| `scene_camera_global_view` | `720×640` | 看到 Scout、RM75、夹爪、手柄和任务区域 |
 | wrist/D405 相机 | `225×225` | 固定外参，随 link7 运动，不动态 look-at |
 
-相机验收必须看真实渲染像素，并用 global view 交叉确认夹爪、黄色把手和任务区域；Prim
+相机验证必须看真实渲染像素，并用 global view 交叉确认夹爪、黄色手柄和任务区域；Prim
 路径、位姿或非空数组都不够。截图只写 `outputs/screenshots/`，不进入 Git。详细相机事实见
-[`v003 相机参考`](../reference/rm75_scout_curling_v003_cameras.md)。
+[`相机契约`](../reference/01_camera_contract.md)。
 
 ## 启动前检查
 
@@ -53,7 +53,7 @@ python3 scripts/validate_isaac_vr.py
 python3 scripts/validate_rm75_image.py
 ```
 
-VR 正式入口会再次检查镜像、场景、GPU、D2A production manifest、端口和容器冲突。不要
+VR 正式入口会再次检查镜像、场景、GPU、生产 reset 配置、端口和容器冲突。不要
 手工启动第二个 Isaac 容器，不要重建基础镜像；遇到冲突先看
 [`06 故障排查`](06_troubleshooting.md)。三个入口的参数以其 `--help` 为准。
 

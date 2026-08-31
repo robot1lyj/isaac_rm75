@@ -168,26 +168,36 @@ class Rm75GatedTargetEefPoseRecorder(RecorderTerm):
 
 @configclass
 class Rm75InitialStateRecorderCfg(RecorderTermCfg):
+    """reset 后场景初始状态记录项配置。"""
+
     class_type: type[RecorderTerm] = Rm75InitialStateRecorder
 
 
 @configclass
 class Rm75GatedActionsRecorderCfg(RecorderTermCfg):
+    """受 episode 状态门控的动作记录项配置。"""
+
     class_type: type[RecorderTerm] = Rm75GatedActionsRecorder
 
 
 @configclass
 class Rm75GatedPolicyObservationsRecorderCfg(RecorderTermCfg):
+    """与动作同步的策略观测记录项配置。"""
+
     class_type: type[RecorderTerm] = Rm75GatedPolicyObservationsRecorder
 
 
 @configclass
 class Rm75GatedStatesRecorderCfg(RecorderTermCfg):
+    """控制步完成后的仿真状态记录项配置。"""
+
     class_type: type[RecorderTerm] = Rm75GatedStatesRecorder
 
 
 @configclass
 class Rm75GatedTargetEefPoseRecorderCfg(RecorderTermCfg):
+    """绝对末端目标位姿记录项配置。"""
+
     class_type: type[RecorderTerm] = Rm75GatedTargetEefPoseRecorder
 
 
@@ -220,6 +230,8 @@ def make_state_recorder_cfg(dataset_path: Path) -> Rm75StateRecorderManagerCfg:
 
 @dataclass(frozen=True)
 class RecorderExportResult:
+    """写盘并重开校验成功后的数据集与 episode 摘要。"""
+
     dataset_path: Path
     episode: EpisodeHdf5Summary
 

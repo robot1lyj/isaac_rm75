@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# 在现有 Isaac 容器内调用 VR 原始信号记录、分析或重放工具。
+
 CONTAINER_NAME="${FASIM_CONTAINER_NAME:-rm75-isaac-sim}"
 
 if [ "$#" -lt 1 ]; then

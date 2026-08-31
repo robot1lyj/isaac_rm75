@@ -1,4 +1,4 @@
-"""Framework-light reset/step lifecycle shared by the S4 environment.
+"""不依赖 Isaac Lab 管理器的 reset/step 同步生命周期。
 
 Isaac Lab owns the concrete scene and managers.  This module freezes the part
 that must remain identical in unit tests, the direct Isaac preflight, and the

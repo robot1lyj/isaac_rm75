@@ -81,7 +81,7 @@ def parse_args() -> argparse.Namespace:
         "--production-manifest",
         type=Path,
         default=None,
-        help="D2A manifest whose frozen region and source anchors must contain the reset offset",
+        help="生产 reset 配置；冻结区域和 source anchors 必须包含 reset offset",
     )
     parser.add_argument(
         "--grasp-rotation-offset-rad",

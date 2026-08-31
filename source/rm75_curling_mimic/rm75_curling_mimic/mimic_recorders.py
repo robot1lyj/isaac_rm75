@@ -40,6 +40,8 @@ class PreStepDatagenInfoRecorder(RecorderTerm):
 
 @configclass
 class PreStepDatagenInfoRecorderCfg(RecorderTermCfg):
+    """Mimic 生成信息的 Recorder term 配置。"""
+
     class_type: type[RecorderTerm] = PreStepDatagenInfoRecorder
 
 
@@ -54,6 +56,8 @@ class PreStepSubtaskTermsRecorder(RecorderTerm):
 
 @configclass
 class PreStepSubtaskTermsRecorderCfg(RecorderTermCfg):
+    """子任务结束信号的 Recorder term 配置。"""
+
     class_type: type[RecorderTerm] = PreStepSubtaskTermsRecorder
 
 
@@ -73,6 +77,8 @@ class InitialControllerStateRecorder(RecorderTerm):
 
 @configclass
 class InitialControllerStateRecorderCfg(RecorderTermCfg):
+    """控制器初始状态的 Recorder term 配置。"""
+
     class_type: type[RecorderTerm] = InitialControllerStateRecorder
 
 

@@ -22,6 +22,8 @@ from .contract import CONTRACT, CurlingMimicContract
 
 
 class CollectionState(str, Enum):
+    """Quest 遥操作 episode 的生命周期状态。"""
+
     RESETTING = "resetting"
     READY = "ready"
     RECORDING = "recording"
@@ -31,6 +33,8 @@ class CollectionState(str, Enum):
 
 
 class CollectionEvent(str, Enum):
+    """由操作输入或 Recorder 结果触发的状态机事件。"""
+
     RESET_COMPLETE = "reset_complete"
     START = "start"
     STOP = "stop"
@@ -45,6 +49,8 @@ class CollectionEvent(str, Enum):
 
 
 class CollectionEffect(str, Enum):
+    """状态转换后由仿真运行时执行的副作用。"""
+
     BEGIN_EPISODE = "begin_episode"
     PAUSE_EPISODE = "pause_episode"
     RESUME_EPISODE = "resume_episode"
@@ -236,6 +242,8 @@ class CollectionStateMachine:
 
 @dataclass(frozen=True)
 class EpisodeDataSummary:
+    """内存 EpisodeData 的样本数量与可选字段摘要。"""
+
     num_samples: int
     has_datagen_info: bool
     has_images: bool

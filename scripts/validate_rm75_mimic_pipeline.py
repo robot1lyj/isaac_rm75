@@ -4,7 +4,7 @@
 This is the fail-closed, host-side half of the pipeline gate.  Isaac Sim
 scripts already validate live physics and the official ``DataGenInfoPool``;
 this checker validates the durable HDF5/JSON contract, provenance, reset-only
-envelope, and replay result files before a stage can be resumed or accepted.
+    envelope, and replay result files before a stage can be resumed or continued.
 """
 
 from __future__ import annotations
@@ -760,7 +760,7 @@ def validate_all(args: argparse.Namespace) -> dict[str, Any]:
         dataset=args.generated_ten_file,
         expected_demos=10,
         # generated-ten is the physical replay batch; the generated-one
-        # replay above owns the required scene/wrist pixel gate.  D2C adds
+        # replay above owns the required scene/wrist pixel check.  The 100-demo batch adds
         # dedicated multi-target video evidence instead of initializing ten
         # render products in a single acceptance manifest.
         require_pixels=False,

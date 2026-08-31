@@ -1,19 +1,17 @@
-# 文档总目录
+# 项目文档目录
 
-测试人员从仓库根 [README](../README.md) 开始；当前用户路线统一由核心编号文档承载。
+用户应先阅读仓库根目录的 [README](../README.md)，再按
+[`core/README.md`](core/README.md) 中的编号顺序完成安装、采集、生成和验证。
 
-## 用户文档
+| 分类 | 职责 |
+| --- | --- |
+| [`core/`](core/README.md) | 产品范围、部署、运行、验证和交接操作 |
+| [`architecture/`](architecture/01_vr_teleoperation.md) | VR 控制与 Mimic 数据链设计 |
+| [`reference/`](reference/00_reference_index.md) | 相机、资产和外部资料索引 |
+| [`decisions/`](decisions/README.md) | 已生效且需要长期保留的技术决策 |
+| [`cache/`](cache/context_index.md) | 维护 Agent 的受控上下文，不作为用户教程 |
+| [`run_log.md`](run_log.md) | 当前版本的有效验证记录 |
+| [`problem_log.md`](problem_log.md) | 未关闭风险与已解决问题的防复发约束 |
 
-- [核心编号路线：00～06](core/README.md)
-
-## 维护者资料
-
-- [稳定配置、路径、参数和命令](../PROJECT_SETUP.md)
-- [有效运行日志](run_log.md)
-- [问题与根因](problem_log.md)
-- [参考资料索引](reference/00_reference_index.md)
-- [ROS 2→Mimic 架构说明](architecture/ros2_mimicgen.md)
-- [新机器镜像与 runtime 资产交接](plans/2026-08-31-rm75-new-machine-handoff.md)
-
-恢复上下文时先读 `AGENTS.md`、`docs/cache/kernel.md` 和
-`docs/cache/context_index.md`；历史实现只通过 Git 追溯。
+稳定路径、版本和参数统一维护在 [`PROJECT_SETUP.md`](../PROJECT_SETUP.md)。历史方案、废弃实现
+和过程记录通过 Git 历史追溯，不在当前交付文档中重复保存。

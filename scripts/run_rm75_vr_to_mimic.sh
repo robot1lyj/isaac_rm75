@@ -98,7 +98,7 @@ if [[ -z "$SOURCE_FILE" || -z "$SOURCE_MANIFEST" ]]; then
     exit 2
 fi
 if [[ ! "$COUNT" =~ ^[1-9][0-9]*$ || "$COUNT" -lt 10 ]]; then
-    echo "--count 必须是大于等于 10 的正整数，以保留 1→10→N 门禁" >&2
+    echo "--count 必须是大于等于 10 的正整数，以保留 1→10→N 流程" >&2
     exit 2
 fi
 

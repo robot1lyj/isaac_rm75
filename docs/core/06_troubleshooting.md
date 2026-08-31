@@ -1,41 +1,40 @@
 # 06 故障排查与恢复
 
-先保留现场和日志，再做与故障直接对应的检查。不要删除 outputs、修改 success、放宽
-formal gate 或用第二套控制链绕过问题。
+发生故障时先保留日志和产物，再执行与故障直接相关的检查。不得删除有效证据、修改成功条件
+或通过第二条控制链规避失败。
 
-## 常见故障
+## 1. 常见故障
 
-| 症状 | 处理 |
+| 现象 | 处理方法 |
 | --- | --- |
-| `ACCEPT_EULA`、镜像或 GPU 检查失败 | 在本机确认 EULA、`docker image inspect` 和 `nvidia-smi`；不重建基础镜像 |
-| 场景或 D2A manifest 缺失 | 先按 [`01 环境基线`](01_environment_setup.md) 检查路径和 `d2a_reset_scan.json`，不要重扫已冻结区域 |
-| 容器名或 8080/8443 被占用 | 查看占用者并停止/改名；一键入口只拒绝冲突，不杀外部进程 |
-| Quest 页面能开但没有动作 | 确认 mapper 日志、最新 WebSocket 会话、右手模式和 reset 后 Grip release→press；不要启动 Mink/trajectory |
-| 松 Grip/断流后末端漂移 | 立即停止 live；runtime 应锁存最后 EEF target。保留 runtime/mapper log，检查单 writer 和 watchdog |
-| B 后仍能动作 | 需要新的 Grip release→press；检查 B 序号、mapper 会话和 `RM75_VR_RESET_COMPLETE` |
-| A 没有导出 | 不 reset、不清 buffer；查看 `RM75_COLLECTION_EXPORT_*`、Recorder flush/reopen 错误和 manifest |
-| S2 拒绝 source | 这是预期 fail-closed。确认 manifest 是真人 `vr_teleop_source`，不是 `runtime_reset_gate` 或 scripted |
-| artifact pair 不完整 | 不手工补 JSON、不覆盖 HDF5；修复外部运行后用新 tag，或仅对已完整分片使用 `--resume` |
-| replay formal failure | 保留报告并停止批量扩展；不修改 success、不调 controller 伪造通过，按 `problem_log.md` 记录 |
-| 视频/相机验收失败 | 先看 global/scene/wrist 真实像素和视频报告；不能用 Prim 位姿、数组非空或旧 MP4 代替 |
+| EULA、镜像或 GPU 检查失败 | 检查 `ACCEPT_EULA`、`docker image inspect` 和 `nvidia-smi`；不重建基础镜像 |
+| 场景或 reset 配置缺失 | 核对 `assets/rm75_curling/` 中的正式 USD 与生产 reset 配置 `d2a_reset_scan.json`（`D2A` 表示“reset 区域扫描与冻结”，文件名为兼容编号） |
+| 容器名或 8080/8443 端口占用 | 识别占用进程后由用户处理；入口不会终止非本项目进程 |
+| Quest 页面可访问但机械臂无响应 | 检查 mapper 日志、WebSocket 会话、右手输入和 Grip 松开后再按下流程 |
+| Grip 松开或断流后末端漂移 | 停止采集，检查单写入者约束、watchdog 和末端目标锁存日志 |
+| B 键后仍可操作 | 确认 reset 完成事件，并重新执行 Grip 松开后再按下 |
+| A 键未导出数据 | 保留 Recorder 缓冲区，检查写盘、刷新、重开校验和 manifest 日志 |
+| Quest 数据入口拒绝 source | 核对来源是否为 `vr_teleop_source/vr_teleop`；自动测试和 scripted 数据应被拒绝 |
+| HDF5 与 JSON 不完整 | 不手工补文件；使用新 tag 重新运行，或只恢复已完整分片 |
+| 物理回放失败 | 保存报告并停止扩大批次；不修改成功条件或控制参数 |
+| 相机验证失败 | 同时查看全局、场景和腕部真实像素，不使用旧视频或 Prim 位姿代替 |
 
-## 日志和恢复
+## 2. 日志与恢复
 
-S1 日志位于 `outputs/logs/rm75_vr_<tag>.*.log`；S2/S3 的 Python/Docker 标准输出应由调用终端
-保留。运行状态、选择 provenance 和历史故障分别写入：
+VR 日志位于 `outputs/logs/rm75_vr_<tag>.*.log`。Mimic 运行输出由调用终端保存，正式结论写入
+[`run_log.md`](../run_log.md)，问题及防复发约束写入
+[`problem_log.md`](../problem_log.md)。
 
-- [`docs/run_log.md`](../run_log.md)
-- [`docs/problem_log.md`](../problem_log.md)
-- [`PROJECT_SETUP.md`](../../PROJECT_SETUP.md)
+Mimic 路径只允许对完整且校验通过的产物使用 `--resume`。VR 采集不覆盖既有文件，失败后应
+保留现场并使用新 tag 重新启动。
 
-对于 S2/S3，只有完整且通过 validator 的 artifact 才可 `--resume`；缺失分片可以续跑，完整
-输出不可静默覆盖。S1 没有续采集开关，失败后保留现场并使用新 tag 重新启动。
+## 3. 必须停止后续处理的情况
 
-## 停止条件
+- 相机持续输出全黑帧、无有效图像或存在严重遮挡；
+- GPU 显存不足，或控制频率持续低于配置要求；
+- 末端坐标系、安装偏移或 reset 位姿不一致；
+- 存在第二个 articulation writer；
+- Recorder 写盘或重开校验失败；
+- 任一正式 source 无法完成规定回放。
 
-出现黑屏、OOM、持续低控制频率、EEF frame/安装偏移不一致、外部 articulation writer、
-A 后 flush/reopen 失败或一条 source 无法回放时，停止后续数据生成并保存证据。没有真人 Quest
-时停在 P5/D3B，不把 synthetic/scripted 结果升级为 `vr_teleop`。
-
-官方版本和 API 入口见 [`01 环境基线`](01_environment_setup.md) 与
-[`04 Mimic pipeline`](04_mimic_pipeline.md)。
+现场 Quest 数据尚未取得时，不得将自动轨迹结果标记为 `vr_teleop`。

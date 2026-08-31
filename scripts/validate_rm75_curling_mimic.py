@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static S3/S4-preflight gate for the RM75 Mimic environment shell."""
+"""RM75 Mimic 环境结构和接口的宿主机静态验证。"""
 
 from __future__ import annotations
 

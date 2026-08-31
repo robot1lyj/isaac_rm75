@@ -1,9 +1,7 @@
 #!/usr/bin/env python3
-"""Static source gate for the RM75 ros2_control bringup contract.
+"""RM75 ros2_control 配置与兼容控制边界的宿主机静态验证。
 
-This validator intentionally does not import ROS 2.  The Isaac Sim image used by
-the first smoke tests has the bridge runtime but not colcon/controller_manager,
-so source-level checks must remain runnable on the host.
+该验证不导入 ROS 2，使配置和接口检查可在缺少 Controller Manager 的宿主机执行。
 """
 
 from __future__ import annotations

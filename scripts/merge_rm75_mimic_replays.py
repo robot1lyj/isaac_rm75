@@ -2,7 +2,7 @@
 """Combine isolated per-demo replay reports for one merged source dataset.
 
 PhysX contact history is process-local in this scene.  The source generator
-therefore records each P4 demo in its own Isaac Sim process, and this utility
+therefore records each source demo in its own Isaac Sim process, and this utility
 combines the already-validated one-demo replay reports without synthesizing
 any trajectory or changing their gate results.
 """

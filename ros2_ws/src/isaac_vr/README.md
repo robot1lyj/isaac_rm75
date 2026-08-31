@@ -1,8 +1,9 @@
 # isaac_vr
 
-`isaac_vr` 是 Quest 到 RM75 仿真控制链的 ROS 2 输入包。它保留 OpenArm 的 WebXR、
-84 字节 VRP1、直接 WebSocket、最新帧处理和增量位姿映射，并在 VRP1 预留字节中
-加入 Quest A/B 人工 episode 边界。
+`isaac_vr` 是 Quest 到 RM75 仿真控制链的 ROS 2 输入包。ROS 2（Robot Operating System 2）
+在这里负责仿真消息传输；VRP1 是本项目固定的 84 字节 VR
+输入帧格式；本包保留 OpenArm 的 WebXR、直接 WebSocket、最新帧处理和增量位姿映射，并在 VRP1 预留字节中
+加入 Quest A/B episode 边界。
 
 默认链路：
 

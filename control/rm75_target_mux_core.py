@@ -28,6 +28,8 @@ def _finite(value: float, field: str) -> float:
 
 @dataclass(frozen=True)
 class Rm75MergedTarget:
+    """合并后的具名关节目标及最小执行时长。"""
+
     joint_names: tuple[str, ...]
     positions: tuple[float, ...]
     velocity: tuple[float, ...]

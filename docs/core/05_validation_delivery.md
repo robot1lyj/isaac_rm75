@@ -1,62 +1,61 @@
-# 05 验收与交付
+# 05 验证与交付标准
 
-验收只接受落盘后的 HDF5、manifest、replay、视频和真实像素证据。内存 buffer、Prim 层级或
-synthetic 结果不能替代正式 source。
+验证依据为落盘后的 HDF5、manifest、回放报告、视频和真实渲染像素。内存状态、USD Prim
+层级或自动接口测试不能替代 Quest 遥操作数据。
 
-## 验收等级
+## 1. 工程验证
 
-| 等级 | 内容 | 当前状态 |
-| --- | --- | --- |
-| L0 | 场景/版本/控制边界、Recorder、provenance、静态和主机测试 | 已完成 |
-| L1 | scripted source 多位置、官方 Mimic、物理回放、样本和两段视频 | D2C 已完成 |
-| L2 | 真人 Quest `vr_teleop` source、至少 10 条/5 reset，再完成 VR→Mimic 100 条 | 等待真人 |
+| 项目 | 完成标准 |
+| --- | --- |
+| 场景与资产 | USD 依赖可解析，reset 和双相机契约通过 |
+| 自动轨迹数据 | 100 条数据，至少 20 个不同目标位置 |
+| 物理回放 | 固定样本至少 `8/10` |
+| 视频 | 两个不同目标位置的全局视角视频和报告 |
+| VR 软件接口 | 60 Hz 采集、A/B、reset、来源校验 |
 
-D2C 最终 scripted batch 已通过 `verify-batch`：100 条、抽样 `9/10`，两个不同 target 的
-global scene 视频和真实像素证据均已落盘。失败历史和诊断证据只在运行日志/问题记录及本机
-outputs 中维护；不要修改 success 或既有 100 条数据。
-
-## 最小验证
+最小代码和资产验证：
 
 ```bash
 cd /storage1t/isaac_sim
 python3 -m unittest discover -s tests -p 'test_*.py'
+python3 scripts/validate_isaac_vr.py
+python3 scripts/validate_rm75_image.py
 ACCEPT_EULA=Y ./scripts/validate_rm75_assets.sh
-bash -n scripts/run_rm75_vr_collection.sh scripts/run_rm75_vr_to_mimic.sh \
-  scripts/run_rm75_scripted_to_mimic.sh scripts/run_rm75_mimicgen_pipeline.sh
+bash -n scripts/run_rm75_vr_collection.sh \
+  scripts/run_rm75_vr_to_mimic.sh \
+  scripts/run_rm75_scripted_to_mimic.sh \
+  scripts/run_rm75_mimicgen_pipeline.sh
 git diff --check
 ```
 
-三个一键入口必须支持 `--help`、拒绝未知/非法参数；S2 必须拒绝
-`source_kind=runtime_reset_gate`。已有批量产物只做：
+已有批量数据只进行只读校验，不因文档或注释修改重新生成 100 条数据。
 
-```bash
-ACCEPT_EULA=Y RM75_MIMIC_OUTPUT_TAG=d2c \
-  ./scripts/run_rm75_mimicgen_pipeline.sh verify-batch --resume
-```
+## 2. Quest 数据验证
 
-实际新批次由对应一键入口执行并由其最终 `verify-batch` 放行。不要为文档更新重跑 100 条。
+- 至少 10 条成功 `source_kind=vr_teleop` source，覆盖至少 5 个 reset 位置；
+- manifest 与 HDF5 demo、reset 样本、偏移和随机种子一一对应；
+- 随机抽取至少 3 条 source 通过严格状态和速度回放；
+- 使用该 source 完成 Mimic 1 条、10 条和 100 条扩增；
+- 100 条数据覆盖至少 20 个不同目标位置，固定抽样物理回放至少 `8/10`；
+- 两段不同目标位置的全局视角视频通过真实像素检查；
+- 全局视角同时显示 Scout、RM75、OmniPicker、黄色手柄和任务区域，腕部视角无无效帧、
+  遮挡、近裁剪或异常滚转。
 
-## 交付清单
+完成以上项目后，方可声明 Quest 遥操作到 Mimic 数据生成全流程通过。
 
-- manifest 的 `source_kind` 与 source 实际来源一致；VR 还必须有 demo/reset/seed/HDF5 一一映射；
-- 每个 demo 的 `success=true`、样本维度和 finite 数值通过验证；
-- source replay 使用严格 state/velocity gate；generated replay 使用显式 physical-success gate；
-- 抽样达到至少 `8/10`，100 条批次覆盖至少 20 个不同 target XY；
-- 两个视频来自不同 target，camera 为 `scene_camera_global_view`，报告和 MP4 同时存在；
-- 真实渲染像素已查看，不能只看文件大小；
-- 运行日志、问题记录、命令和 Git 提交可追溯；
-- `git status` 和最新提交不包含 `outputs/`、`.cache/`、HDF5、MP4、权重。
+## 3. 仓库交付检查
 
-## 尚未完成的硬边界
+- Git 提交中不包含 `outputs/`、`.cache/`、HDF5、MP4、权重和镜像归档；
+- 数据来源字段与实际采集方式一致，不修改成功标记或回放报告；
+- 运行命令、验证结果、问题和提交均可追溯；
+- 镜像归档通过 SHA-256 和 zstd 完整性校验；
+- 新机器可加载镜像、克隆固定提交并完成最小验证。
 
-D3B 需要真人完成 Quest A live、至少 10 条成功 source、至少 5 个 reset 和 3 条 source replay；
-D4 再用该 `vr_teleop` source 完成 Mimic 1→10→100。完成前只能说“代码、scripted fallback
-和自动门禁通过”，不能说“VR→Mimic 全流程完成”。
-
-详细运行结果见 [`run_log.md`](../run_log.md)，问题和根因见 [`problem_log.md`](../problem_log.md)。
+实际运行结果见 [`run_log.md`](../run_log.md)，风险和防复发约束见
+[`problem_log.md`](../problem_log.md)，镜像交接见
+[`07_image_delivery.md`](07_image_delivery.md)。
 
 ## 官方依据
 
 - [Isaac Lab 2.3.2 Teleoperation and Imitation Learning with Mimic](https://isaac-sim.github.io/IsaacLab/v2.3.2/source/overview/imitation-learning/teleop_imitation.html)
-- [Isaac Lab 2.3.2 Mimic datagen API](https://isaac-sim.github.io/IsaacLab/v2.3.2/source/api/lab_mimic/isaaclab_mimic.datagen.html)
 - [Isaac Sim 5.1 Simulation Fundamentals](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/physics/simulation_fundamentals.html)

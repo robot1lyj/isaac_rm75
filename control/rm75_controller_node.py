@@ -1,11 +1,8 @@
 #!/usr/bin/env python3
-"""ROS 2 compatibility wrapper around :mod:`rm75_controller_core`.
+"""将 RM75 目标整形核心接入当前 Isaac ROS 2 兼容话题。
 
-This node is the first FASIM smoke-test adapter.  It deliberately uses
-``sensor_msgs/msg/JointState`` for both the target input and the Isaac
-``/joint_command`` compatibility output until ``rm75_control_msgs`` and a
-formal ``ros2_control`` ControllerInterface are added.  The shaping behavior
-is shared with that future controller through ``Rm75ControllerCore``.
+节点使用 ``sensor_msgs/msg/JointState`` 接收目标并发布 Isaac ``/joint_command``；限位、
+斜率、过期保持和软急停行为统一由 ``Rm75ControllerCore`` 实现。
 """
 
 from __future__ import annotations
@@ -204,7 +201,7 @@ class Rm75ControllerNode:
 
 def main(args=None) -> None:
     import rclpy
-    from geometry_msgs.msg import PoseStamped  # noqa: F401  # bridge smoke import
+    from geometry_msgs.msg import PoseStamped  # noqa: F401  # 验证 Isaac ROS 2 bridge 消息依赖
     from rclpy.node import Node
     from sensor_msgs.msg import JointState
     from std_msgs.msg import String

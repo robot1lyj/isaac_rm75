@@ -1,7 +1,9 @@
 # 项目仿真资产
 
 `rm75_curling/` 是当前唯一正式场景资产包，包含 RM75 + OmniPicker + D405、固定 Scout Mini、
-冰壶、双相机和已冻结的 production reset 清单。正式入口为：
+冰壶、双相机和已冻结的生产 reset 配置。生产 reset 配置是记录冰壶初始位置及其可达范围的
+JSON 文件。`D2A` 是本项目内部的历史阶段编号，含义是“reset 区域扫描与冻结”；当前文件名中的
+`d2a` 为兼容既有脚本保留，不是使用者需要执行的独立阶段。正式入口为：
 
 ```text
 assets/rm75_curling/RM75_scout_curling_scene_v003.usd

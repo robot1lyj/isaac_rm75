@@ -1,13 +1,10 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-# One-click live Quest collection entry.  The Isaac Lab runtime remains the
-# sole articulation writer; this wrapper only owns its docker process and the
-# in-container ROS 2 Quest mapper process.
-# Contract: input is the v003 runtime scene, D2A production manifest, and a
-# Quest host/tag; output is one new HDF5 source plus its reset manifest/logs.
-# Side effects are limited to the declared outputs and two child processes;
-# the EXIT trap stops only those children and never deletes partial evidence.
+# Quest 遥操作采集统一入口。Isaac Lab 运行时是唯一 articulation writer；本脚本只管理其容器
+# 进程和容器内 ROS 2 Quest mapper。输入为正式运行场景、生产 reset 配置、Quest 地址和标签；
+# 输出为新的 HDF5 source、reset manifest 与日志。退出处理只停止本入口创建的子进程，
+# 不删除未完成产物。
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd -P)"
@@ -31,7 +28,7 @@ usage() {
 
 职责：
   启动唯一 Isaac Lab VR collection runtime 和 Quest HTTP/WebSocket mapper；
-  live 运行由真人在 Quest 中完成，A 保存当前 episode，B 放弃并 reset。
+  运行由操作者在 Quest 中完成，A 保存当前 episode，B 放弃并 reset。
   产物自动写入 outputs/datasets/，日志写入 outputs/logs/，不覆盖已有文件。
 
 选项：

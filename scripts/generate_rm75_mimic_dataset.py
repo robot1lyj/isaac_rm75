@@ -68,7 +68,7 @@ def parse_args() -> tuple[argparse.Namespace, AppLauncher]:
         "--production-manifest",
         type=Path,
         default=None,
-        help="D2A manifest whose frozen region supplies continuous Mimic target resets",
+        help="生产 reset 配置；冻结区域用于连续采样 Mimic target reset",
     )
     parser.add_argument(
         "--max-failures", type=int, default=25,
@@ -141,8 +141,7 @@ def reset_offset(index: int) -> tuple[float, float, float]:
         )
         return samples[index % len(samples)]
 
-    # Compatibility fallback for pre-D2B diagnostic artifacts.  Production
-    # D2B runs always pass --production-manifest and use continuous sampling.
+    # 兼容早期诊断产物；正式运行总是传入生产 reset 配置并使用连续采样。
     samples = (
         (-0.010, -0.0075, 0.0),
         (-0.010, -0.0060, 0.0),

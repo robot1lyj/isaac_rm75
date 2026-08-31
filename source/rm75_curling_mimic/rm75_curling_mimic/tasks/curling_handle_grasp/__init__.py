@@ -1,3 +1,5 @@
+"""注册 RM75 冰壶手柄抓取 Mimic 环境。"""
+
 import gymnasium as gym
 
 from ...contract import CONTRACT

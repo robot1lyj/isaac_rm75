@@ -1,32 +1,29 @@
-# 当前问题与防复发
+# 当前风险与防复发约束
 
-只记录仍会影响交付或容易复发的问题；已删除的实现细节从 Git 历史追溯。
+本文件只记录影响当前交付的风险和已解决问题的防复发要求。
 
-## OPEN-01 真人 Quest/L2 尚未验收
+## OPEN-01 Quest 全流程尚未验证
 
-- 自动 reset、Recorder 和 provenance 已通过，但当前没有真人 Quest source。
-- scripted 与 synthetic 数据不得改成 `source_kind=vr_teleop`。
-- 放行条件：至少 10 条成功 source、5 个 reset、3 条 source replay，再完成 VR→Mimic 100 条。
+- reset、Recorder 和来源映射已通过自动化工程验证，但尚无本轮正式 Quest source。
+- 自动轨迹和自动接口测试数据不得标记为 `source_kind=vr_teleop`。
+- 关闭条件：至少 10 条成功 source、5 个 reset、3 条 source 回放，并完成该数据的 Mimic
+  100 条扩增与视频检查。
 
-## KNOWN-01 接触任务回放具有物理敏感性
+## KNOWN-01 接触任务回放存在物理敏感性
 
-- D2C 固定抽样为 `9/10`；`demo_83` 曾按相同参数连续三次 formal physical failure。
-- 已保留失败事实并改用已有正式回放成功、与 `demo_77` 距离足够的 `demo_69` 作为第二视频；
-  最终 batch gate 通过，未改 success、控制器或 100 条数据。
-- source、annotation、generation 和 replay 继续保持逐 demo 独立 Isaac 进程；不能为追求
-  `10/10` 放宽成功条件或手工补报告。
+- 已生成批次的固定抽样结果为 `9/10`；`demo_83` 使用相同参数连续三次未达到物理成功条件。
+- 第二段交付视频选用已通过正式物理回放且与 `demo_77` 目标位置分离的 `demo_69`。
+- 未修改任务成功条件、控制器或 100 条数据。后续保持逐 demo 独立 Isaac 进程，并保留失败
+  报告，不以调整验证条件换取满分结果。
 
-## RESOLVED-01 USD 外部依赖导致新机不可复现
+## RESOLVED-01 USD 外部依赖影响新机器复现
 
-- 原正式场景和 D2A 清单位于被忽略的 `outputs/`，机器人依赖来自包含大量无关资产的子模块。
-- 已把正式资产与最小引用闭包纳入 Git，并用 Isaac Sim 5.1 完整加载验证；新机不再需要 USD
-  子模块或额外资产包。
-- 防复发：正式 USD 只使用相对引用；新增引用必须进入 `assets/`/`robots/` 最小闭包并执行
+- 正式场景、reset 配置和最小 USD 引用闭包已纳入 Git；新机器不依赖外部 USD 子模块。
+- 防复发：正式场景只使用相对引用；新增依赖必须进入 `assets/` 或 `robots/`，并执行
   `ACCEPT_EULA=Y ./scripts/validate_rm75_assets.sh`。
 
-## RESOLVED-02 D2A 冻结与 provenance
+## RESOLVED-02 Reset 区域与来源映射
 
-- production region 固定为 `Δx=[-15,+15] mm、Δy=[-15,0] mm`，实测 `14/15`，source anchors
-  `9/9`；正式精简清单位于 `assets/rm75_curling/d2a_reset_scan.json`。
-- VR 与 scripted 共用同一 9-anchor reset 契约，但 target 使用独立 seed 连续采样。
-- 不重扫已冻结区域，不用本机绝对路径或失败数据文件作为 runtime 依赖。
+- reset 区域固定为 `Δx=[-15,+15] mm`、`Δy=[-15,0] mm`，9 个 source 锚点全部通过。
+- Quest 遥操作和自动轨迹共用 reset 契约，Mimic target 使用独立随机种子连续采样。
+- 生产运行不依赖本机绝对输出路径或失败数据文件。

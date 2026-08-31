@@ -445,6 +445,8 @@ class ObservationsCfg:
 
 @configclass
 class EventCfg:
+    """环境 reset 事件及冰壶位置随机化配置。"""
+
     reset_all = EventTerm(func=standard_mdp.reset_scene_to_default, mode="reset")
     reset_scripted_stone_pose = EventTerm(
         func=mdp.reset_curling_stone_pose,
@@ -454,6 +456,8 @@ class EventCfg:
 
 @configclass
 class TerminationsCfg:
+    """超时、冰壶掉落和抓持成功终止条件。"""
+
     time_out = DoneTerm(func=standard_mdp.time_out, time_out=True)
     stone_below_ground = DoneTerm(
         func=mdp.stone_below_ground,
@@ -467,6 +471,8 @@ class TerminationsCfg:
 
 @configclass
 class Rm75CurlingHandleGraspEnvCfg(ManagerBasedRLEnvCfg):
+    """单环境 RM75 冰壶手柄抓取任务的完整管理器配置。"""
+
     scene: Rm75CurlingSceneCfg = Rm75CurlingSceneCfg(
         num_envs=1,
         env_spacing=2.0,

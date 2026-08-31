@@ -1,4 +1,4 @@
-# 当前项目稳定配置
+# 项目稳定配置
 
 本文是场景路径、版本、稳定参数和可复制命令的唯一技术参考。用户阅读路线见
 [`docs/core/README.md`](docs/core/README.md)，有效验证见 [`docs/run_log.md`](docs/run_log.md)，
@@ -20,10 +20,16 @@
 本机是唯一已验证运行基准。单环境 state-only headless manager 和官方 Mimic 的显存记录只用于
 容量参考，不外推 GUI、双 RGB 或并行环境；不擅自重建基础镜像。
 
+本文中的缩写按以下含义使用：USD 是 Isaac Sim 的场景描述格式；URDF 是机器人运动学和关节
+模型格式；ROS 2 是消息通信框架；DDS 是 ROS 2 的底层数据传输；IK 是逆运动学；EEF 是末端
+执行器；Prim 是 USD 场景中的对象节点；RGB 是相机的三通道图像；DOF 是关节自由度；
+GUI 是图形界面，headless 是无图形界面运行，state-only 是只记录状态和动作、不启用 RGB；
+EULA 是软件最终用户许可协议，启动 Isaac Sim 前需要通过环境变量表示已接受许可。
+
 ## 2. 产品、场景与任务契约
 
 产品是固定 Scout Mini + RM75 七轴机械臂 + OmniPicker + D405 + 原尺寸冰壶。Scout 只作固定
-底座；任务只闭合夹爪、接触并稳定保持把手，不驱动 Scout，不推动或抬起冰壶。
+底座；任务只闭合夹爪、接触并稳定保持手柄，不驱动 Scout，不推动或抬起冰壶。
 
 ```text
 源场景：/storage1t/isaac_sim/assets/rm75_curling/RM75_scout_curling_scene_v003.usd
@@ -41,23 +47,23 @@
   articulation root；
 - 正式运行层停用已确认阻挡下行的 link4 collider，源 USD 不在运行时回写或覆盖。
 
-生成或恢复 v003 后，用当前版本门禁检查真实 USD：
+生成或恢复 v003 后，用当前版本检查脚本检查真实 USD：
 
 ```bash
 cd /storage1t/isaac_sim
 ACCEPT_EULA=Y ./scripts/validate_rm75_assets.sh
 ```
 
-## 3. 相机与像素验收
+## 3. 相机与像素验证
 
 | 相机 | 分辨率 | 契约 |
 | --- | --- | --- |
-| `scene_camera_global_view` | `720×640` | 固定全局视角，覆盖 Scout、RM75、夹爪、把手和任务区 |
+| `scene_camera_global_view` | `720×640` | 固定全局视角，覆盖 Scout、RM75、夹爪、手柄和任务区 |
 | wrist/D405 | `225×225` | 位于 link7 子树，固定外参，随末端运动，不动态 look-at |
 
-验收必须查看真实 RGB，并用 global view 交叉确认夹爪、黄色把手和任务区域；Prim、位姿或非空
+验证必须查看真实 RGB，并用 global view 交叉确认夹爪、黄色手柄和任务区域；Prim、位姿或非空
 数组不能替代像素证据。截图写入 `outputs/screenshots/`，不进 Git。相机完整路径见
-[`v003 相机参考`](docs/reference/rm75_scout_curling_v003_cameras.md)。
+[`相机契约`](docs/reference/01_camera_contract.md)。
 
 ## 4. ROS 2 与互斥运行链
 
@@ -77,12 +83,14 @@ VR 专用低延迟 profile 位于
 
 ## 5. Reset 与 VR 采集语义
 
-正式生产 reset 只读取
-`assets/rm75_curling/d2a_reset_scan.json` 中冻结的 9 个 source anchors，区域为
+正式生产 reset 只读取生产 reset 配置（记录冰壶初始位置及可达范围的 JSON 文件）
+`assets/rm75_curling/d2a_reset_scan.json`。`D2A` 是本项目内部“reset 区域扫描与冻结”的历史阶段
+编号，文件名中的 `d2a` 为兼容既有脚本保留，不是使用者需要执行的阶段。配置中冻结了 9 个
+source anchors，区域为
 `Δx=[-15,+15] mm、Δy=[-15,0] mm、yaw=0`。reset offset 相对冰壶默认世界位姿表达；manifest
 必须保存 demo、reset sample/index/offset、seed 和 HDF5 的一一映射。
 
-真人 Quest 语义：第一次右 Grip 建立当前 EEF 锚并开始 episode；松 Grip 只暂停增量运动并继续
+Quest 操作语义：第一次右 Grip 建立当前 EEF 锚并开始 episode；松 Grip 只暂停增量运动并继续
 记录同步 hold step；Trigger 控制夹爪；右 A 只有 Recorder export、flush、重开校验完成后才
 reset；右 B 放弃 episode 并 reset。每次 reset 后必须先收到新的 Grip release，再 press 才能
 动作；断流只 PAUSE 并锁存最后 EEF 目标，不自动 reset。
@@ -97,12 +105,12 @@ export ACCEPT_EULA=Y
 
 产物为 `outputs/datasets/rm75_vr_<tag>.hdf5/.json` 与同名 runtime/mapper 日志。Quest 页面和
 WebSocket 默认为 `http://<RM75_QUEST_HOST>:8080`、`ws-direct://<RM75_QUEST_HOST>:8443`；完整
-选项以 `./scripts/run_rm75_vr_collection.sh --help` 为准。自动 Recorder/reset 门禁可以验证
-接口，但其 `runtime_reset_gate` provenance 不能冒充真人 `vr_teleop` source。
+选项以 `./scripts/run_rm75_vr_collection.sh --help` 为准。自动 Recorder/reset 检查可以验证
+接口，但 `runtime_reset_gate` 来源不得标记为 Quest 遥操作 `vr_teleop` source。
 
 ## 6. 两条 source→Mimic 入口
 
-正式主线必须先完成真人 Quest source，再用同一对 HDF5/manifest 进入下游：
+正式主线必须先完成 Quest source，再用同一组 HDF5/manifest 进入下游：
 
 ```bash
 cd /storage1t/isaac_sim
@@ -116,7 +124,7 @@ export ACCEPT_EULA=Y
 该入口在启动 Isaac/Docker 前要求 `stage=vr_teleop_source`、`source_kind=vr_teleop`，然后按
 annotation → Mimic 1 → Mimic 10 → Mimic N → replay/video/verify 执行。
 
-scripted 只作无人 smoke、回归和演示辅助路径，来源永远标记 `source_kind=scripted`：
+scripted 只用于自动化验证、回归和演示，来源固定标记为 `source_kind=scripted`：
 
 ```bash
 cd /storage1t/isaac_sim
@@ -125,21 +133,19 @@ export ACCEPT_EULA=Y
 ```
 
 两条入口共用 `scripts/run_rm75_mimicgen_pipeline.sh`、annotation、官方 DataGenerator、merge、
-replay、视频和 batch validator；不完整 artifact pair 会 fail closed，`--resume` 只复用完整
-产物，不覆盖或猜测缺失文件。
+replay、视频和 batch validator；不完整的产物组合会被拒绝，`--resume` 只复用完整产物，
+不覆盖或推断缺失文件。
 
-已有正式产物只做只读复验，不启动生成：
+已有产物只做只读复验，不启动生成：
 
 ```bash
-ACCEPT_EULA=Y RM75_MIMIC_OUTPUT_TAG=d2b \
-  ./scripts/run_rm75_mimicgen_pipeline.sh verify-all --resume
-ACCEPT_EULA=Y RM75_MIMIC_OUTPUT_TAG=d2c \
+ACCEPT_EULA=Y RM75_MIMIC_OUTPUT_TAG=<existing_tag> \
   ./scripts/run_rm75_mimicgen_pipeline.sh verify-batch --resume
 ```
 
 ## 7. 最小验证与交付文件
 
-代码/入口静态门禁：
+代码与入口静态检查：
 
 ```bash
 cd /storage1t/isaac_sim
@@ -152,8 +158,8 @@ git diff --check
 git check-ignore outputs/
 ```
 
-正式场景、最小 USD 依赖和 D2A production manifest 已纳入 Git；D2B/D2C HDF5、replay、
-视频、截图、日志、`.cache/` 和权重仍只留在本机，不得加入 Git。
+正式场景、最小 USD 依赖和生产 reset 配置已纳入 Git；生成的 HDF5、回放报告、视频、截图、
+日志、`.cache/` 和权重只保留在本机，不得加入 Git。
 
 ## 8. Git 与官方依据
 

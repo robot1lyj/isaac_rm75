@@ -94,14 +94,14 @@ def parse_args() -> argparse.Namespace:
         "--reset-mode",
         choices=("fixed", "reachable_xy"),
         default="fixed",
-        help="reset profile: fixed compatibility or deterministic D1 XY anchors",
+        help="reset profile: fixed compatibility or deterministic XY anchors",
     )
     parser.add_argument("--reset-seed", type=int, default=FIXED_SEED)
     parser.add_argument(
         "--production-manifest-file",
         type=Path,
         default=None,
-        help="completed D2A manifest; required by reachable_xy to load its 9 source anchors",
+        help="已完成的生产 reset 配置；reachable_xy 模式从中读取 9 个 source anchors",
     )
     parser.add_argument(
         "--reset-only",
@@ -193,6 +193,8 @@ APP = SimulationApp(
 
 @dataclass(frozen=True)
 class InputSnapshot:
+    """在一个仿真控制步边界读取的 VR 输入快照。"""
+
     target_position: tuple[float, float, float] | None
     target_quaternion_xyzw: tuple[float, float, float, float] | None
     target_stamp: float | None
@@ -204,6 +206,8 @@ class InputSnapshot:
 
 
 class ResetAudit:
+    """累计 reset 后机器人与冰壶位姿误差的运行审计器。"""
+
     def __init__(self) -> None:
         self.reference = None
         self.max_error = {"eef_pos": 0.0, "joint_pos": 0.0}

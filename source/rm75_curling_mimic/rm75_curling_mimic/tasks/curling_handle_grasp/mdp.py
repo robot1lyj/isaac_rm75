@@ -413,7 +413,7 @@ def reset_curling_stone_pose(env: ManagerBasedRLEnv, env_ids: torch.Tensor) -> N
     The default task remains deterministic because the hook is a no-op unless
     a runner installs ``_rm75_pending_reset_sample`` before ``env.reset``.  The
     legacy sequence attribute remains accepted for already-produced scripted
-    smoke data, but new runners must use the shared reset profile.  The event
+    data, but new runners must use the shared reset profile.  The event
     is intentionally reset-only; it is never called from a scripted trajectory
     step.
     """

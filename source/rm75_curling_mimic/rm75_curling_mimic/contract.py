@@ -1,4 +1,4 @@
-"""Framework-light contract for the phase-one curling handle grasp task."""
+"""不依赖 Isaac Lab 管理器的冰壶手柄抓取任务契约。"""
 
 from __future__ import annotations
 
@@ -10,6 +10,8 @@ import torch
 
 @dataclass(frozen=True)
 class CurlingMimicContract:
+    """任务标识、动作维度、坐标系和同步频率的固定契约。"""
+
     env_id: str = "Isaac-RM75-Curling-Handle-Grasp-IK-Rel-Mimic-v0"
     eef_name: str = "rm75"
     object_ref: str = "curling_handle"
@@ -26,7 +28,7 @@ CONTRACT = CurlingMimicContract()
 
 @dataclass(frozen=True)
 class GraspSuccessConfig:
-    """Provisional engineering thresholds; live contact tests may recalibrate them."""
+    """集中管理抓持成功阈值；同一数据批次内不得修改。"""
 
     gripper_closed_max_rad: float = 0.10
     max_horizontal_displacement_m: float = 0.015

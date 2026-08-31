@@ -1,3 +1,5 @@
+"""RM75 冰壶 Mimic 任务包的安装元数据。"""
+
 from setuptools import find_packages, setup
 
 

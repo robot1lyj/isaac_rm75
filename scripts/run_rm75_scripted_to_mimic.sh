@@ -1,12 +1,9 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-# Thin scripted-source orchestrator.  The lower pipeline owns reset sampling,
-# official annotation/DataGenerator, replay, video, and validation.
-# Contract: input is the frozen D2A production manifest and a new tag; output
-# is a source_kind=scripted 1 -> 10 -> N artifact family.  This helper may
-# create only its tagged outputs, never claims VR provenance, and leaves
-# complete artifacts untouched when --resume is used.
+# 自动轨迹 source 的轻量调度入口；底层流程负责 reset 采样、官方标注、数据生成、回放和验证。
+# 输入为生产 reset 配置和新标签，输出固定为 source_kind=scripted 的 1→10→N 产物族。
+# 入口只创建本标签产物；使用 --resume 时保留所有已完整并通过校验的文件。
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd -P)"
@@ -25,10 +22,11 @@ usage() {
     --tag <name> [--count 100] [--resume]
 
 说明：
-  读取已冻结的 D2A production manifest 和 9 个 source anchors，
+  读取生产 reset 配置和 9 个 source 锚点，
   通过现有 scripted source 生成自动抓取数据，再按
   source → annotation → Mimic 1 → Mimic 10 → Mimic N 执行。
-  该路径只表示 source_kind=scripted，用于 smoke、回归和演示，不能冒充真人 VR。
+  该路径固定标记为 source_kind=scripted，只用于工程验证、回归和演示，
+  不得标记为 Quest 遥操作数据。
   --resume 只续跑底层缺失分片，不覆盖完整产物。
 
 产物：
@@ -81,7 +79,7 @@ if [[ ! "$TAG" =~ ^[A-Za-z0-9_-]+$ ]]; then
     exit 2
 fi
 if [[ ! "$COUNT" =~ ^[1-9][0-9]*$ || "$COUNT" -lt 10 ]]; then
-    echo "--count 必须是大于等于 10 的正整数，以保留 1→10→N 门禁" >&2
+    echo "--count 必须是大于等于 10 的正整数，以保留 1→10→N 流程" >&2
     exit 2
 fi
 
@@ -134,7 +132,7 @@ run_lower() {
 }
 
 echo "RM75_SCRIPTED_TO_MIMIC_START tag=$MIMIC_TAG count=$COUNT source_kind=scripted"
-echo "production reset: assets/rm75_curling/d2a_reset_scan.json (9 source anchors)"
+echo "生产 reset 配置: assets/rm75_curling/d2a_reset_scan.json（9 个 source anchors）"
 run_lower source-one
 run_lower source-ten
 run_lower annotate

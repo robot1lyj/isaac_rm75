@@ -1,3 +1,5 @@
+"""启动 Quest 输入服务，并按参数选择是否启动普通控制诊断链。"""
+
 import os
 
 from ament_index_python.packages import get_package_share_directory
@@ -9,6 +11,8 @@ from launch_ros.actions import Node
 
 
 def generate_launch_description():
+    """构造 VR 网页、映射节点和可选控制节点的统一启动描述。"""
+
     isaac_vr_share = get_package_share_directory("isaac_vr")
     mink_share = get_package_share_directory("rm75_mink_ik")
     mux_share = get_package_share_directory("rm75_ros2_control")

@@ -16,6 +16,8 @@ from std_msgs.msg import Bool, String, UInt8
 
 
 class LiveProbe(Node):
+    """发布测试输入并采集末端位姿与运行状态的 ROS 2 探针。"""
+
     def __init__(self) -> None:
         super().__init__("rm75_vr_live_ros_probe")
         self.pose: PoseStamped | None = None

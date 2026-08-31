@@ -1,18 +1,52 @@
-# RM75 冰壶手柄 Isaac Sim
+# RM75 冰壶手柄仿真数据系统
 
-这是固定 Scout Mini + RM75 + OmniPicker + D405 的纯虚拟仿真项目。第一阶段任务是让
-RM75 夹住冰壶手柄并稳定保持；不驱动 Scout，不推动或抬起冰壶，也不提供真机后端。
+本项目在 Isaac Sim 中运行固定 Scout Mini、RM75、OmniPicker 和 D405 场景，用于采集冰壶
+手柄抓取示教，并通过 Isaac Lab Mimic 扩增数据。当前任务是机械臂接近手柄、闭合夹爪并
+稳定保持；不控制 Scout 底盘，不推动或搬运冰壶，不包含真实机器人控制后端。
 
-## 环境基线
+## 首次使用前需要了解的术语
 
-- 本机：RTX 4060 Ti 8 GB，仓库 `/storage1t/isaac_sim`；
-- 镜像：`fasim-isaac:5.1.0-rm75-lab232`；Isaac Sim 5.1.0、Isaac Lab 2.3.2；
-- 运行：容器内 `ubuntu`，项目只读挂载，`outputs/` 和 `.cache/` 单独可写；
-- 相机：global scene `720×640`，wrist/D405 `225×225`；验收必须查看真实像素。
+| 术语 | 本项目中的含义 |
+| --- | --- |
+| episode | 从一次场景初始化开始，到保存或放弃为止的一段完整操作 |
+| reset | 将机械臂和冰壶恢复到初始状态，并在已验证区域内选择新的冰壶位置 |
+| source 数据 | 直接由 Quest 遥操作或自动轨迹采集得到的原始示教数据；后文的 target 指 Mimic 生成的数据 |
+| HDF5 | 一种适合保存分层数组和元数据的二进制数据文件格式，本项目用它保存 episode |
+| JSON | 一种纯文本结构化数据格式，本项目用它保存 manifest 和运行摘要 |
+| manifest | 与 HDF5 配套的 JSON 清单，记录数据来源、reset 位置、随机种子和文件映射 |
+| Recorder | Isaac Lab 的同步记录组件，在每个控制步保存动作、状态和观测 |
+| Mimic | Isaac Lab 的示教数据扩增流程，根据 source 数据生成新的目标位置轨迹 |
+| WebXR | 浏览器访问 VR 头显、空间追踪和手柄输入的标准接口 |
+| WebSocket | 浏览器与主机之间保持长连接的双向通信协议 |
+| ROS 2 | Robot Operating System 2，本项目中用于仿真遥操作、控制和状态消息 |
+| USD | Universal Scene Description，Isaac Sim 使用的场景和资产描述格式 |
+| URDF | Unified Robot Description Format，运动学和关节模型描述格式 |
+| IK | Inverse Kinematics，依据末端目标计算关节目标的逆运动学 |
+| RGB | 红、绿、蓝三通道图像数据，本项目用于相机输出检查 |
+| D2A | 本项目内部的历史阶段编号，含义为“reset 区域扫描与冻结”；不是外部标准术语，也不是用户要执行的步骤 |
 
-## Quick Start A：正式 VR 主线（采集 → Mimic）
+文档和文件名中的 `vr_teleop` 表示 Quest 遥操作来源，`scripted` 表示自动轨迹来源。两种数据
+可使用相同的 Mimic 工具，但来源标记不可互换。
 
-真人 Quest 采集由一个入口启动 runtime 和 mapper：
+## 1. 准备环境
+
+已验证配置如下：
+
+| 项目 | 配置 |
+| --- | --- |
+| GPU | RTX 4060 Ti 8 GB |
+| 软件 | Isaac Sim 5.1.0、Isaac Lab 2.3.2 |
+| Docker 镜像 | `fasim-isaac:5.1.0-rm75-lab232` |
+| 默认项目路径 | `/storage1t/isaac_sim` |
+
+新机器应先按 [`07 镜像与新机器交接`](docs/core/07_image_delivery.md) 加载镜像并克隆项目，
+然后按 [`01 环境与场景基线`](docs/core/01_environment_setup.md) 执行启动前检查。
+
+## 2. 选择数据路径
+
+### 路径 A：Quest 遥操作采集
+
+该路径用于采集项目的主要示教数据。入口会同时启动 Isaac Lab 采集运行时和 VR 映射节点：
 
 ```bash
 cd /storage1t/isaac_sim
@@ -20,9 +54,8 @@ export ACCEPT_EULA=Y
 ./scripts/run_rm75_vr_collection.sh --tag quest_001
 ```
 
-A 保存 episode，B 放弃并 reset。只有真人 Recorder export 才能产生
-`source_kind=vr_teleop`；自动门禁不会冒充真人数据。采集完成后，将同一对 source 文件交给
-共同 Mimic 下游：
+进入 Quest 页面后，右手 A 键保存当前 episode，B 键放弃当前 episode 并执行 reset。采集
+结束后，将生成的 HDF5 和 manifest 交给 Mimic：
 
 ```bash
 ./scripts/run_rm75_vr_to_mimic.sh \
@@ -31,44 +64,49 @@ A 保存 episode，B 放弃并 reset。只有真人 Recorder export 才能产生
   --count 100 --resume
 ```
 
-## Quick Start B：scripted 辅助路径
+操作方法、网络地址和输出说明见
+[`02 Quest 遥操作采集`](docs/core/02_vr_collection.md)。
 
-无人 smoke/回归使用冻结 D2A production region：
+### 路径 B：自动轨迹采集
+
+该路径自动读取冰壶手柄的实时位姿并生成抓取轨迹，用于验证采集、Mimic、回放和视频流程：
 
 ```bash
 cd /storage1t/isaac_sim
 export ACCEPT_EULA=Y
-./scripts/run_rm75_scripted_to_mimic.sh --tag scripted_001 --count 100 --resume
+./scripts/run_rm75_scripted_to_mimic.sh \
+  --tag scripted_001 --count 100 --resume
 ```
 
-该路径所有数据都标记 `source_kind=scripted`，用于工程验证和演示，不代表 VR 示教。
+自动轨迹数据固定标记为 `source_kind=scripted`，不能作为 Quest 遥操作数据。详细说明见
+[`03 自动轨迹采集`](docs/core/03_scripted_collection.md)。
 
-## 当前完成度
+## 3. 输出位置
 
-工程交付已收尾：正式 USD 与最小依赖随 Git 发布，scripted 100 条、VR Recorder/reset、
-provenance、三个一键入口和新机教程均通过验证。真人 Quest source 和真实 VR→Mimic 仍等待
-现场，当前交付等级为 L1，不能宣称 L2。
+数据集、manifest、回放报告、视频和截图统一写入 `outputs/`，运行缓存写入 `.cache/`。
+这两个目录以及 HDF5、MP4、权重和镜像归档均不进入 Git。
 
-## 输出与文档
+## 4. 目录职责
 
-正式场景和 reset 清单位于 `assets/rm75_curling/`。`outputs/`、`.cache/`、HDF5、MP4、截图、
-日志和权重都是本机可再生产物，不进入 Git。
-从 [`docs/core/00_project_plan.md`](docs/core/00_project_plan.md) 开始阅读编号文档；稳定
-路径、参数和详细命令见 [`PROJECT_SETUP.md`](PROJECT_SETUP.md)。运行证据见
-[`docs/run_log.md`](docs/run_log.md)，故障记录见 [`docs/problem_log.md`](docs/problem_log.md)。
+| 目录 | 内容 |
+| --- | --- |
+| `assets/rm75_curling/` | 正式场景、运行资产和生产 reset 配置 |
+| `scenes/` | 正式场景的运行覆盖层 |
+| `source/rm75_curling_mimic/` | Isaac Lab 任务、Recorder 和 Mimic 适配 |
+| `control/` | 控制核心及 ROS 2 适配节点 |
+| `ros2_ws/` | Quest 输入、控制消息和 ROS 2 包源码 |
+| `scripts/` | 运行入口、数据处理、回放和验证工具 |
+| `models/rm75_scout_planning/` | 运动学和碰撞规划模型 |
+| `docker/` | 派生镜像定义与依赖约束 |
+| `tests/` | 宿主机单元测试 |
+| `docs/` | 运行教程、架构、技术决策和验证记录 |
 
-## 编号文档
+脚本职责见 [`scripts/README.md`](scripts/README.md)。稳定版本、路径和参数见
+[`PROJECT_SETUP.md`](PROJECT_SETUP.md)。完整阅读顺序见
+[`docs/core/README.md`](docs/core/README.md)。
 
-0. [`00 项目计划与当前状态`](docs/core/00_project_plan.md)
-1. [`01 环境与场景基线`](docs/core/01_environment_setup.md)
-2. [`02 VR 采集`](docs/core/02_vr_collection.md)
-3. [`03 Scripted source 辅助路径`](docs/core/03_scripted_collection.md)
-4. [`04 Mimic pipeline`](docs/core/04_mimic_pipeline.md)
-5. [`05 验收与交付`](docs/core/05_validation_delivery.md)
-6. [`06 故障排查与恢复`](docs/core/06_troubleshooting.md)
+## 官方资料
 
-## 官方版本资料
-
-- [Isaac Sim 5.1 文档](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/index.html)
+- [Isaac Sim 5.1 Documentation](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/index.html)
 - [Isaac Sim 5.1 ROS 2 Reference Architecture](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/ros2_tutorials/ros2_reference_architecture.html)
 - [Isaac Lab 2.3.2 Teleoperation and Imitation Learning with Mimic](https://isaac-sim.github.io/IsaacLab/v2.3.2/source/overview/imitation-learning/teleop_imitation.html)

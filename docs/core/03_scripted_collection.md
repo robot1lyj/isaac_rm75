@@ -1,38 +1,36 @@
-# 03 Scripted source 辅助路径
+# 03 自动轨迹采集验证路径
 
-scripted 路径是无人测试、回归和演示用的工程代理，不是真人 VR 示教，也不能宣称 L2。
-它和正式 VR 路径共用 reset event、Recorder/annotation、Mimic DataGenerator、replay 和
-validator，但 manifest 永远保持 `source_kind=scripted`。
+自动轨迹路径用于验证 reset、采集、Mimic 扩增、回放和检查接口。该路径不代表 Quest 遥操作
+数据，所有输出固定标记为 `source_kind=scripted`。
 
-## 一键运行
+## 1. 运行
 
 ```bash
 cd /storage1t/isaac_sim
 export ACCEPT_EULA=Y
-./scripts/run_rm75_scripted_to_mimic.sh --tag d2e --count 100 --resume
+./scripts/run_rm75_scripted_to_mimic.sh \
+  --tag scripted_001 --count 100 --resume
 ```
 
-`--resume` 可省略；新 tag 会拒绝覆盖已有文件。入口固定读取
-`assets/rm75_curling/d2a_reset_scan.json` 的完成状态和 9 个 source anchors，按
-`source → annotation → Mimic 1 → Mimic 10 → Mimic N` 调度。不会重扫 D2A、修改 success、
-调抓取参数或建立第二套 pipeline。参数说明：
+入口读取生产 reset 配置 `assets/rm75_curling/d2a_reset_scan.json` 的 9 个 reset 锚点。`D2A`
+是本项目内部“reset 区域扫描与冻结”的历史阶段编号，文件名中的 `d2a` 为兼容既有脚本保留，
+不是使用者需要执行的阶段。入口依次执行 source
+采集、官方标注、Mimic 1 条、10 条和指定数量扩增。`--resume` 只复用已完整并通过校验的
+产物；新运行不得覆盖同名文件。参数见：
 
 ```bash
 ./scripts/run_rm75_scripted_to_mimic.sh --help
 ```
 
-## 适用边界
+## 2. 运行约束
 
-- 任务仍只有 `grasp_handle`：闭合夹爪并稳定保持，不推动、不抬起冰壶。
-- source reset 使用冻结区域 `Δx=[-15,+15] mm、Δy=[-15,0] mm` 的 9 个 anchors。
-- Mimic target 使用独立 seed 在同一 production region 内连续采样；目标不应退化成固定点。
-- 每个 Isaac 生成/回放单元保持进程隔离，避免本场景 PhysX 接触历史跨 demo 污染。
-- 输出、失败原因、attempt counters 和 selected source provenance 都留在 manifest。
+- source reset 区域为 `Δx=[-15,+15] mm`、`Δy=[-15,0] mm`，使用 9 个固定锚点；
+- Mimic 目标位置使用独立随机种子在相同区域内连续采样；
+- 轨迹根据 reset 后实时读取的手柄与末端位姿生成；
+- 每个 Isaac 生成或回放单元使用独立进程，隔离 PhysX 接触历史；
+- 成功条件、控制参数、失败原因和来源字段不得为通过批量指标而修改。
 
-该路径已有 D2B `1→10`、D2C `100` 条成功数据和批量视频门禁；它证明工程流程可执行，
-不证明真人示教分布或策略训练有效性。
-
-## 输出
+## 3. 输出
 
 ```text
 outputs/datasets/rm75_mimic/pipeline_source_*_scripted_<tag>.hdf5/json
@@ -42,6 +40,6 @@ outputs/datasets/rm75_mimic/pipeline_generated_<N>_scripted_<tag>.summary.json
 outputs/videos/rm75_mimic/scripted_<tag>/
 ```
 
-这些都是本机可再生产物，不提交 Git。完整数据字段和回放规则见
-[`04 Mimic pipeline`](04_mimic_pipeline.md)，验收等级见
-[`05 验收与交付`](05_validation_delivery.md)。
+以上文件均为本地可再生产物，不进入 Git。字段和验证规则见
+[`04_mimic_pipeline.md`](04_mimic_pipeline.md) 与
+[`05_validation_delivery.md`](05_validation_delivery.md)。

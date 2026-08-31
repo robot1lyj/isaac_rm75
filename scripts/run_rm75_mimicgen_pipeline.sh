@@ -1,11 +1,9 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-# Resumable single-environment RM75 source -> official Mimic pipeline.
-# The repository is read-only in the container; only outputs and Isaac caches
-# are writable.  Every stage refuses to overwrite an existing artifact.
-# Each Isaac stage receives a fresh single-environment process/container; this
-# keeps PhysX contact history and controller state from leaking between demos.
+# 可恢复的单环境 RM75 source → 官方 Mimic 数据处理流程。
+# 容器内仓库保持只读，仅输出与 Isaac 缓存目录可写；各阶段拒绝覆盖既有产物。
+# 每个 Isaac 阶段使用新的单环境进程，隔离 demo 之间的接触历史和控制器状态。
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 IMAGE="${FASIM_IMAGE:-fasim-isaac:5.1.0-rm75-lab232}"
@@ -38,8 +36,8 @@ stage: source-one | source-ten | annotate | annotate-external | mimic-one | mimi
   pipeline_generated_ten.hdf5/json + .replay.json
   pipeline_generated_<N>_<tag>.hdf5/json + sampled replay and video reports
 
-固定门禁：单环境、RTX 4060 Ti、本地 fasim-isaac:5.1.0-rm75-lab232、
-官方 Isaac Lab 2.3.2 DataGenerator、P4 合法 XY/yaw reset；不覆盖已有文件。
+固定检查范围：单环境、RTX 4060 Ti、本地 fasim-isaac:5.1.0-rm75-lab232、
+官方 Isaac Lab 2.3.2 DataGenerator、已验证区域内的 XY/yaw reset；不覆盖已有文件。
 EOF
 }
 
@@ -84,39 +82,39 @@ case "$SCENE_HOST" in
     *) echo "RM75_SCENE_HOST 必须位于仓库内" >&2; exit 4;;
 esac
 
-D2A_MANIFEST="${RM75_PRODUCTION_MANIFEST_HOST:-$REPO_ROOT/assets/rm75_curling/d2a_reset_scan.json}"
-case "$D2A_MANIFEST" in
+RESET_MANIFEST="${RM75_PRODUCTION_MANIFEST_HOST:-$REPO_ROOT/assets/rm75_curling/d2a_reset_scan.json}"
+case "$RESET_MANIFEST" in
     "$REPO_ROOT"/*) ;;
     *) echo "RM75_PRODUCTION_MANIFEST_HOST 必须位于仓库内" >&2; exit 4;;
 esac
-if [[ ! -f "$D2A_MANIFEST" ]]; then
-    echo "缺少已冻结的 D2A manifest: $D2A_MANIFEST" >&2
+if [[ ! -f "$RESET_MANIFEST" ]]; then
+    echo "缺少生产 reset 配置: $RESET_MANIFEST" >&2
     exit 5
 fi
-python3 - "$D2A_MANIFEST" <<'PY'
+python3 - "$RESET_MANIFEST" <<'PY'
 import json
 import sys
 from pathlib import Path
 
 manifest = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
 if manifest.get("stage") != "d2a_reset_scan" or manifest.get("status") != "completed":
-    raise SystemExit("D2A manifest is not completed")
+    raise SystemExit("生产 reset 配置未完成")
 region = manifest.get("production_region")
 if not isinstance(region, dict):
-    raise SystemExit("D2A manifest lacks production_region")
+    raise SystemExit("生产 reset 配置缺少 production_region")
 anchors = region.get("source_anchor_offsets")
 if not isinstance(anchors, list) or len(anchors) != 9:
-    raise SystemExit("D2A production region must contain exactly 9 source anchors")
+    raise SystemExit("生产 reset 区域必须包含 9 个 source anchors")
 if int(region.get("source_anchor_successes", 0)) < 8:
-    raise SystemExit("D2A source anchors do not meet the 8/9 gate")
+    raise SystemExit("生产 reset source anchors 未达到 8/9")
 print(
-    "D2B_PRODUCTION_REGION_OK"
+    "PRODUCTION_RESET_REGION_OK"
     f" bounds={region.get('bounds_m')}"
     f" tested={region.get('tested_successes')}/{region.get('tested_points')}"
     f" anchors={region.get('source_anchor_successes')}/{region.get('source_anchor_total')}"
 )
 PY
-mapfile -t SOURCE_ANCHOR_OFFSETS < <(python3 - "$D2A_MANIFEST" <<'PY'
+mapfile -t SOURCE_ANCHOR_OFFSETS < <(python3 - "$RESET_MANIFEST" <<'PY'
 import json
 import sys
 from pathlib import Path
@@ -127,7 +125,7 @@ for offset in manifest["production_region"]["source_anchor_offsets"]:
 PY
 )
 if [[ "${#SOURCE_ANCHOR_OFFSETS[@]}" -ne 9 ]]; then
-    echo "D2A source anchor 读取数量异常: ${#SOURCE_ANCHOR_OFFSETS[@]}" >&2
+    echo "生产 reset source anchor 读取数量异常: ${#SOURCE_ANCHOR_OFFSETS[@]}" >&2
     exit 5
 fi
 
@@ -232,7 +230,7 @@ source_one() {
             --screenshot-dir "$(host_path "$SOURCE_ONE_SCREENSHOTS")" \
             --num-demos 1 --seed "$SEED" --reset-mode reachable_xy \
             --reset-offset ${SOURCE_ANCHOR_OFFSETS[0]} \
-            --production-manifest "$(host_path "$D2A_MANIFEST")" \
+            --production-manifest "$(host_path "$RESET_MANIFEST")" \
             --attempt-limit 1 --capture-pixels --headless
     fi
     if [[ ! -f "${SOURCE_ONE%.hdf5}.replay.json" ]]; then
@@ -269,7 +267,7 @@ source_ten() {
                     --screenshot-dir "$(host_path "$SOURCE_TEN_PART_SCREENSHOTS/demo_${index}")" \
                     --num-demos 1 --start-index "$index" --seed "$SEED" --reset-mode reachable_xy \
                     --reset-offset "$anchor_x" "$anchor_y" "$anchor_yaw" \
-                    --production-manifest "$(host_path "$D2A_MANIFEST")" \
+                    --production-manifest "$(host_path "$RESET_MANIFEST")" \
                     --attempt-limit 1 --settle-steps 60 --capture-pixels --headless
             fi
             part_args+=(--input "$part")
@@ -404,7 +402,7 @@ mimic_one() {
             --scene "$(host_path "$SCENE_HOST")" --input-file "$(host_path "$ANNOTATED")" \
             --source-manifest "$(host_path "$ANNOTATED_MANIFEST")" \
             --output-file "$(host_path "$GENERATED_ONE")" --generation-num-trials 1 \
-            --object-seed "$TARGET_SEED" --production-manifest "$(host_path "$D2A_MANIFEST")" \
+            --object-seed "$TARGET_SEED" --production-manifest "$(host_path "$RESET_MANIFEST")" \
             --settle-steps 60 --max-failures "$MAX_FAILURES" --headless
     fi
     if [[ ! -f "${GENERATED_ONE%.hdf5}.replay.json" ]]; then
@@ -435,7 +433,7 @@ mimic_ten() {
                     --source-manifest "$(host_path "$ANNOTATED_MANIFEST")" \
                     --output-file "$(host_path "$part")" --generation-num-trials 1 \
                     --object-seed "$((TARGET_SEED + index))" \
-                    --production-manifest "$(host_path "$D2A_MANIFEST")" \
+                    --production-manifest "$(host_path "$RESET_MANIFEST")" \
                     --settle-steps 60 --max-failures "$MAX_FAILURES" --headless
             fi
             generation_args+=(--input "$part")
@@ -516,7 +514,7 @@ batch_generate() {
                 --source-manifest "$(host_path "$BATCH_INPUT_MANIFEST")" \
                 --output-file "$(host_path "$part")" --generation-num-trials 1 \
                 --object-seed "$((TARGET_SEED + index))" \
-                --production-manifest "$(host_path "$D2A_MANIFEST")" \
+                --production-manifest "$(host_path "$RESET_MANIFEST")" \
                 --settle-steps 60 --max-failures "$MAX_FAILURES" --headless
         fi
         generation_args+=(--input "$part")

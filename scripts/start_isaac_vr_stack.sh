@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# 在现有 Isaac 容器内启动 Quest 页面、VR 映射节点和可选控制诊断链。
+
 CONTAINER_NAME="${FASIM_CONTAINER_NAME:-rm75-isaac-sim}"
 LAUNCH_CONTROL_STACK="${ISAAC_VR_LAUNCH_CONTROL_STACK:-true}"
 

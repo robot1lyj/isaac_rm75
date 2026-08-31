@@ -1,39 +1,47 @@
-# 运行与验收日志
+# 运行与验证记录
 
-本文件只保留当前可交付结论；过程细节由 Git 历史和本机 `outputs/` 追溯。
+本文件只保留当前版本的有效结论；详细过程通过 Git 历史和本机 `outputs/` 追溯。
 
-## 2026-08-31：GitHub 交付收尾
+## 2026-08-31 项目交付整理
 
-- 正式场景、夹爪、冰壶、Scout、相机与 production reset 清单迁入
-  `assets/rm75_curling/`；六个 USD 与原正式产物逐字节一致。
-- 完整 `robots` 子模块约 531 MB 收敛为 16 个实际依赖约 36 MB；环境子模块和其他机器人
-  USD 已移除，正式场景在干净主仓库中可独立解析。
-- 删除旧场景构建、旧 collection replay、旧 ROS smoke 和通用仓库脚本；保留 VR、scripted、
-  Mimic、replay、validator 三条当前调用链。
-- 文档经过信息架构、路径/命令和链接三轮审校；README 只路由 00～06 核心文档，交接教程
-  覆盖镜像 `save/load`、GitHub clone 和新机验收。
+- 正式场景、夹爪、冰壶、Scout、相机和 reset 配置迁入 `assets/rm75_curling/`；6 个 USD 与
+  原正式产物逐字节一致。
+- 机器人资产由约 531 MB 的完整子模块收敛为 16 个实际依赖、约 36 MB；正式场景可在主仓库
+  独立解析。
+- 删除无调用的旧场景构建、旧回放、旧 ROS 诊断和通用仓库脚本，保留 Quest 采集、自动轨迹、
+  Mimic、回放和验证主线。
+- 文档按产品目标、运行、架构、验证和交接重新分类，镜像导出与新机器安装纳入编号教程。
 
 验证结果：
 
-- 全仓库 unittest：`113/113`；所有 shell 语法和三个入口 `--help` 通过。
-- `validate_rm75_image.py`、`validate_isaac_vr.py`、`validate_rm75_curling_mimic.py` 通过。
-- `validate_rm75_assets.sh` 在 Isaac Sim 5.1 中通过核心、物理/ROS 2、work-ready 与双相机门禁。
-- 新路径 headless reset-only：2/2 reset 成功，最大 stone 位置/旋转误差约
-  `0.715 mm / 0.000691 rad`，10 秒持位、Grip 重武装和 sole writer 通过。
-- 已查看真实全局和腕部 RGB：Scout、RM75、OmniPicker、黄色把手与任务区可见，无黑屏或
-  异常裁剪。
-- D2C `verify-batch --resume`：100 条、100 个不同 target XY、抽样 physical replay `9/10`、
-  `demo_77/demo_69` 两段视频通过；没有重跑或修改数据。
+- 宿主机单元测试 `113/113`；shell 语法和三个正式入口的参数检查通过。
+- `validate_rm75_image.py`、`validate_isaac_vr.py` 和 `validate_rm75_curling_mimic.py` 通过。
+- `validate_rm75_assets.sh` 在 Isaac Sim 5.1 中通过场景、物理、ROS 2、工作姿态和双相机检查。
+- 最小 headless reset：`2/2` 成功，冰壶最大位置误差约 `0.715 mm`，最大旋转误差约
+  `0.000691 rad`；稳定保持、Grip 重武装和单写入者约束通过。
+- 已检查真实全局和腕部 RGB；Scout、RM75、OmniPicker、黄色手柄和任务区域可见，无持续
+  全黑帧或异常裁剪。
+- 自动轨迹批次：100 条、100 个不同目标 XY、固定抽样物理回放 `9/10`，`demo_77` 与
+  `demo_69` 两段视频通过；未重新生成或修改数据。
 
-## 已完成工程链
+## 当前能力
 
-- scripted：source 1→10 → official annotation → Mimic 1→10→100 → replay/video/validator。
-- VR 接口：production reset、60 Hz 5-term Recorder、A 保存、B 放弃、Grip 重武装、
-  `vr_teleop` provenance 与一键采集/下游入口。
-- 数据防伪：`runtime_reset_gate` 和 `scripted` 不能改标进入 VR 主线；manifest 必须与 HDF5
-  demo/reset/seed 一一对应。
+- 自动轨迹：source → 官方标注 → Mimic 1/10/100 → 回放、视频和批量校验。
+- VR 软件接口：生产 reset、60 Hz 五项 Recorder、A 保存、B 放弃、Grip 重武装和来源映射。
+- 数据来源保护：自动测试与自动轨迹数据无法通过 Quest `vr_teleop` 来源校验。
 
-## 尚待真人现场
+## 2026-08-31 文档与镜像交接整理
 
-真人 Quest 至少 10 条成功 source、至少 5 个 reset、3 条 source replay，再用该
-`source_kind=vr_teleop` 数据完成 Mimic 1→10→100。完成前交付等级是 L1，不宣称 L2。
+- README、编号核心文档、架构说明和组件说明已按首次使用顺序整理；项目内部缩写在首次出现
+  处给出含义，VR 文档补充 IP、HTTP 开发来源授权、WebSocket 填写和 Quest 操作顺序。
+- 文档相对链接检查通过；全仓库 Python 单元测试 `113/113`、shell 语法检查、主要入口帮助页、
+  VR/镜像/Mimic 静态检查和 v003 场景检查均通过。
+- Docker 镜像已导出到仓库外的
+  `/storage1t/rm75-handoff/fasim-isaac_5.1.0-rm75-lab232_linux-amd64.tar.zst`；压缩归档
+  通过 zstd 完整性检查，镜像归档、数据集、视频和截图不进入 Git。
+
+## 待现场执行
+
+使用 Quest 采集至少 10 条成功 source、覆盖至少 5 个 reset，并抽取 3 条完成严格回放；随后
+使用该数据完成 Mimic 1/10/100、物理抽样和视频检查。在此之前，交付结论限定为“工程部署与
+VR 软件链准备完成”。

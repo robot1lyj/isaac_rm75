@@ -1,8 +1,6 @@
-"""RM75 Mink differential-IK adapter, independent of Isaac Sim and hardware.
+"""与 Isaac Sim 和硬件解耦的 RM75 Mink 差分逆运动学适配器。
 
-The runtime import of :mod:`mink` is intentionally lazy.  This keeps model and
-pose-contract tests runnable in the current FASIM image, where the ROS bridge is
-present but Mink is not installed.
+Mink 与 MuJoCo 采用延迟导入，使宿主机在缺少运行依赖时仍可执行模型和位姿契约测试。
 """
 
 from __future__ import annotations
@@ -172,6 +170,8 @@ class Rm75MinkConfig:
 
 @dataclass(frozen=True)
 class Rm75MinkSolution:
+    """一次差分 IK 求解输出及其末端误差。"""
+
     joint_names: tuple[str, ...]
     positions: tuple[float, ...]
     velocities: tuple[float, ...]
@@ -195,7 +195,7 @@ class Rm75MinkRuntime:
             import mink
         except ImportError as error:  # pragma: no cover - dependency gate
             raise RuntimeError(
-                "RM75 Mink requires the mink Python package; FASIM currently does not include it"
+                "RM75 Mink requires the mink Python package"
             ) from error
 
         self.config = config

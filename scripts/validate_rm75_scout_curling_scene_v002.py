@@ -4,7 +4,7 @@
 This validator intentionally checks the authored USD contracts that are easy to
 lose when a source asset is referenced: handle colliders/materials, finger
 contact material, the single assembled articulation, and both ROS 2 graphs.
-It complements (rather than replaces) the live ROS 2 smoke test.
+It complements the live ROS 2 integration test.
 """
 
 from __future__ import annotations
