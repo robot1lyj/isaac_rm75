@@ -457,6 +457,11 @@ def main() -> int:
             target_offset = reset_samples[reset_index % len(reset_samples)]
             try:
                 result = await super().generate(*args, **kwargs)
+            except asyncio.CancelledError:
+                # env_loop stops after the requested success count and then
+                # cancels the still-running worker.  Cancellation is control
+                # flow, not a failed official generation attempt.
+                raise
             except BaseException as exc:
                 attempt_records.append(
                     {
