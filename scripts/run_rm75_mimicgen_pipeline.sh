@@ -25,7 +25,8 @@ usage() {
   ACCEPT_EULA=Y ./scripts/run_rm75_mimicgen_pipeline.sh [stage] [--resume]
   ACCEPT_EULA=Y ./scripts/run_rm75_mimicgen_pipeline.sh --stage [stage] [--resume]
 
-stage: source-one | source-ten | annotate | mimic-one | mimic-ten | verify-all | all
+stage: source-one | source-ten | annotate | mimic-one | mimic-ten | mimic-batch |
+       verify-batch | verify-all | all
 
 默认产物：
   pipeline_source_one.hdf5/json
@@ -33,6 +34,7 @@ stage: source-one | source-ten | annotate | mimic-one | mimic-ten | verify-all |
   pipeline_annotated_ten.hdf5/json
   pipeline_generated_one.hdf5/json + .replay.json
   pipeline_generated_ten.hdf5/json + .replay.json
+  pipeline_generated_<N>_<tag>.hdf5/json + sampled replay and video reports
 
 固定门禁：单环境、RTX 4060 Ti、本地 fasim-isaac:5.1.0-rm75-lab232、
 官方 Isaac Lab 2.3.2 DataGenerator、P4 合法 XY/yaw reset；不覆盖已有文件。
@@ -55,7 +57,7 @@ case "${1:-}" in
         ;;
 esac
 case "$STAGE" in
-    source-one|source-ten|annotate|mimic-one|mimic-ten|verify-all|all) ;;
+    source-one|source-ten|annotate|mimic-one|mimic-ten|mimic-batch|verify-batch|verify-all|all) ;;
     *) usage >&2; exit 2 ;;
 esac
 if [[ "${ACCEPT_EULA:-}" != "Y" ]]; then
@@ -150,6 +152,35 @@ if [[ -n "$OUTPUT_TAG" ]]; then
     GENERATED_ONE="$DATASET_DIR/pipeline_generated_one_${OUTPUT_TAG}.hdf5"
     GENERATED_TEN="$DATASET_DIR/pipeline_generated_ten_${OUTPUT_TAG}.hdf5"
 fi
+BATCH_DEMOS="${RM75_MIMIC_BATCH_DEMOS:-100}"
+BATCH_TAG="${RM75_MIMIC_BATCH_TAG:-${OUTPUT_TAG:-d2c}}"
+BATCH_INPUT_FILE="${RM75_MIMIC_BATCH_INPUT_FILE:-$ANNOTATED}"
+BATCH_INPUT_MANIFEST="${RM75_MIMIC_BATCH_INPUT_MANIFEST:-${BATCH_INPUT_FILE%.hdf5}.json}"
+BATCH_SAMPLE_COUNT="${RM75_MIMIC_REPLAY_SAMPLE_COUNT:-10}"
+BATCH_SAMPLE_SEED="${RM75_MIMIC_REPLAY_SAMPLE_SEED:-$((TARGET_SEED + 900000))}"
+BATCH_MIN_SUCCESS="${RM75_MIMIC_REPLAY_MIN_SUCCESS:-8}"
+if ! [[ "$BATCH_DEMOS" =~ ^[0-9]+$ && "$BATCH_SAMPLE_COUNT" =~ ^[0-9]+$ &&
+        "$BATCH_SAMPLE_SEED" =~ ^[0-9]+$ && "$BATCH_MIN_SUCCESS" =~ ^[0-9]+$ ]]; then
+    echo "RM75_MIMIC_BATCH_DEMOS/REPLAY_SAMPLE_COUNT/REPLAY_SAMPLE_SEED/REPLAY_MIN_SUCCESS 必须是非负整数" >&2
+    exit 4
+fi
+if (( BATCH_DEMOS < 1 || BATCH_SAMPLE_COUNT < 1 || BATCH_SAMPLE_COUNT > BATCH_DEMOS ||
+      BATCH_MIN_SUCCESS > BATCH_SAMPLE_COUNT )); then
+    echo "Mimic batch/sample 参数范围无效" >&2
+    exit 4
+fi
+if [[ -z "$BATCH_TAG" || ! "$BATCH_TAG" =~ ^[A-Za-z0-9_-]+$ ]]; then
+    echo "RM75_MIMIC_BATCH_TAG 只能包含字母、数字、下划线和连字符" >&2
+    exit 4
+fi
+BATCH_GENERATED="$DATASET_DIR/pipeline_generated_${BATCH_DEMOS}_${BATCH_TAG}.hdf5"
+BATCH_PART_ROOT="${BATCH_GENERATED%.hdf5}_parts"
+BATCH_REPLAY_PART_ROOT="${BATCH_PART_ROOT}_replay"
+BATCH_SAMPLE_SELECTION="${BATCH_GENERATED%.hdf5}.sample_selection.json"
+BATCH_SAMPLE_REPLAY="${BATCH_GENERATED%.hdf5}.sample.replay.json"
+BATCH_VIDEO_SELECTION="${BATCH_GENERATED%.hdf5}.video_selection.json"
+BATCH_VIDEO_ROOT="$OUTPUT_ROOT/videos/rm75_mimic/$BATCH_TAG"
+BATCH_VIDEO_RESULT_ROOT="${BATCH_GENERATED%.hdf5}_video_reports"
 SCREENSHOT_SUFFIX=""
 if [[ -n "$OUTPUT_TAG" ]]; then SCREENSHOT_SUFFIX="_${OUTPUT_TAG}"; fi
 SOURCE_ONE_SCREENSHOTS="$SCREENSHOT_ROOT/pipeline_source_one${SCREENSHOT_SUFFIX}"
@@ -355,6 +386,201 @@ mimic_ten() {
             --output-file "${GENERATED_TEN%.hdf5}.replay.json"
     fi
 }
+batch_input_gate() {
+    if [[ "$BATCH_INPUT_FILE" != "$REPO_ROOT"/* || "$BATCH_INPUT_MANIFEST" != "$REPO_ROOT"/* ]]; then
+        echo "RM75_MIMIC_BATCH_INPUT_FILE/MANIFEST 必须位于仓库内" >&2
+        exit 5
+    fi
+    python3 scripts/validate_rm75_mimic_pipeline.py \
+        --stage annotation --dataset-file "$BATCH_INPUT_FILE" \
+        --manifest-file "$BATCH_INPUT_MANIFEST" --expected-demos 10
+}
+batch_generate() {
+    batch_input_gate
+    batch_manifest="${BATCH_GENERATED%.hdf5}.json"
+    if [[ -f "$BATCH_GENERATED" || -f "$batch_manifest" ]]; then
+        if [[ "$RESUME" != 1 || ! -f "$BATCH_GENERATED" || ! -f "$batch_manifest" ]]; then
+            echo "Mimic batch artifact already exists or is incomplete; use --resume after checking it" >&2
+            exit 5
+        fi
+        python3 scripts/validate_rm75_mimic_pipeline.py \
+            --stage generation --dataset-file "$BATCH_GENERATED" \
+            --manifest-file "$batch_manifest" --input-file "$BATCH_INPUT_FILE" \
+            --expected-demos "$BATCH_DEMOS"
+        return
+    fi
+    mkdir -p "$BATCH_PART_ROOT"
+    generation_args=()
+    for index in $(seq 0 $((BATCH_DEMOS - 1))); do
+        part="$BATCH_PART_ROOT/demo_${index}.hdf5"
+        part_manifest="${part%.hdf5}.json"
+        if [[ -f "$part" || -f "$part_manifest" ]]; then
+            if [[ "$RESUME" != 1 || ! -f "$part" || ! -f "$part_manifest" ]]; then
+                echo "Mimic batch part artifact is incomplete: $part" >&2
+                exit 5
+            fi
+            python3 scripts/validate_rm75_mimic_pipeline.py \
+                --stage generation --dataset-file "$part" --manifest-file "$part_manifest" \
+                --input-file "$BATCH_INPUT_FILE" --expected-demos 1
+        else
+            docker_isaac /workspace/FaSim-Isaac/scripts/generate_rm75_mimic_dataset.py \
+                --scene "$(host_path "$SCENE_HOST")" --input-file "$(host_path "$BATCH_INPUT_FILE")" \
+                --output-file "$(host_path "$part")" --generation-num-trials 1 \
+                --object-seed "$((TARGET_SEED + index))" \
+                --production-manifest "$(host_path "$D2A_MANIFEST")" \
+                --settle-steps 60 --max-failures "$MAX_FAILURES" --headless
+        fi
+        generation_args+=(--input "$part")
+    done
+    python3 scripts/merge_rm75_mimic_generated.py \
+        "${generation_args[@]}" --expected-demos "$BATCH_DEMOS" \
+        --source-file "$BATCH_INPUT_FILE" --output-file "$BATCH_GENERATED" \
+        --manifest-file "$batch_manifest"
+}
+batch_sample_indices() {
+    python3 - "$BATCH_SAMPLE_SELECTION" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+selection = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+for index in selection["indices"]:
+    print(int(index))
+PY
+}
+batch_replay() {
+    batch_manifest="${BATCH_GENERATED%.hdf5}.json"
+    if [[ "$RESUME" == 1 ]]; then
+        python3 scripts/select_rm75_mimic_replay_sample.py \
+            --dataset-file "$BATCH_GENERATED" --manifest-file "$batch_manifest" \
+            --selection-file "$BATCH_SAMPLE_SELECTION" --count "$BATCH_SAMPLE_COUNT" \
+            --seed "$BATCH_SAMPLE_SEED" --resume
+    else
+        python3 scripts/select_rm75_mimic_replay_sample.py \
+            --dataset-file "$BATCH_GENERATED" --manifest-file "$batch_manifest" \
+            --selection-file "$BATCH_SAMPLE_SELECTION" --count "$BATCH_SAMPLE_COUNT" \
+            --seed "$BATCH_SAMPLE_SEED"
+    fi
+    mapfile -t sample_indices < <(batch_sample_indices)
+    if [[ "${#sample_indices[@]}" -ne "$BATCH_SAMPLE_COUNT" ]]; then
+        echo "sample selection count mismatch: ${#sample_indices[@]}" >&2
+        exit 5
+    fi
+    if [[ -f "$BATCH_SAMPLE_REPLAY" ]]; then
+        if [[ "$RESUME" != 1 ]]; then
+            echo "sample replay artifact already exists; use --resume" >&2
+            exit 5
+        fi
+        python3 scripts/validate_rm75_mimic_pipeline.py \
+            --stage replay --dataset-file "$BATCH_GENERATED" --manifest-file "$batch_manifest" \
+            --replay-file "$BATCH_SAMPLE_REPLAY" --expected-demos "$BATCH_SAMPLE_COUNT" \
+            --allow-physical-success-only --allow-formal-failures \
+            --minimum-successes "$BATCH_MIN_SUCCESS"
+        return
+    fi
+    mkdir -p "$BATCH_REPLAY_PART_ROOT"
+    replay_args=()
+    merge_sample_args=()
+    for index in "${sample_indices[@]}"; do
+        part_result="$BATCH_REPLAY_PART_ROOT/demo_${index}.json"
+        if [[ -f "$part_result" ]]; then
+            if [[ "$RESUME" != 1 ]]; then
+                echo "sample replay part already exists; use --resume: $part_result" >&2
+                exit 5
+            fi
+            python3 scripts/validate_rm75_mimic_pipeline.py \
+                --stage replay --dataset-file "$BATCH_GENERATED" --manifest-file "$batch_manifest" \
+                --replay-file "$part_result" --expected-demos 1 \
+                --allow-physical-success-only --allow-formal-failures --minimum-successes 0
+        else
+            docker_isaac /workspace/FaSim-Isaac/scripts/replay_rm75_mimic_dataset.py \
+                --dataset-file "$(host_path "$BATCH_GENERATED")" \
+                --manifest-file "$(host_path "$batch_manifest")" \
+                --scene "$(host_path "$SCENE_HOST")" --demo-name "demo_${index}" \
+                --result-file "$(host_path "$part_result")" \
+                --replay-from-reset --preserve-reset-object-state --reencode-targets \
+                --physical-success-only --record-failure --headless
+        fi
+        replay_args+=(--input "$part_result")
+        merge_sample_args+=(--sample-index "$index")
+    done
+    python3 scripts/merge_rm75_mimic_replays.py \
+        "${replay_args[@]}" --expected-demos "$BATCH_SAMPLE_COUNT" \
+        --allow-failures --minimum-successes "$BATCH_MIN_SUCCESS" \
+        --sample-seed "$BATCH_SAMPLE_SEED" "${merge_sample_args[@]}" \
+        --dataset-file "$BATCH_GENERATED" --manifest-file "$batch_manifest" \
+        --output-file "$BATCH_SAMPLE_REPLAY"
+    python3 scripts/validate_rm75_mimic_pipeline.py \
+        --stage replay --dataset-file "$BATCH_GENERATED" --manifest-file "$batch_manifest" \
+        --replay-file "$BATCH_SAMPLE_REPLAY" --expected-demos "$BATCH_SAMPLE_COUNT" \
+        --allow-physical-success-only --allow-formal-failures \
+        --minimum-successes "$BATCH_MIN_SUCCESS"
+}
+batch_video_indices() {
+    python3 - "$BATCH_VIDEO_SELECTION" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+selection = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+for index in selection["indices"]:
+    print(int(index))
+PY
+}
+batch_videos() {
+    batch_manifest="${BATCH_GENERATED%.hdf5}.json"
+    if [[ "$RESUME" == 1 ]]; then
+        python3 scripts/select_rm75_mimic_video_pair.py \
+            --manifest-file "$batch_manifest" --selection-file "$BATCH_VIDEO_SELECTION" --resume
+    else
+        python3 scripts/select_rm75_mimic_video_pair.py \
+            --manifest-file "$batch_manifest" --selection-file "$BATCH_VIDEO_SELECTION"
+    fi
+    mapfile -t video_indices < <(batch_video_indices)
+    if [[ "${#video_indices[@]}" -ne 2 ]]; then
+        echo "video selection must contain two demos" >&2
+        exit 5
+    fi
+    mkdir -p "$BATCH_VIDEO_ROOT" "$BATCH_VIDEO_RESULT_ROOT"
+    for index in "${video_indices[@]}"; do
+        video_file="$BATCH_VIDEO_ROOT/demo_${index}.mp4"
+        result_file="$BATCH_VIDEO_RESULT_ROOT/demo_${index}.json"
+        if [[ -f "$video_file" || -f "$result_file" ]]; then
+            if [[ "$RESUME" != 1 || ! -f "$video_file" || ! -f "$result_file" ]]; then
+                echo "video artifact is incomplete: demo_${index}" >&2
+                exit 5
+            fi
+            python3 scripts/validate_rm75_mimic_pipeline.py \
+                --stage replay --dataset-file "$BATCH_GENERATED" \
+                --manifest-file "$batch_manifest" --replay-file "$result_file" \
+                --expected-demos 1 --allow-physical-success-only
+            continue
+        fi
+        docker_isaac /workspace/FaSim-Isaac/scripts/replay_rm75_mimic_dataset.py \
+            --dataset-file "$(host_path "$BATCH_GENERATED")" \
+            --manifest-file "$(host_path "$batch_manifest")" \
+            --scene "$(host_path "$SCENE_HOST")" --demo-name "demo_${index}" \
+            --result-file "$(host_path "$result_file")" \
+            --video-file "$(host_path "$video_file")" --video-camera scene --video-fps 10 \
+            --replay-from-reset --preserve-reset-object-state --reencode-targets \
+            --physical-success-only --headless
+    done
+}
+verify_batch() {
+    python3 scripts/validate_rm75_mimic_batch.py \
+        --dataset-file "$BATCH_GENERATED" --manifest-file "${BATCH_GENERATED%.hdf5}.json" \
+        --sample-file "$BATCH_SAMPLE_REPLAY" --sample-selection "$BATCH_SAMPLE_SELECTION" \
+        --video-selection "$BATCH_VIDEO_SELECTION" --video-report-dir "$BATCH_VIDEO_RESULT_ROOT" \
+        --video-dir "$BATCH_VIDEO_ROOT" --expected-demos "$BATCH_DEMOS" \
+        --sample-count "$BATCH_SAMPLE_COUNT" --minimum-successes "$BATCH_MIN_SUCCESS"
+    echo "RM75_MIMIC_PIPELINE_STAGE_OK stage=verify-batch"
+}
+mimic_batch() {
+    batch_generate
+    batch_replay
+    batch_videos
+    verify_batch
+}
 verify_all() {
     python3 scripts/validate_rm75_mimic_pipeline.py --stage all \
         --source-one-file "$SOURCE_ONE" --source-one-manifest "${SOURCE_ONE%.hdf5}.json" \
@@ -375,6 +601,8 @@ case "$STAGE" in
     annotate) annotate;;
     mimic-one) mimic_one;;
     mimic-ten) mimic_ten;;
+    mimic-batch) mimic_batch;;
+    verify-batch) verify_batch;;
     verify-all) verify_all;;
     all) source_one; source_ten; annotate; mimic_one; mimic_ten; verify_all;;
 esac

@@ -82,6 +82,14 @@ def parse_args() -> argparse.Namespace:
             "success gate while reporting but not enforcing exact state replay"
         ),
     )
+    parser.add_argument(
+        "--record-failure",
+        action="store_true",
+        help=(
+            "write a one-demo failure report and exit successfully when the "
+            "formal physical gate is false; intended for fixed-size samples"
+        ),
+    )
     parser.add_argument("--device", default="cuda:0")
     parser.add_argument(
         "--reencode-targets",
@@ -104,6 +112,8 @@ def parse_args() -> argparse.Namespace:
         parser.error("replay tolerances must be positive")
     if args.warmup_settle_steps is not None and args.warmup_settle_steps < 0:
         parser.error("--warmup-settle-steps must be non-negative")
+    if args.record_failure and not args.physical_success_only:
+        parser.error("--record-failure requires --physical-success-only")
     if args.video_file is not None:
         if args.demo_name is None:
             parser.error("--video-file requires --demo-name")
@@ -637,12 +647,22 @@ def main() -> int:
                     )
                     divergence_reported |= state_error > 0.01
                 replayed_steps += 1
-            formal_success = success_term.func(env, **success_term.params)[0]
-            if not bool(formal_success.item()):
+            formal_success = bool(
+                success_term.func(env, **success_term.params)[0].item()
+            )
+            if not formal_success:
                 diagnostics = {
                     key: value[0].detach().cpu().tolist()
                     for key, value in env._rm75_grasp_quality_term.metrics().items()
                 }
+                last_false_step = max(
+                    (
+                        index
+                        for index, value in enumerate(instantaneous_history)
+                        if not value
+                    ),
+                    default=-1,
+                )
                 print(
                     "RM75_MIMIC_REPLAY_FAILURE "
                     + json.dumps(
@@ -652,20 +672,34 @@ def main() -> int:
                             "max_state_error": max_state_error,
                             "max_velocity_error": max_velocity_error,
                             "field_errors": max_errors_by_field,
-                            "last_false_step": max(
-                                (
-                                    index
-                                    for index, value in enumerate(instantaneous_history)
-                                    if not value
-                                ),
-                                default=-1,
-                            ),
+                            "last_false_step": last_false_step,
                             "tail_instantaneous": instantaneous_history[-30:],
                         },
                         sort_keys=True,
                     ),
                     flush=True,
                 )
+                if ARGS.record_failure:
+                    failure_result = {
+                        "demo": name,
+                        "seed": int(episode.seed),
+                        "steps": replayed_steps,
+                        "max_state_error": max_state_error,
+                        "max_velocity_error": max_velocity_error,
+                        "formal_success": False,
+                        "failure_reason": "formal physical success term returned false",
+                        "metrics": diagnostics,
+                        "field_errors": max_errors_by_field,
+                        "last_false_step": last_false_step,
+                        "tail_instantaneous": instantaneous_history[-30:],
+                    }
+                    results.append(failure_result)
+                    print(
+                        "RM75_MIMIC_REPLAY_FAILURE_RECORDED "
+                        + json.dumps(failure_result, sort_keys=True),
+                        flush=True,
+                    )
+                    continue
                 raise RuntimeError(f"{name} failed formal physical success")
             if replayed_steps != summary.data.num_samples:
                 raise RuntimeError(
@@ -719,6 +753,7 @@ def main() -> int:
         "preserve_reset_object_state": ARGS.preserve_reset_object_state,
         "restore_recorded_reset_state": ARGS.restore_recorded_reset_state,
         "physical_success_only": ARGS.physical_success_only,
+        "record_failure": ARGS.record_failure,
         "reencode_targets": ARGS.reencode_targets,
         "all_formal_success": all(item["formal_success"] for item in results),
         "demos": results,

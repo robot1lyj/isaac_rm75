@@ -24,9 +24,35 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--dataset-file", type=Path, required=True)
     parser.add_argument("--manifest-file", type=Path, required=True)
     parser.add_argument("--output-file", type=Path, required=True)
+    parser.add_argument("--expected-demos", type=int, default=10)
+    parser.add_argument(
+        "--allow-failures",
+        action="store_true",
+        help="retain formal-failure reports for a fixed-size sample",
+    )
+    parser.add_argument(
+        "--minimum-successes",
+        type=int,
+        help="minimum successful reports when --allow-failures is used",
+    )
+    parser.add_argument("--sample-seed", type=int)
+    parser.add_argument("--sample-index", type=int, action="append")
     args = parser.parse_args()
-    if len(args.input) != 10:
-        parser.error("--input must be supplied exactly 10 times")
+    if args.expected_demos < 1:
+        parser.error("--expected-demos must be positive")
+    if len(args.input) != args.expected_demos:
+        parser.error(
+            f"--input must be supplied exactly {args.expected_demos} times"
+        )
+    if args.allow_failures and args.minimum_successes is None:
+        parser.error("--minimum-successes is required with --allow-failures")
+    if args.minimum_successes is not None and not 0 <= args.minimum_successes <= args.expected_demos:
+        parser.error("--minimum-successes must be within the expected demo count")
+    if args.sample_index is not None:
+        if args.sample_seed is None:
+            parser.error("--sample-seed is required with --sample-index")
+        if len(args.sample_index) != args.expected_demos:
+            parser.error("--sample-index count must equal --expected-demos")
     if args.output_file.exists():
         parser.error(f"refusing to overwrite replay report: {args.output_file}")
     return args
@@ -37,18 +63,27 @@ def _require(condition: bool, message: str) -> None:
         raise ValueError(message)
 
 
-def _load_report(path: Path) -> dict[str, object]:
+def _load_report(path: Path, *, allow_failures: bool) -> dict[str, object]:
     _require(path.is_file(), f"replay report does not exist: {path}")
     report = json.loads(path.read_text(encoding="utf-8"))
     _require(isinstance(report, dict), f"replay report is not an object: {path}")
     _require(report.get("stage") == "mimic_replay", f"wrong replay stage: {path}")
-    _require(bool(report.get("all_formal_success")), f"replay did not succeed: {path}")
     _require(int(report.get("num_demos", -1)) == 1, f"replay is not one-demo: {path}")
     demos = report.get("demos")
     _require(isinstance(demos, list) and len(demos) == 1, f"replay demo count is not one: {path}")
     demo = demos[0]
     _require(isinstance(demo, dict), f"replay demo is not an object: {path}")
-    _require(bool(demo.get("formal_success")), f"replay demo failed: {path}")
+    formal_success = bool(demo.get("formal_success"))
+    _require(
+        bool(report.get("all_formal_success")) == formal_success,
+        f"replay success summary disagrees with demo: {path}",
+    )
+    if not formal_success:
+        _require(allow_failures, f"replay demo failed: {path}")
+        _require(
+            bool(str(demo.get("failure_reason", "")).strip()),
+            f"replay failure has no reason: {path}",
+        )
     physical_success_only = bool(report.get("physical_success_only"))
     if physical_success_only:
         _require(bool(report.get("replay_from_reset")),
@@ -68,18 +103,36 @@ def _load_report(path: Path) -> dict[str, object]:
 def main() -> int:
     args = parse_args()
     try:
-        reports = [_load_report(path) for path in sorted(args.input, key=lambda value: value.name)]
+        input_paths = sorted(args.input, key=lambda value: value.name)
+        reports = [
+            _load_report(path, allow_failures=args.allow_failures)
+            for path in input_paths
+        ]
         demos: list[dict[str, object]] = []
         for index, report in enumerate(reports):
             demo = dict(report["demos"][0])  # type: ignore[index]
+            demo["original_demo"] = demo.get("demo")
             demo["demo"] = f"demo_{index}"
-            demo["isolated_replay_report"] = str(sorted(args.input, key=lambda value: value.name)[index].resolve())
+            demo["isolated_replay_report"] = str(input_paths[index].resolve())
             demos.append(demo)
         first = reports[0]
         physical_success_only = bool(first.get("physical_success_only"))
         _require(
             all(bool(report.get("physical_success_only")) == physical_success_only for report in reports),
             "replay reports mix strict and physical-success-only modes",
+        )
+        successful_demos = sum(
+            1 for demo in demos if bool(demo.get("formal_success"))
+        )
+        required_successes = (
+            args.minimum_successes
+            if args.minimum_successes is not None
+            else args.expected_demos
+        )
+        _require(
+            successful_demos >= required_successes,
+            f"replay successes {successful_demos} below required "
+            f"{required_successes}",
         )
         result = {
             "schema_version": 1,
@@ -98,9 +151,18 @@ def main() -> int:
             "reencode_targets": bool(first.get("reencode_targets")),
             "physical_success_only": physical_success_only,
             "isolated_process_per_demo": True,
-            "all_formal_success": True,
+            "all_formal_success": successful_demos == len(demos),
+            "successful_demos": successful_demos,
+            "failed_demos": len(demos) - successful_demos,
+            "minimum_successes": args.minimum_successes,
+            "allow_failures": args.allow_failures,
             "demos": demos,
         }
+        if args.sample_index is not None:
+            result["sample"] = {
+                "seed": args.sample_seed,
+                "indices": args.sample_index,
+            }
         args.output_file.parent.mkdir(parents=True, exist_ok=True)
         args.output_file.write_text(json.dumps(result, indent=2, sort_keys=True) + "\n", encoding="utf-8")
         print(

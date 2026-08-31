@@ -42,6 +42,16 @@ class ValidationError(RuntimeError):
     """An artifact is not safe to resume or release."""
 
 
+def _minimum_unique_targets(expected_demos: int) -> int:
+    """Return the declared target-coverage gate for the generated batch size."""
+
+    if expected_demos >= 100:
+        return 20
+    if expected_demos >= 10:
+        return 5
+    return 1
+
+
 def _host_artifact_path(value: str) -> Path:
     """Resolve a container-reported artifact path when validating on the host."""
 
@@ -285,8 +295,9 @@ def validate_manifest(
                 (round(offset[0], 9), round(offset[1], 9)) for offset in offsets
             }
             _require(
-                len(unique_targets) >= 5,
-                f"production-region generated targets cover only {len(unique_targets)} XY positions",
+                len(unique_targets) >= _minimum_unique_targets(expected_demos),
+                f"production-region generated targets cover only {len(unique_targets)} XY positions; "
+                f"expected {_minimum_unique_targets(expected_demos)}",
             )
     if require_nonzero_offset:
         _require(any(abs(value) > 1e-9 for offset in offsets for value in offset),
@@ -311,6 +322,86 @@ def validate_manifest(
         _require(int(counters.get("attempts", -1)) ==
                  int(counters.get("successes", -2)) + int(counters.get("failures", -3)),
                  "generation counters do not balance")
+        if expected_demos is not None and expected_demos >= 100:
+            _require(
+                isinstance(metadata.get("source_pool"), str)
+                and bool(metadata.get("source_pool")),
+                "100-demo generation manifest lacks source_pool provenance",
+            )
+            seeds = metadata.get("target_reset_seeds")
+            _require(
+                isinstance(seeds, list) and len(seeds) == expected_demos,
+                "100-demo generation manifest lacks one target seed per demo",
+            )
+            _require(
+                len({int(seed) for seed in seeds}) == expected_demos,
+                "100-demo target reset seeds are not independent",
+            )
+            demos = metadata.get("demos")
+            _require(
+                isinstance(demos, list) and len(demos) == expected_demos,
+                "100-demo generation manifest lacks per-demo provenance",
+            )
+            for index, demo in enumerate(demos):
+                _require(isinstance(demo, dict), f"demo_{index} provenance is not an object")
+                selected_source = demo.get("selected_source")
+                _require(
+                    isinstance(selected_source, dict)
+                    and isinstance(selected_source.get("by_eef"), dict)
+                    and bool(selected_source["by_eef"]),
+                    f"demo_{index} lacks selected source provenance",
+                )
+                for eef_name, source in selected_source["by_eef"].items():
+                    _require(isinstance(eef_name, str), "selected source EEF name is invalid")
+                    _require(isinstance(source, dict), f"demo_{index} selected source is invalid")
+                    _require(
+                        isinstance(source.get("demo"), str)
+                        and isinstance(source.get("index"), int),
+                        f"demo_{index} selected source lacks index/name",
+                    )
+                    source_pose = source.get("source_pose")
+                    _require(
+                        isinstance(source_pose, dict)
+                        and all(
+                            isinstance(source_pose.get(field), list)
+                            and len(source_pose[field]) == 4
+                            for field in ("eef_pose", "object_pose", "target_eef_pose")
+                        ),
+                        f"demo_{index} selected source lacks source poses",
+                    )
+                target_pose = demo.get("target_pose")
+                _require(
+                    isinstance(target_pose, dict)
+                    and isinstance(target_pose.get("stone_root_pose"), list)
+                    and len(target_pose["stone_root_pose"]) == 7
+                    and isinstance(target_pose.get("target_eef_pose"), list)
+                    and len(target_pose["target_eef_pose"]) == 4,
+                    f"demo_{index} lacks target pose provenance",
+                )
+                _require(
+                    isinstance(demo.get("target_reset_seed"), int),
+                    f"demo_{index} lacks target_reset_seed",
+                )
+                attempt_log = demo.get("attempt_log")
+                _require(
+                    isinstance(attempt_log, list),
+                    f"demo_{index} lacks attempt_log",
+                )
+                demo_attempts = int(demo.get("attempts", -1))
+                demo_successes = int(demo.get("successes", -1))
+                demo_failures = int(demo.get("failures", -1))
+                _require(
+                    len(attempt_log) == demo_attempts
+                    and demo_attempts == demo_successes + demo_failures
+                    and demo_successes == 1,
+                    f"demo_{index} attempt counters do not balance",
+                )
+                _require(
+                    isinstance(demo.get("failure_reasons"), list)
+                    and len(demo["failure_reasons"]) == demo_failures
+                    and all(str(reason).strip() for reason in demo["failure_reasons"]),
+                    f"demo_{index} failure reasons are incomplete",
+                )
     if require_pixels:
         demos = metadata.get("demos")
         _require(isinstance(demos, list) and demos, "manifest lacks pixel demo metadata")
@@ -334,11 +425,12 @@ def validate_replay(
     velocity_tolerance: float = 0.02,
     require_pixels: bool = False,
     allow_physical_success_only: bool = False,
+    allow_formal_failures: bool = False,
+    minimum_successes: int | None = None,
 ) -> dict[str, Any]:
     _require(path.is_file(), f"replay result does not exist: {path}")
     result = json.loads(path.read_text(encoding="utf-8"))
     _require(result.get("stage") == "mimic_replay", "replay result has wrong stage")
-    _require(bool(result.get("all_formal_success")), "replay formal success is false")
     _require(int(result.get("num_demos", -1)) == expected_demos,
              f"replay num_demos != {expected_demos}")
     _require(Path(str(result.get("dataset_file", ""))).name == dataset.name,
@@ -369,6 +461,24 @@ def validate_replay(
     demos = result.get("demos")
     _require(isinstance(demos, list) and len(demos) == expected_demos,
              "replay demo result count mismatch")
+    successful_demos = sum(
+        1 for demo in demos if isinstance(demo, dict) and bool(demo.get("formal_success"))
+    )
+    all_formal_success = bool(result.get("all_formal_success"))
+    _require(
+        all_formal_success == (successful_demos == expected_demos),
+        "replay all_formal_success does not match per-demo results",
+    )
+    if not all_formal_success:
+        _require(
+            allow_formal_failures,
+            "replay formal success is false",
+        )
+    if minimum_successes is not None:
+        _require(
+            successful_demos >= minimum_successes,
+            f"replay successes {successful_demos} < minimum {minimum_successes}",
+        )
     for index, demo in enumerate(demos):
         if expected_demos == 1:
             _require(
@@ -378,7 +488,17 @@ def validate_replay(
             )
         else:
             _require(demo.get("demo") == f"demo_{index}", "replay demos are not contiguous")
-        _require(bool(demo.get("formal_success")), f"demo_{index} replay failed success")
+        formal_success = bool(demo.get("formal_success"))
+        if not formal_success:
+            _require(
+                allow_formal_failures,
+                f"demo_{index} replay failed success",
+            )
+            _require(
+                bool(str(demo.get("failure_reason", "")).strip()),
+                f"demo_{index} replay failure has no reason",
+            )
+            continue
         if not physical_success_only:
             _require(float(demo.get("max_state_error", math.inf)) <= state_tolerance,
                      f"demo_{index} state error exceeds gate")
@@ -418,6 +538,8 @@ def validate_all(args: argparse.Namespace) -> dict[str, Any]:
             expected_demos=args.expected_demos,
             require_pixels=args.require_pixels,
             allow_physical_success_only=args.allow_physical_success_only,
+            allow_formal_failures=args.allow_formal_failures,
+            minimum_successes=args.minimum_successes,
         )
 
     _require(args.source_one_file is not None and args.source_one_manifest is not None, "all requires source-one artifacts")
@@ -475,6 +597,16 @@ def parse_args() -> argparse.Namespace:
         action="store_true",
         help="allow the explicit generated-Mimic physical-success replay mode",
     )
+    parser.add_argument(
+        "--allow-formal-failures",
+        action="store_true",
+        help="accept recorded formal failures when validating a fixed replay sample",
+    )
+    parser.add_argument(
+        "--minimum-successes",
+        type=int,
+        help="minimum successful demos when formal failures are explicitly allowed",
+    )
     parser.add_argument("--expected-demos", type=int)
     parser.add_argument("--source-one-file", type=Path)
     parser.add_argument("--source-one-manifest", type=Path)
@@ -501,6 +633,8 @@ def parse_args() -> argparse.Namespace:
             parser.error("--replay-file is required for replay")
     if args.expected_demos is not None and args.expected_demos < 1:
         parser.error("--expected-demos must be positive")
+    if args.minimum_successes is not None and args.minimum_successes < 0:
+        parser.error("--minimum-successes must be non-negative")
     return args
 
 

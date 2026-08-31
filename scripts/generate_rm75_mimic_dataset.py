@@ -127,7 +127,9 @@ def reset_offset(index: int) -> tuple[float, float, float]:
 
     if ARGS.production_region is not None:
         samples = sample_production_offsets(
-            ARGS.production_region, seed=ARGS.object_seed, count=10
+            ARGS.production_region,
+            seed=ARGS.object_seed,
+            count=max(10, ARGS.generation_num_trials),
         )
         return samples[index % len(samples)]
 
@@ -226,6 +228,88 @@ def _infer_generated_reset_offsets(
     return result
 
 
+def _selected_source_provenance(
+    path: Path, selected_source_indices: dict[str, int]
+) -> dict[str, object]:
+    """Resolve official DataGenerator source indices to durable source poses.
+
+    ``DataGenerator`` keeps the selected source index in its in-memory result,
+    but Isaac Lab 2.3.2's default HDF5 recorder does not persist that field.
+    The generated action/state payload is intentionally left untouched; this
+    helper only reads the already-annotated source pool to make the selection
+    auditable in the project manifest.
+    """
+
+    import h5py
+    import numpy as np
+
+    result: dict[str, object] = {
+        "input_file": str(path.resolve()),
+        "by_eef": {},
+    }
+    by_eef = result["by_eef"]
+    assert isinstance(by_eef, dict)
+    with h5py.File(path, "r") as dataset:
+        names = sorted(dataset["data"].keys())
+        for eef_name, source_index in sorted(selected_source_indices.items()):
+            if not 0 <= source_index < len(names):
+                raise RuntimeError(
+                    f"official source index {source_index} is outside pool of {len(names)}"
+                )
+            source_demo = names[source_index]
+            episode = dataset["data"][source_demo]
+
+            def matrix(field: str) -> list[list[float]]:
+                value = np.asarray(episode[field][0], dtype=np.float32)
+                if value.shape != (4, 4):
+                    raise RuntimeError(
+                        f"source {source_demo} {field} has unexpected shape {value.shape}"
+                    )
+                return value.astype(float).tolist()
+
+            by_eef[eef_name] = {
+                "index": source_index,
+                "demo": source_demo,
+                "source_pose": {
+                    "eef_pose": matrix("obs/datagen_info/eef_pose/rm75"),
+                    "object_pose": matrix(
+                        "obs/datagen_info/object_pose/curling_handle"
+                    ),
+                    "target_eef_pose": matrix(
+                        "obs/datagen_info/target_eef_pose/rm75"
+                    ),
+                },
+            }
+    return result
+
+
+def _target_pose_provenance(path: Path, demo_name: str) -> dict[str, object]:
+    """Read the generated target pose without deriving or rewriting trajectory data."""
+
+    import h5py
+    import numpy as np
+
+    with h5py.File(path, "r") as dataset:
+        episode = dataset["data"][demo_name]
+        root_pose = np.asarray(
+            episode["initial_state/rigid_object/stone/root_pose"][0],
+            dtype=np.float32,
+        )
+        target_pose = np.asarray(
+            episode["obs/datagen_info/target_eef_pose/rm75"][0],
+            dtype=np.float32,
+        )
+    if root_pose.shape != (7,) or target_pose.shape != (4, 4):
+        raise RuntimeError(
+            f"{demo_name} target pose has unexpected shapes: "
+            f"stone={root_pose.shape}, eef={target_pose.shape}"
+        )
+    return {
+        "stone_root_pose": root_pose.astype(float).tolist(),
+        "target_eef_pose": target_pose.astype(float).tolist(),
+    }
+
+
 def main() -> int:
     if str(ROOT) not in sys.path:
         sys.path.insert(0, str(ROOT))
@@ -291,11 +375,12 @@ def main() -> int:
     # physically quiet, source-compatible frame.  DataGenerator remains the
     # sole owner of trajectory generation and all trajectory steps go through
     # its official env.step loop.
+    reset_sample_count = max(10, ARGS.generation_num_trials)
     if ARGS.fixed_reset_index is None:
-        reset_samples = [reset_offset(index) for index in range(10)]
+        reset_samples = [reset_offset(index) for index in range(reset_sample_count)]
     else:
         selected_reset = reset_offset(ARGS.fixed_reset_index)
-        reset_samples = [selected_reset for _ in range(10)]
+        reset_samples = [selected_reset for _ in range(reset_sample_count)]
     env._rm75_reset_pose_sequence = reset_samples
     env._rm75_reset_pose_index = 0
 
@@ -343,6 +428,80 @@ def main() -> int:
     env._rm75_reset_pose_index = 0
     info_pool = None
     data_gen_tasks = None
+    attempt_records: list[dict[str, object]] = []
+    original_data_generator = generation_api.DataGenerator
+
+    class TracedDataGenerator(original_data_generator):
+        """Trace official source selection while preserving the official loop."""
+
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            self._rm75_selected_source_indices: dict[str, int] = {}
+
+        def generate_eef_subtask_trajectory(self, *args, **kwargs):
+            trajectory = super().generate_eef_subtask_trajectory(*args, **kwargs)
+            selected = kwargs.get("selected_src_demo_inds")
+            if selected is None and len(args) >= 6:
+                selected = args[5]
+            if isinstance(selected, dict):
+                self._rm75_selected_source_indices = {
+                    str(name): int(index)
+                    for name, index in selected.items()
+                    if index is not None
+                }
+            return trajectory
+
+        async def generate(self, *args, **kwargs):
+            self._rm75_selected_source_indices = {}
+            reset_index = int(getattr(env, "_rm75_reset_pose_index", 0))
+            target_offset = reset_samples[reset_index % len(reset_samples)]
+            try:
+                result = await super().generate(*args, **kwargs)
+            except BaseException as exc:
+                attempt_records.append(
+                    {
+                        "attempt": len(attempt_records) + 1,
+                        "success": False,
+                        "target_reset_offset": {
+                            "x_m": float(target_offset[0]),
+                            "y_m": float(target_offset[1]),
+                            "yaw_rad": float(target_offset[2]),
+                        },
+                        "selected_source_indices": dict(
+                            self._rm75_selected_source_indices
+                        ),
+                        "failure_reason": (
+                            f"official DataGenerator raised {type(exc).__name__}: {exc}"
+                        ),
+                    }
+                )
+                raise
+            success = bool(result.get("success", False))
+            attempt_records.append(
+                {
+                    "attempt": len(attempt_records) + 1,
+                    "success": success,
+                    "target_reset_offset": {
+                        "x_m": float(target_offset[0]),
+                        "y_m": float(target_offset[1]),
+                        "yaw_rad": float(target_offset[2]),
+                    },
+                    "selected_source_indices": dict(
+                        self._rm75_selected_source_indices
+                    ),
+                    "failure_reason": (
+                        None
+                        if success
+                        else "official DataGenerator returned success=False"
+                    ),
+                }
+            )
+            return result
+
+    # setup_async_generation resolves DataGenerator from the official
+    # generation module.  Only this class reference is replaced; the official
+    # DataGenerator implementation and its env.step loop remain the base.
+    generation_api.DataGenerator = TracedDataGenerator
     try:
         async_components = setup_async_generation(
             env=env,
@@ -402,6 +561,19 @@ def main() -> int:
         raise RuntimeError(
             f"official generation counters disagree: {successes}+{failures}!={attempts}"
         )
+    if len(attempt_records) != attempts:
+        raise RuntimeError(
+            f"official attempt trace disagrees: {len(attempt_records)}!={attempts}"
+        )
+
+    successful_attempts = [
+        record for record in attempt_records if bool(record.get("success"))
+    ]
+    if len(successful_attempts) != len(summaries):
+        raise RuntimeError(
+            "official attempt trace does not contain one successful source selection "
+            f"per exported demo: {len(successful_attempts)} != {len(summaries)}"
+        )
 
     manifest = {
         "schema_version": 1,
@@ -447,20 +619,56 @@ def main() -> int:
             {"x_m": x, "y_m": y, "yaw_rad": yaw}
             for x, y, yaw in generated_reset_offsets
         ],
-        "demos": [
+        "source_pool": str(ARGS.input_file.resolve()),
+        "attempt_log": attempt_records,
+        "demos": [],
+    }
+    for index, summary in enumerate(summaries):
+        successful_attempt = successful_attempts[index]
+        selected_source_indices = successful_attempt.get(
+            "selected_source_indices", {}
+        )
+        if not isinstance(selected_source_indices, dict):
+            raise RuntimeError(
+                f"demo_{index} selected source indices are not an object"
+            )
+        selected_source = _selected_source_provenance(
+            ARGS.input_file,
+            {
+                str(name): int(value)
+                for name, value in selected_source_indices.items()
+            },
+        )
+        failed_attempts = [
+            record
+            for record in attempt_records
+            if not bool(record.get("success"))
+        ]
+        manifest["demos"].append(
             {
                 "demo": f"demo_{index}",
                 "num_samples": summary.data.num_samples,
                 "success": summary.attributes.success,
+                "target_reset_seed": ARGS.object_seed + index,
                 "reset_offset": {
                     "x_m": generated_reset_offsets[index][0],
                     "y_m": generated_reset_offsets[index][1],
                     "yaw_rad": generated_reset_offsets[index][2],
                 },
+                "target_pose": _target_pose_provenance(
+                    ARGS.output_file, f"demo_{index}"
+                ),
+                "selected_source": selected_source,
+                "attempts": attempts,
+                "successes": successes,
+                "failures": failures,
+                "failure_reasons": [
+                    str(record["failure_reason"])
+                    for record in failed_attempts
+                    if record.get("failure_reason")
+                ],
             }
-            for index, summary in enumerate(summaries)
-        ],
-    }
+        )
     manifest_path = ARGS.output_file.with_suffix(".json")
     manifest_path.write_text(
         json.dumps(manifest, indent=2, sort_keys=True) + "\n",

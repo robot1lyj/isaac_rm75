@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Merge ten independently generated official RM75 Mimic episodes.
+"""Merge independently generated official RM75 Mimic episodes.
 
 The Isaac Sim scene has process-local contact history.  The official
 DataGenerator is therefore run once per output demo, and this utility only
-copies those already-generated HDF5 groups into one durable ten-demo file.
+copies those already-generated HDF5 groups into one durable multi-demo file.
 It never synthesizes actions, states, or datagen information.
 """
 
@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import json
 from pathlib import Path
+import re
 import sys
 
 
@@ -34,9 +35,20 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--source-file", type=Path, required=True)
     parser.add_argument("--output-file", type=Path, required=True)
     parser.add_argument("--manifest-file", type=Path, required=True)
+    parser.add_argument(
+        "--expected-demos",
+        type=int,
+        help="expected number of isolated generated demos (defaults to input count)",
+    )
     args = parser.parse_args()
-    if len(args.input) != 10:
-        parser.error("--input must be supplied exactly 10 times")
+    if not args.input:
+        parser.error("--input must be supplied at least once")
+    if args.expected_demos is not None and args.expected_demos < 1:
+        parser.error("--expected-demos must be positive")
+    if args.expected_demos is not None and len(args.input) != args.expected_demos:
+        parser.error(
+            f"--input must be supplied exactly {args.expected_demos} times"
+        )
     if args.output_file.exists() or args.manifest_file.exists():
         parser.error("refusing to overwrite merged generated artifacts")
     return args
@@ -51,16 +63,34 @@ def _single_demo_metadata(metadata: dict[str, object], path: Path) -> dict[str, 
     return demo
 
 
+def _part_index(path: Path) -> int:
+    match = re.fullmatch(r"demo_(\d+)", path.stem)
+    if match is None:
+        raise ValidationError(f"generated part must be named demo_<index>: {path.name}")
+    return int(match.group(1))
+
+
+def _minimum_unique_targets(expected_demos: int) -> int:
+    if expected_demos >= 100:
+        return 20
+    if expected_demos >= 10:
+        return 5
+    return 1
+
+
 def main() -> int:
     args = parse_args()
     import h5py
 
     try:
-        parts = sorted(args.input, key=lambda path: path.name)
+        expected_demos = args.expected_demos or len(args.input)
+        parts = sorted(args.input, key=_part_index)
         entries: list[tuple[int, Path, dict[str, object]]] = []
         for fallback, path in enumerate(parts):
-            _require(path.stem == f"demo_{fallback}",
-                     f"generated part names must be demo_0..demo_9: {path.name}")
+            _require(
+                _part_index(path) == fallback,
+                f"generated part names must be demo_0..demo_{expected_demos - 1}: {path.name}",
+            )
             metadata = validate_manifest(
                 path.with_suffix(".json"),
                 stage="mimic_generation",
@@ -79,7 +109,7 @@ def main() -> int:
             entries.append((fallback, path, metadata))
 
         indices = [item[0] for item in entries]
-        _require(indices == list(range(10)),
+        _require(indices == list(range(expected_demos)),
                  f"generated part indices are not contiguous: {indices}")
 
         args.output_file.parent.mkdir(parents=True, exist_ok=True)
@@ -103,7 +133,7 @@ def main() -> int:
         summaries = validate_dataset(
             args.output_file,
             stage="generation",
-            expected_demos=10,
+            expected_demos=expected_demos,
             require_datagen_info=True,
         )
         first_metadata = entries[0][2]
@@ -126,6 +156,15 @@ def main() -> int:
             demo["isolated_generation_manifest"] = str(
                 path.with_suffix(".json").resolve()
             )
+            demo["target_reset_seed"] = metadata.get("target_reset_seed")
+            for field in (
+                "selected_source",
+                "target_pose",
+                "failure_reasons",
+                "attempt_log",
+            ):
+                if field in metadata:
+                    demo[field] = metadata[field]
             demos.append(demo)
             offset = demo.get("reset_offset", {})
             _require(isinstance(offset, dict),
@@ -143,18 +182,25 @@ def main() -> int:
             failures += int(counters.get("failures", 0))
             fixed_indices.append(metadata.get("fixed_reset_index"))
 
-        _require(successes == 10, f"generated successes are not 10: {successes}")
+        _require(
+            successes == expected_demos,
+            f"generated successes are not {expected_demos}: {successes}",
+        )
         _require(attempts == successes + failures,
                  f"generated counters do not balance: {attempts} != {successes}+{failures}")
-        _require(len(offsets) == 10, f"generated offsets are incomplete: {len(offsets)}")
+        _require(
+            len(offsets) == expected_demos,
+            f"generated offsets are incomplete: {len(offsets)}",
+        )
         if production_region is not None:
             unique_targets = {
                 (round(value["x_m"], 9), round(value["y_m"], 9))
                 for value in offsets
             }
             _require(
-                len(unique_targets) >= 5,
-                f"generated targets cover only {len(unique_targets)} XY positions",
+                len(unique_targets) >= _minimum_unique_targets(expected_demos),
+                f"generated targets cover only {len(unique_targets)} XY positions; "
+                f"expected {_minimum_unique_targets(expected_demos)}",
             )
         fixed_index = fixed_indices[0] if all(
             value == fixed_indices[0] for value in fixed_indices
@@ -172,14 +218,30 @@ def main() -> int:
             "output_file": str(args.output_file.resolve()),
             "num_demos": len(summaries),
             "num_envs": 1,
-            "generation_num_trials": 10,
+            "generation_num_trials": expected_demos,
             "generation_guarantee": bool(first_metadata.get("generation_guarantee")),
             "max_num_failures": first_metadata.get("max_num_failures"),
             "official_api": first_api,
             "production_manifest": first_metadata.get("production_manifest"),
             "production_region": production_region,
             "target_reset_seed": first_metadata.get("target_reset_seed"),
+            "target_reset_seeds": [
+                metadata.get("target_reset_seed") for _, _, metadata in entries
+            ],
             "target_reset_sampling": first_metadata.get("target_reset_sampling"),
+            "source_pool": str(
+                first_metadata.get("source_pool", args.source_file.resolve())
+            ),
+            "selected_source_provenance": all(
+                isinstance(demo.get("selected_source"), dict)
+                for demo in demos
+            ),
+            "target_pose_provenance": all(
+                isinstance(demo.get("target_pose"), dict) for demo in demos
+            ),
+            "failure_reason_provenance": all(
+                isinstance(demo.get("failure_reasons"), list) for demo in demos
+            ),
             "counters": {
                 "successes": successes,
                 "failures": failures,
@@ -192,6 +254,14 @@ def main() -> int:
         args.manifest_file.write_text(
             json.dumps(manifest, indent=2, sort_keys=True) + "\n",
             encoding="utf-8",
+        )
+        validate_manifest(
+            args.manifest_file,
+            stage="mimic_generation",
+            expected_demos=expected_demos,
+            input_file=args.source_file,
+            require_official=True,
+            require_nonzero_offset=True,
         )
         print(
             "RM75_MIMIC_GENERATED_MERGE_OK "
