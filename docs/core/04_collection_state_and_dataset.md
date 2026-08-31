@@ -51,8 +51,9 @@ D1 reset-only 自动门禁已连续发布 8 个 ROS B 事件，完成初始加�
 不代替 Quest 按键 live 验收；legacy full audit 仍由上面的兼容命令单独覆盖。
 
 D2A 脚本代理扫描已在同一 reset 契约下完成 ±30 mm 和一次允许的 ±15 mm 半包络各 25 点；正式
-成功分别为 `14/25`、`15/25`。复审发现冻结器误用中心 3×3 前置门禁；D2A-F 只从现有 manifest
-按最大连续合格矩形重算，不改物理结果。修正 manifest 前仍不直接放大 Mimic 数据。
+成功分别为 `14/25`、`15/25`。D2A-F 已从现有 manifest 按全部已测点成功率修正并冻结最大连续
+合格矩形：`Δx=[-15,+15] mm、Δy=[-15,0] mm`，区域 `14/15`，boundary-covering source
+anchors `9/9`。50 点物理结果不变，下一步可进入 D2B。
 runtime 关闭所有自动 termination：松 Grip/断流只 PAUSE 并无限期持位，只有 B
 触发 reset。15 cm ROS 下行、2 s 断流持位和相同序号的两次 B 已通过进程间 live 门禁。
 

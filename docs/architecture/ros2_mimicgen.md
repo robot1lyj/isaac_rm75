@@ -51,8 +51,9 @@ Quest/WebXR
 
 普通链证明了 ROS 2 目标可以驱动仿真；采集链已经证明自动加载/Play、ROS A/B、共享 reset
 profile、单 writer 与 HDF5 重开。D1 的 9 点 reset-only 门禁已通过；D2A 的全/半包络各 25 点
-扫描完成，当前 D2A-F 只修偏离计划的中心锚点冻结器并从现有 manifest 重算；修正前不放大数据，
-因为缺少：
+扫描完成，D2A-F 已从现有 manifest 修正冻结器并冻结 `[-15,+15]×[-15,0] mm` production
+region（区域 `14/15`、source anchors `9/9`）；D2B 可开始，但仍因为以下事项不能宣称最终 VR
+产品：
 
 1. Quest B 与 reset 后 Grip 重武装实机门禁；
 2. 底盘/地面禁止碰撞传感器，以及双指力阈值与连续 10 步真实抓持校准；
@@ -67,8 +68,8 @@ VR 全链更划算；是否安装正式 Controller Manager 不应阻塞 Mimic �
 
 ## 下一阶段顺序
 
-1. 修正 D2A 冻结器：连续矩形内全部已测点成功率至少 8/9，并复用现有 50 点，不重扫物理。
-2. D2A-F 通过后恢复 source/annotation/Mimic 1→10→100 顺序。
+1. D2B：用冻结 source anchors 完成 source/annotation/Mimic 1→10，并移除固定 target reset。
+2. D2B 通过后恢复 100 条批量、抽样回放和视频验收，再进入 D3/D4。
 3. D2A/D2B 通过后，再做 Quest B/A 真实示教与 D3/D4；D3B 仍必须由真人完成。
 4. 状态数据稳定后再把已启用的 D405/全局 RGB 同步写入 visuomotor 数据集。
 

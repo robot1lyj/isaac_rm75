@@ -237,9 +237,17 @@ ACCEPT_EULA=Y PRIVACY_CONSENT=Y \
 
 中断后使用 `--resume`；清单固定写入
 `outputs/datasets/rm75_mimic/d2a_reset_scan.json`，逐点 source 产物写入同目录。当前 seed
-`20260831` 的两轮结果为 `14/25`、`15/25`。复审发现当前代码错误使用中心 3×3 前置门禁；
-D2A-F 将从现有 manifest 按连续网格矩形内成功率 `>=8/9` 重算，不应重跑 50 个 Isaac 点。
-修正 manifest 提交前仍不启动 Mimic source/target 或 100 条批量。
+`20260831` 的两轮结果为 `14/25`、`15/25`。D2A-F 已通过 `--select-only` 从现有 manifest
+按连续网格矩形内成功率 `>=8/9` 重算，未重跑 50 个 Isaac 点；唯一 production region 为
+`Δx=[-15,+15] mm、Δy=[-15,0] mm`，区域成功 `14/15`，boundary-covering source anchors
+为 `9/9`。后续 D2B 才可启动 Mimic source/target，脚本数据仍必须标记 `source_kind=scripted`。
+
+冻结器修正的最小重算命令（只读 50 点证据并更新冻结元数据，不启动 Isaac Sim）：
+
+```bash
+python3 scripts/scan_rm75_reset_region.py \
+  --select-only --manifest-file outputs/datasets/rm75_mimic/d2a_reset_scan.json
+```
 
 Recorder A/B 与正式 HDF5 重开门禁：
 

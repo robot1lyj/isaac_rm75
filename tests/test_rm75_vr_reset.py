@@ -14,6 +14,8 @@ from rm75_curling_mimic import (  # noqa: E402
     IncrementalPoseServo,
     D2_X_OFFSETS_M,
     D2_Y_OFFSETS_M,
+    D2_SHRUNK_X_OFFSETS_M,
+    D2_SHRUNK_Y_OFFSETS_M,
     ResetMode,
     ResetProfile,
     ResetSampler,
@@ -148,7 +150,24 @@ class ResetSamplerTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             ResetSampler(mode="not-a-reset-mode")
 
-    def test_d2_profile_and_freeze_rule_select_largest_region(self):
+    @staticmethod
+    def _d2_shrunk_success_matrix():
+        profile = ResetProfile.d2_shrunk_xy()
+        failed = {
+            (-0.015, 0.0075, 0.0),
+            (-0.015, 0.015, 0.0),
+            (-0.0075, 0.0075, 0.0),
+            (-0.0075, 0.015, 0.0),
+            (0.0, -0.015, 0.0),
+            (0.0, 0.0075, 0.0),
+            (0.0, 0.015, 0.0),
+            (0.0075, 0.0075, 0.0),
+            (0.0075, 0.015, 0.0),
+            (0.015, 0.015, 0.0),
+        }
+        return profile, {offset: offset not in failed for offset in profile.candidates}
+
+    def test_d2_profile_and_freeze_rule_selects_largest_region(self):
         profile = ResetProfile.d2_candidate_xy()
         self.assertEqual(profile.x_offsets_m, D2_X_OFFSETS_M)
         self.assertEqual(profile.y_offsets_m, D2_Y_OFFSETS_M)
@@ -163,14 +182,52 @@ class ResetSamplerTest(unittest.TestCase):
         self.assertEqual(region["bounds_m"], [-0.03, -0.03, 0.03, 0.03])
         self.assertEqual(region["tested_points"], 25)
         self.assertEqual(region["tested_successes"], 24)
-        self.assertEqual(region["source_anchor_successes"], 8)
+        self.assertEqual(region["tested_success_rate"], 24 / 25)
+        self.assertEqual(region["source_anchor_successes"], 9)
 
-    def test_d2_freeze_rejects_insufficient_center_anchors(self):
+    def test_d2_freeze_uses_continuous_region_not_fixed_center_gate(self):
+        profile, results = self._d2_shrunk_success_matrix()
+        self.assertEqual(profile.x_offsets_m, D2_SHRUNK_X_OFFSETS_M)
+        self.assertEqual(profile.y_offsets_m, D2_SHRUNK_Y_OFFSETS_M)
+        self.assertEqual(sum(results[offset] for offset in central_anchor_offsets(profile)), 6)
+
+        region = freeze_production_region(profile, results)
+
+        self.assertEqual(region["bounds_m"], [-0.015, -0.015, 0.015, 0.0])
+        self.assertEqual(region["x_offsets_m"], [-0.015, -0.0075, 0.0, 0.0075, 0.015])
+        self.assertEqual(region["y_offsets_m"], [-0.015, -0.0075, 0.0])
+        self.assertEqual(region["tested_points"], 15)
+        self.assertEqual(region["tested_successes"], 14)
+        self.assertEqual(region["tested_success_rate"], 14 / 15)
+        self.assertEqual(region["source_anchor_successes"], 9)
+        self.assertEqual(region["source_anchor_total"], 9)
+        self.assertEqual(
+            region["source_anchor_x_offsets_m"], [-0.015, -0.0075, 0.015]
+        )
+        self.assertEqual(
+            region["source_anchor_y_offsets_m"], [-0.015, -0.0075, 0.0]
+        )
+        self.assertEqual(
+            region["source_anchor_offsets"],
+            [
+                [-0.015, -0.015, 0.0],
+                [-0.015, -0.0075, 0.0],
+                [-0.015, 0.0, 0.0],
+                [-0.0075, -0.015, 0.0],
+                [-0.0075, -0.0075, 0.0],
+                [-0.0075, 0.0, 0.0],
+                [0.015, -0.015, 0.0],
+                [0.015, -0.0075, 0.0],
+                [0.015, 0.0, 0.0],
+            ],
+        )
+
+    def test_d2_freeze_rejects_rectangle_below_eight_of_nine(self):
         profile = ResetProfile.d2_candidate_xy()
-        results = {offset: True for offset in profile.candidates}
-        for offset in central_anchor_offsets(profile)[:2]:
-            results[offset] = False
-        with self.assertRaisesRegex(ValueError, "center anchors"):
+        results = {offset: False for offset in profile.candidates}
+        for offset in profile.candidates[:7]:
+            results[offset] = True
+        with self.assertRaisesRegex(ValueError, "8/9 success"):
             freeze_production_region(profile, results)
 
 

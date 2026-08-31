@@ -12,6 +12,7 @@ from enum import Enum
 import math
 import random
 from collections.abc import Mapping
+from itertools import combinations
 from typing import Iterable
 
 
@@ -288,7 +289,12 @@ class ResetSampler:
 def central_anchor_offsets(
     profile: ResetProfile, *, count_per_axis: int = 3
 ) -> tuple[tuple[float, float, float], ...]:
-    """Return the centered square anchor set used by the D2 freeze rule."""
+    """Return the centered square anchor set for legacy diagnostics.
+
+    This helper intentionally remains available so audits can demonstrate the
+    old fixed-center behavior.  It is not a gate in
+    :func:`freeze_production_region`.
+    """
 
     if count_per_axis < 1 or count_per_axis % 2 == 0:
         raise ValueError("count_per_axis must be a positive odd integer")
@@ -306,6 +312,85 @@ def central_anchor_offsets(
     )
 
 
+def select_source_anchors(
+    x_offsets_m: Iterable[float],
+    y_offsets_m: Iterable[float],
+    success_by_offset: Mapping[tuple[float, float, float], bool],
+    *,
+    minimum_successes: int = 8,
+    count_per_axis: int = 3,
+) -> dict[str, object]:
+    """Select deterministic boundary-covering source anchors.
+
+    The returned 3x3 grid spans the selected rectangle bounds on both axes.
+    Candidates are ranked by covered area, successful anchor count, and then
+    lexicographic axis values.  The result is independent of mapping order.
+    """
+
+    x_values = tuple(sorted(float(value) for value in x_offsets_m))
+    y_values = tuple(sorted(float(value) for value in y_offsets_m))
+    if len(x_values) != len(set(x_values)) or len(y_values) != len(set(y_values)):
+        raise ValueError("source anchor axes must contain unique measured values")
+    if count_per_axis != 3:
+        raise ValueError("source anchors must be a 3x3 grid")
+    if len(x_values) < count_per_axis or len(y_values) < count_per_axis:
+        raise ValueError("selected region is too small for a 3x3 source anchor grid")
+    if not 0 <= minimum_successes <= count_per_axis * count_per_axis:
+        raise ValueError("minimum_successes is outside the source anchor count")
+
+    candidates: list[dict[str, object]] = []
+    for x_anchor in combinations(x_values, count_per_axis):
+        if x_anchor[0] != x_values[0] or x_anchor[-1] != x_values[-1]:
+            continue
+        for y_anchor in combinations(y_values, count_per_axis):
+            if y_anchor[0] != y_values[0] or y_anchor[-1] != y_values[-1]:
+                continue
+            offsets = tuple(
+                (x_m, y_m, 0.0) for x_m in x_anchor for y_m in y_anchor
+            )
+            successes = sum(bool(success_by_offset[offset]) for offset in offsets)
+            candidates.append(
+                {
+                    "x_offsets_m": list(x_anchor),
+                    "y_offsets_m": list(y_anchor),
+                    "offsets": offsets,
+                    "coverage_area_m2": (x_anchor[-1] - x_anchor[0])
+                    * (y_anchor[-1] - y_anchor[0]),
+                    "successes": successes,
+                }
+            )
+    if not candidates:
+        raise ValueError("selected region has no boundary-covering 3x3 source anchors")
+    selected = sorted(
+        candidates,
+        key=lambda item: (
+            -float(item["coverage_area_m2"]),
+            -int(item["successes"]),
+            tuple(float(value) for value in item["x_offsets_m"]),
+            tuple(float(value) for value in item["y_offsets_m"]),
+        ),
+    )[0]
+    if int(selected["successes"]) < minimum_successes:
+        raise ValueError(
+            "no boundary-covering 3x3 source anchors meet the success rule: "
+            f"best has {selected['successes']}/{count_per_axis * count_per_axis}; "
+            f"need {minimum_successes}"
+        )
+    offsets = selected["offsets"]
+    assert isinstance(offsets, tuple)
+    return {
+        "source_anchor_offsets": [list(offset) for offset in offsets],
+        "source_anchor_x_offsets_m": list(selected["x_offsets_m"]),
+        "source_anchor_y_offsets_m": list(selected["y_offsets_m"]),
+        "source_anchor_successes": int(selected["successes"]),
+        "source_anchor_total": count_per_axis * count_per_axis,
+        "source_anchor_coverage_area_m2": float(selected["coverage_area_m2"]),
+        "source_anchor_selection_rule": (
+            "maximum boundary coverage; then successes; then lexicographic axes"
+        ),
+    }
+
+
 def freeze_production_region(
     profile: ResetProfile,
     success_by_offset: Mapping[tuple[float, float, float], bool],
@@ -316,18 +401,19 @@ def freeze_production_region(
     """Select the largest tested XY rectangle under the declared D2 rule.
 
     The rectangle must contain zero on both axes and at least three tested
-    points per axis.  The centered 3x3 anchor set must have at least eight
-    successful points.  Ties are resolved by successful point count and then
-    lexicographic ``(x_min, y_min, x_max, y_max)`` order.
+    points per axis.  Every point inside the rectangle is counted and its
+    success rate must be at least 8/9.  A boundary-covering 3x3 source anchor
+    grid is selected after the rectangle, with at least eight successes.  Ties
+    are resolved by area, success rate, successful point count, and then
+    lexicographic bounds order.
     """
 
     if profile.mode is not ResetMode.REACHABLE_XY:
         raise ValueError("production region requires a reachable_xy profile")
-    if minimum_axis_points < 1:
-        raise ValueError("minimum_axis_points must be positive")
-    anchors = central_anchor_offsets(profile)
-    if not 0 <= minimum_anchor_successes <= len(anchors):
-        raise ValueError("minimum_anchor_successes is outside the anchor count")
+    if minimum_axis_points < 3:
+        raise ValueError("minimum_axis_points must be at least 3")
+    if not 0 <= minimum_anchor_successes <= 9:
+        raise ValueError("minimum_anchor_successes is outside the 3x3 anchor count")
     candidates = set(profile.candidates)
     normalized_results = {
         validate_reset_offset(offset, name="scan result offset"): bool(success)
@@ -336,15 +422,11 @@ def freeze_production_region(
     missing = candidates.difference(normalized_results)
     if missing:
         raise ValueError(f"scan results are missing offsets: {sorted(missing)}")
-    anchor_successes = sum(normalized_results[offset] for offset in anchors)
-    if anchor_successes < minimum_anchor_successes:
-        raise ValueError(
-            f"center anchors have {anchor_successes}/{len(anchors)} successes; "
-            f"need {minimum_anchor_successes}"
-        )
 
     x_values = tuple(sorted(profile.x_offsets_m))
     y_values = tuple(sorted(profile.y_offsets_m))
+    if 0.0 not in x_values or 0.0 not in y_values:
+        raise ValueError("scan profile must include the measured default (0, 0) grid line")
     rectangles: list[dict[str, object]] = []
     for x_start in range(len(x_values)):
         for x_end in range(x_start + minimum_axis_points - 1, len(x_values)):
@@ -362,6 +444,8 @@ def freeze_production_region(
                         for y_m in y_values[y_start : y_end + 1]
                     )
                     successes = sum(normalized_results[offset] for offset in points)
+                    if successes * 9 < len(points) * 8:
+                        continue
                     rectangles.append(
                         {
                             "x_offsets_m": list(x_values[x_start : x_end + 1]),
@@ -371,26 +455,37 @@ def freeze_production_region(
                             "tested_points": len(points),
                             "tested_successes": successes,
                             "tested_failures": len(points) - successes,
+                            "tested_success_rate": successes / len(points),
                         }
                     )
     if not rectangles:
-        raise ValueError("no zero-containing rectangle meets the axis-size rule")
+        raise ValueError(
+            "no zero-containing rectangle meets the contiguous-grid and 8/9 success rules"
+        )
     selected = sorted(
         rectangles,
         key=lambda item: (
             -float(item["area_m2"]),
+            -float(item["tested_success_rate"]),
             -int(item["tested_successes"]),
             tuple(float(value) for value in item["bounds_m"]),
         ),
     )[0]
+    source_anchors = select_source_anchors(
+        selected["x_offsets_m"],
+        selected["y_offsets_m"],
+        normalized_results,
+        minimum_successes=minimum_anchor_successes,
+    )
     return {
         **selected,
-        "source_anchor_offsets": [list(offset) for offset in anchors],
-        "source_anchor_successes": anchor_successes,
-        "source_anchor_total": len(anchors),
+        **source_anchors,
         "minimum_anchor_successes": minimum_anchor_successes,
         "minimum_axis_points": minimum_axis_points,
-        "selection_rule": "largest area; then successes; then lexicographic bounds",
+        "minimum_success_rate": 8 / 9,
+        "selection_rule": (
+            "largest area; then success rate; then successes; then lexicographic bounds"
+        ),
     }
 
 
@@ -416,6 +511,7 @@ __all__ = [
     "ResetSampler",
     "central_anchor_offsets",
     "freeze_production_region",
+    "select_source_anchors",
     "make_reset_profile",
     "quaternion_wxyz_from_yaw",
     "validate_reset_offset",

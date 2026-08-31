@@ -1,8 +1,7 @@
 # RM75 VR 遥操作到 Mimic 数据生成交付计划
 
-状态：**D1 与 D2A 物理扫描已完成；审计发现冻结器错误地把“最大合格矩形”实现成“中心
-3×3 前置门禁”。唯一下一动作是 D2A-F 修正冻结器并复用现有 50 点证据，不重新跑物理扫描。
-最终产品仍须使用 VR 遥操作源数据**。
+状态：**D1、D2A 物理扫描与 D2A-F 冻结修正已完成；唯一下一动作是 D2B 的 source/annotation/
+Mimic 1→10 链路。最终产品仍须使用 VR 遥操作源数据**。
 
 最后更新：2026-08-31。
 
@@ -30,7 +29,7 @@ DataGenerator、回放和批量运行。它不能替代 VR 源示教，不能被
 | 交付层级 | 含义 | 当前状态 |
 | --- | --- | --- |
 | L0 工程 smoke | 固定/近固定位置的脚本源能跑通 Recorder→标注→Mimic→回放 | 已完成 |
-| L1 当前可交付 | 随机 reset 接入 VR runtime，并用脚本代理证明多位置和批量链路 | 进行中（D2A-F 冻结器修正） |
+| L1 当前可交付 | 随机 reset 接入 VR runtime，并用脚本代理证明多位置和批量链路 | 进行中（D2B 1→10） |
 | L2 最终产品 | 真实 VR 随机位置示教作为源数据，完成 Mimic 批量生成 | 等待真人复验 |
 
 执行者必须在报告中标明当前达到 L0、L1 或 L2；L1 不得写成“VR 全流程已完成”。
@@ -138,19 +137,20 @@ manifest 为 `outputs/datasets/rm75_vr_reset_d1_final.json`，所有 attempt 为
 请求/实际位置最大误差 `0.720 mm`，旋转误差 `0.691 mrad`，机器人参考 EEF/关节最大误差
 `0.0175 mm/0.000205 rad`。fixed 模式的 reset-only 回归也通过。
 
-剩余：D2A 已完成全包络与半包络各 25 点，D2A-F 需修正冻结器并从现有 manifest 重新选区；
-D1 不包含真人 Quest 验收。下一步不调物理、不重扫 Isaac。
+剩余：D2A 已完成全包络与半包络各 25 点，D2A-F 已从现有 manifest 冻结
+`[-15,+15]×[-15,0] mm` production region（`14/15`、anchors `9/9`）；D1 不包含真人 Quest
+验收。下一步为 D2B，不调物理、不重扫 Isaac。
 
 ### D2：扩大可达区域并用脚本代理验证完整链路
 
-状态：**进行中：D2A 物理扫描完成，等待 D2A-F 修正冻结器；D2B 暂不启动**。
+状态：**进行中：D2A 与 D2A-F 已完成，D2B source/annotation/Mimic 1→10 为唯一下一工作包**。
 
 目标：在真人不在场时，证明同一 reset 契约能支撑“多位置 source→annotation→官方
 DataGenerator→replay”，为 VR 正式数据排除基础设施故障。
 
 #### D2A：可达区域扫描与冻结
 
-状态：**物理扫描已完成；冻结结论因实现偏离计划而待 D2A-F 重算**。
+状态：**已完成：物理扫描与冻结结论均已完成**。
 
 证据：使用本机 RTX 4060 Ti、`fasim-isaac:5.1.0-rm75-lab232`、v003 场景、独立 Isaac Sim
 进程和 `scan_rm75_reset_region.py --seed 20260831 --resume` 完成两次 25 点清单。全包络
@@ -160,22 +160,20 @@ DataGenerator→replay”，为 VR 正式数据排除基础设施故障。
 恢复一次收尾脚本故障，结果与首次物理运行逐点一致。清单为
 `outputs/datasets/rm75_mimic/d2a_reset_scan.json`，失败点和首次中断产物均保留在 outputs。
 
-复审结论：提交 `36ffad0` 中的计划要求选择最大合格矩形，但 `freeze_production_region()` 先用
-固定中心 3×3 作为前置门禁，因此错误拒绝了非中心可行矩形。对现有半包络 manifest 独立枚举
-得到预期候选 `Δx=[-15,+15] mm、Δy=[-15,0] mm`，连续网格点为 `14/15` 成功；矩形内存在
-覆盖边界的 3×3 `9/9` 成功 source anchors。该结果只作为修复器的预期回归值，正式 production
-region 仍须由修正后的代码、单测和 manifest 共同给出。
+复审发现旧 `freeze_production_region()` 先用固定中心 3×3 作前置门禁，错误拒绝了非中心可行
+矩形。D2A-F 已删除该门禁，按连续已测网格和区域内全部点的 `>=8/9` 成功率选择；现有
+manifest 正式选中 `Δx=[-15,+15] mm、Δy=[-15,0] mm`，连续网格 `14/15` 成功，覆盖边界的
+3×3 source anchors 为 `9/9`。50 个原始点记录未变。
 
-#### D2A-F：修正冻结器（唯一下一工作包）
+#### D2A-F：修正冻结器
 
-1. 用现有半包络成功矩阵增加回归测试，先证明旧实现错误拒绝，再实现 3.3 节的连续矩形规则；
-2. 删除中心 3×3 前置门禁；候选矩形必须计入 bounds 内全部已测点并满足成功率 `>=8/9`；
-3. 确定性选择覆盖所选 bounds 的 3×3 source anchors，至少 8/9 成功，并写入 manifest；
-4. 用 `--resume` 或最小 `select-only` 路径只重算现有 50 点 JSON，不启动新的 Isaac 进程；
-5. 预期半包络选区为 `[-15,+15]×[-15,0] mm`、`14/15`，anchors 为 `9/9`；不符合时先解释
-   差异，不得硬编码该 bounds；
-6. 更新所有“中心锚点阻塞”的文档口径，运行 reset 单测、全仓库 unittest、Python 编译和
-   `git diff --check`，形成独立提交后进入 D2B。
+状态：**已完成**。
+
+证据：`freeze_production_region()` 已实现连续网格矩形、区域 `>=8/9` 成功率和确定性
+boundary-covering 3×3 anchors；回归测试证明旧中心门禁会得到 `6/9` 但新规则选择半包络
+`[-15,+15]×[-15,0] mm`、`14/15`、anchors `9/9`。`--select-only` 只重算现有 manifest，
+未启动 Isaac Sim；50 点原始 `points` 记录逐点不变。reset 单测 `37/37`、全仓库 unittest
+`99/99`、Python 编译、`git diff --check` 和文档写回均已完成。
 
 D2A-F 验收：50 点原始结果保持不变；修正后的 manifest 有唯一 production region，区域每轴至少
 3 个已测值、内部已测成功率至少 `8/9`，source anchors 至少 8/9 成功。若仍无区域，保留证据并
@@ -183,7 +181,7 @@ D2A-F 验收：50 点原始结果保持不变；修正后的 manifest 有唯一 
 
 #### D2B：1 条与 10 条完整链路
 
-状态：**等待 D2A-F 产生修正后的 production region**。
+状态：**下一工作包：待执行**。
 
 1. 用冻结的 source anchors 生成脚本成功源，manifest 明确 `source_kind=scripted`；
 2. 完成 annotation、Mimic-one、replay-one，再完成 Mimic-ten 和抽样回放；
@@ -268,9 +266,9 @@ D2A-F 验收：50 点原始结果保持不变；修正后的 manifest 有唯一 
 
 当前时间紧张交付达到 L1 即可提交，但本轮尚未达到：
 
-- D1、D2、D3A 完成；（当前等待 D2A-F，故不满足）
+- D1、D2、D3A 完成；（当前 D2B/D2C 尚未完成，故不满足）
 - 随机 reset 已接入 VR runtime，但真人 Quest 门禁明确标记 pending；
-- 脚本代理完成 100 条多位置 smoke，并明确不是正式训练数据；（当前禁止放大）
+- 脚本代理完成 100 条多位置 smoke，并明确不是正式训练数据；（D2B 1→10 待执行）
 - 文档第一入口讲 VR 主线，脚本只作为 fallback；
 - 验证、运行证据、提交、推送和工作树状态完整。
 
@@ -281,15 +279,14 @@ D2A-F 验收：50 点原始结果保持不变；修正后的 manifest 有唯一 
 执行 Agent 获准在一次长任务中按以下优先级连续推进，但每个子工作包仍须独立验证、提交并推送：
 
 ```text
-优先级 1：D2A-F 修冻结器并复用现有 50 点 manifest 选区
-优先级 2：D2B source/annotation/Mimic 1→10
-优先级 3：D2C 100 条批量 + 抽样回放 + 两段视频
-优先级 4：D3A 无人值守 VR 采集预检和真人操作清单
-停止边界：D3B 真实 Quest 操作
+优先级 1：D2B source/annotation/Mimic 1→10
+优先级 2：D2C 100 条批量 + 抽样回放 + 两段视频
+优先级 3：D3A 无人值守 VR 采集预检和真人操作清单
+优先级 4：D3B 真实 Quest 操作（停止边界）
 ```
 
-先用最小改动完成 D2A-F；不得重跑已完成的 50 点，也不得借机调整抓取轨迹。随后完成 D2B，
-剩余时间运行 D2C 并尽量完成 D3A。若 100 条批量在时限内未结束，必须保留
+先复用已冻结的 D2A production region 完成 D2B；不得重跑已完成的 50 点，也不得借机调整抓取
+轨迹。随后完成 D2C 并尽量完成 D3A。若 100 条批量在时限内未结束，必须保留
 可恢复的分片、manifest 和续跑命令，报告已完成数量，不能把部分结果写成 100 条完成。
 
 下游只在上游门禁通过后继续。当前先修验收器与计划不一致的问题；只有修正后的规则仍找不到
@@ -325,13 +322,13 @@ D2A-F 验收：50 点原始结果保持不变；修正后的 manifest 有唯一 
 
 ## 9. 给执行 Agent 的长任务指令
 
-> 你是本计划的执行 Agent，本轮可以继续工作 5～6 小时。D1 和 D2A 的 50 个物理点已完成，先做
-> 唯一下一工作包 D2A-F：修复 `freeze_production_region()` 错误的中心 3×3 前置门禁，严格实现
-> 连续网格矩形内全部已测点成功率 `>=8/9` 的既定规则，并从现有
-> `outputs/datasets/rm75_mimic/d2a_reset_scan.json` 重算，不启动新的 Isaac 扫描、不调抓取、
-> 不改 success。加入当前半包络矩阵回归测试；预期但不得硬编码的选区是
-> `Δx=[-15,+15] mm、Δy=[-15,0] mm`、`14/15`，source anchors `9/9`。D2A-F 验证后更新所有
-> “中心锚点阻塞”文档，独立提交并推送，再继续 D2B→D2C→D3A。随后用 scripted source 完成
+> 你是本计划的执行 Agent，本轮可以继续工作 5～6 小时。D1、D2A 和 D2A-F 已完成；唯一下一
+> 工作包是 D2B：复用 manifest 中冻结的 `[-15,+15] mm × [-15,0] mm` production region 和
+> `9/9` source anchors，用 scripted source 完成 source/annotation、Mimic 1→10 和回放。
+> generation 必须移除 `--fixed-reset-index 0`，target 使用 production region 内独立 seed，并
+> 在 manifest 记录 selected source、target pose、seed 和失败原因。不得重跑 D2A 物理点、不调抓取、
+> 不改 success；脚本数据始终标记 `source_kind=scripted`。D2B 通过后继续 D2C→D3A。
+> 后续 scripted source 仍需完成
 > annotation、Mimic 1→10→100、抽样回放和两个不同
 > target 视频；脚本数据始终标记 `source_kind=scripted`。如果时间允许，继续 D3A，在多个位置跑
 > synthetic A/B、Recorder/HDF5 重开并完善真人操作清单，产物标记 `synthetic_gate`。D3B 必须

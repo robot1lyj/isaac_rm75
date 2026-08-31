@@ -27,10 +27,11 @@ step；Recorder 的 A/B、60 Hz 原样记录、HDF5 重开和移动回放门禁�
 
 1. 完成 `04_collection_state_and_dataset.md` 的 Recorder 闭环（已完成）。
 2. 脚本示教、官方 annotation、DataGenerator 和动作回放工程 smoke（已完成）。
-3. D2A 的 50 点 reset 区域物理扫描已完成；当前 D2A-F 修正误用中心 3×3 的冻结器，并从现有
-   manifest 选择最大连续合格矩形，修正 manifest 前 D2B 暂停。
+3. D2A 的 50 点 reset 区域物理扫描已完成；D2A-F 已删除中心 3×3 前置门禁，并从现有
+   manifest 冻结最大连续合格矩形 `[-15,+15]×[-15,0] mm`（`14/15`、source anchors `9/9`），
+   下一步进入 D2B。
 4. 修复 transform、分布多样性、相机独立性和 deterministic/robustness 分级 validator（待完成）。
-5. 修正冻结器后冻结第一版 XY holdout；抓取标定、接触阈值和控制 profile 对照不阻塞当前链路。
+5. 冻结第一版 XY holdout；抓取标定、接触阈值和控制 profile 对照不阻塞当前链路。
 6. 用至少 5 个 target pose 重新生成十条，记录 selected source 与实际对象变换（待完成）。
 7. source/generated 视频和独立 global/scene/wrist 像素验收（scene 视频已核对；其余待完成）。
 8. 有效性通过后再增加 RGB 数据写盘、并行环境和规模。

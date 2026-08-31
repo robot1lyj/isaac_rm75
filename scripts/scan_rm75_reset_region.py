@@ -26,7 +26,6 @@ if str(PACKAGE_ROOT) not in sys.path:
 
 from rm75_curling_mimic.reset_profile import (  # noqa: E402
     ResetProfile,
-    central_anchor_offsets,
     freeze_production_region,
 )
 
@@ -68,6 +67,11 @@ def parse_args() -> argparse.Namespace:
         action="store_true",
         help="reuse completed point records in an existing running manifest",
     )
+    parser.add_argument(
+        "--select-only",
+        action="store_true",
+        help="recompute freeze selection from an existing manifest without Isaac Sim",
+    )
     args = parser.parse_args()
     if not args.scene.is_file():
         parser.error(f"scene does not exist: {args.scene}")
@@ -80,8 +84,12 @@ def parse_args() -> argparse.Namespace:
         _path_in(ROOT / "outputs", args.manifest_file, name="--manifest-file")
     except ValueError as exc:
         parser.error(str(exc))
-    if args.manifest_file.exists() and not args.resume:
+    if args.resume and args.select_only:
+        parser.error("--resume and --select-only cannot be used together")
+    if args.manifest_file.exists() and not args.resume and not args.select_only:
         parser.error(f"refusing to overwrite manifest: {args.manifest_file}")
+    if args.select_only and not args.manifest_file.is_file():
+        parser.error(f"--select-only requires an existing manifest: {args.manifest_file}")
     return args
 
 
@@ -355,16 +363,22 @@ def _write_manifest(
     selected_scan: str | None = None,
     production_region: dict[str, Any] | None = None,
     error: str | None = None,
+    base_manifest: dict[str, Any] | None = None,
 ) -> None:
+    base = base_manifest or {}
     payload: dict[str, Any] = {
-        "schema_version": 1,
-        "stage": "d2a_reset_scan",
-        "source_kind": "scripted",
-        "provenance": "scripted_physical_success_isolated_process_scan",
-        "env_id": "Isaac-RM75-Curling-Handle-Grasp-IK-Rel-Mimic-v0",
-        "scene": str(ARGS.scene.resolve()),
-        "image": ARGS.image,
-        "scan_seed": ARGS.seed,
+        "schema_version": base.get("schema_version", 1),
+        "stage": base.get("stage", "d2a_reset_scan"),
+        "source_kind": base.get("source_kind", "scripted"),
+        "provenance": base.get(
+            "provenance", "scripted_physical_success_isolated_process_scan"
+        ),
+        "env_id": base.get(
+            "env_id", "Isaac-RM75-Curling-Handle-Grasp-IK-Rel-Mimic-v0"
+        ),
+        "scene": base.get("scene", str(ARGS.scene.resolve())),
+        "image": base.get("image", ARGS.image),
+        "scan_seed": base.get("scan_seed", ARGS.seed),
         "status": status,
         "selected_scan": selected_scan,
         "production_region": production_region,
@@ -400,6 +414,136 @@ def _previous_points(existing: dict[str, Any] | None, profile_id: str) -> dict[i
     return {}
 
 
+def _profile_for_id(profile_id: str) -> ResetProfile:
+    if profile_id == "full":
+        return ResetProfile.d2_candidate_xy()
+    if profile_id == "shrunk_half":
+        return ResetProfile.d2_shrunk_xy()
+    raise ValueError(f"unsupported D2A profile in manifest: {profile_id!r}")
+
+
+def _scan_successes(
+    scan: dict[str, Any], profile: ResetProfile
+) -> dict[tuple[float, float, float], bool]:
+    points = scan.get("points")
+    if not isinstance(points, list):
+        raise ValueError(f"scan {scan.get('profile_id')!r} has no point list")
+    expected = set(profile.candidates)
+    results: dict[tuple[float, float, float], bool] = {}
+    for point in points:
+        if not isinstance(point, dict):
+            raise ValueError(f"scan {scan.get('profile_id')!r} contains a non-object point")
+        try:
+            offset = tuple(float(value) for value in point["offset"])
+        except (KeyError, TypeError, ValueError) as exc:
+            raise ValueError(
+                f"scan {scan.get('profile_id')!r} contains an invalid point offset"
+            ) from exc
+        if len(offset) != 3 or offset not in expected:
+            raise ValueError(
+                f"scan {scan.get('profile_id')!r} contains an unexpected point offset: {offset}"
+            )
+        if offset in results:
+            raise ValueError(
+                f"scan {scan.get('profile_id')!r} contains duplicate point offset: {offset}"
+            )
+        results[offset] = bool(point.get("formal_success", False))
+    missing = expected.difference(results)
+    if missing:
+        raise ValueError(
+            f"scan {scan.get('profile_id')!r} is missing point offsets: {sorted(missing)}"
+        )
+    return results
+
+
+def _select_only(existing: dict[str, Any]) -> int:
+    """Recompute D2A freeze metadata without launching a physical process."""
+
+    source_scans = {
+        scan.get("profile_id"): scan
+        for scan in existing.get("scans", [])
+        if isinstance(scan, dict) and scan.get("profile_id") in {"full", "shrunk_half"}
+    }
+    if not {"full", "shrunk_half"}.issubset(source_scans):
+        raise SystemExit("--select-only requires both full and shrunk_half scans")
+
+    scans: list[dict[str, Any]] = []
+    selected_scan: str | None = None
+    production_region: dict[str, Any] | None = None
+    freeze_errors: list[str] = []
+    for profile_id in ("full", "shrunk_half"):
+        source_scan = source_scans[profile_id]
+        profile = _profile_for_id(profile_id)
+        scan = dict(source_scan)
+        try:
+            success_by_offset = _scan_successes(scan, profile)
+            region = freeze_production_region(profile, success_by_offset)
+        except ValueError as exc:
+            error = str(exc)
+            freeze_errors.append(f"{profile_id}: {error}")
+            scan.update(
+                {
+                    "anchor_successes": None,
+                    "anchor_total": 9,
+                    "freeze_status": "rejected",
+                    "freeze_error": error,
+                }
+            )
+            print(
+                f"D2A_SELECT_ONLY_REJECTED profile={profile_id} reason={error}",
+                flush=True,
+            )
+        else:
+            scan.update(
+                {
+                    "anchor_successes": region["source_anchor_successes"],
+                    "anchor_total": region["source_anchor_total"],
+                    "freeze_status": "completed",
+                    "freeze_error": None,
+                }
+            )
+            if selected_scan is None:
+                selected_scan = profile_id
+                production_region = region
+        scans.append(scan)
+
+    if production_region is None:
+        error = "; ".join(freeze_errors) or "no production region selected"
+        _write_manifest(
+            "failed",
+            scans,
+            error=error,
+            base_manifest=existing,
+        )
+        print(
+            "D2A_SELECT_ONLY_FAILURE "
+            + json.dumps({"manifest": str(ARGS.manifest_file), "error": error}, sort_keys=True),
+            flush=True,
+        )
+        return 1
+
+    _write_manifest(
+        "completed",
+        scans,
+        selected_scan=selected_scan,
+        production_region=production_region,
+        base_manifest=existing,
+    )
+    print(
+        "D2A_SELECT_ONLY_OK "
+        + json.dumps(
+            {
+                "manifest": str(ARGS.manifest_file),
+                "selected_scan": selected_scan,
+                "production_region": production_region,
+            },
+            sort_keys=True,
+        ),
+        flush=True,
+    )
+    return 0
+
+
 def main() -> int:
     existing = None
     if ARGS.manifest_file.exists():
@@ -409,6 +553,8 @@ def main() -> int:
             raise SystemExit(f"cannot resume invalid manifest: {exc}")
         if not isinstance(existing, dict):
             raise SystemExit("cannot resume a non-object manifest")
+    if ARGS.select_only:
+        return _select_only(existing or {})
     for subdir in ("kit-cache", "kit-data", "kit-logs"):
         (ARGS.cache_root.resolve() / subdir).mkdir(parents=True, exist_ok=True)
 
@@ -483,11 +629,8 @@ def main() -> int:
             )
             scan_entry.update(
                 {
-                    "anchor_successes": sum(
-                        success_by_offset[offset]
-                        for offset in central_anchor_offsets(profile)
-                    ),
-                    "anchor_total": len(central_anchor_offsets(profile)),
+                    "anchor_successes": None,
+                    "anchor_total": 9,
                     "freeze_status": "rejected",
                     "freeze_error": freeze_error,
                 }

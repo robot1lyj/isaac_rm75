@@ -2,6 +2,19 @@
 
 当前文件只保留本机 4060 Ti 主线的有效验证。旧阶段的精确记录由 Git 历史追溯。
 
+## 2026-08-31：D2A-F 冻结器修正与现有 manifest 重算
+
+- 命令：`python3 scripts/scan_rm75_reset_region.py --select-only --manifest-file
+  outputs/datasets/rm75_mimic/d2a_reset_scan.json`。该路径只读取现有 50 点 JSON，没有启动
+  Docker 或 Isaac Sim，也没有重新执行物理抓取。
+- 重算前后两轮各 25 点的 `points` 记录逐点完全一致；full 仍为 `14/25`，shrunk_half 仍为
+  `15/25`。旧固定中心 3×3 只作为审计对照，不再是生产前置门禁。
+- 正式 manifest 状态为 `completed`，唯一 `selected_scan=shrunk_half`；production region 为
+  `Δx=[-15,+15] mm、Δy=[-15,0] mm`，连续已测点 `14/15`（成功率 `14/15`），边界覆盖的
+  3×3 source anchors 为 `9/9`。清单仍保留 full/half 全部 50 个点及失败原因。
+- `python3 tests/test_rm75_vr_reset.py` 37/37、Python 编译和 `git diff --check` 通过；D2B
+  现在可按冻结 region 继续，尚不能把 scripted 结果写成 `vr_teleop`。
+
 ## 2026-08-31：D2A 冻结规则复审
 
 - 只读检查 `d2a_reset_scan.json` 和 `freeze_production_region()`；没有启动新 Isaac 进程，也没有
@@ -23,9 +36,9 @@
 - manifest 为 `outputs/datasets/rm75_mimic/d2a_reset_scan.json`，每个点均有 requested stone
   root、reset 后/settle 后 stone root、settle 后 handle pose、`reset_applied`、到达状态和双指
   接触字段；全包络/半包络 settle 后 stone 平移误差最大约 `0.719422/0.719414 mm`。
-- 当时的冻结器以中心 3×3 未达 8/9 判定没有 production region，因此停止 D2B 和 100 条放大；
-  后续复审确认这是选择器实现偏差，见本文上一条。收尾时发现的半包络无限追加问题已修复，首次
-  半包络产物保留在 `shrunk_half.first_attempt/`，不作为最终清单。
+- 当时的冻结器以中心 3×3 未达 8/9 判定没有 production region；该结论已由上一条 D2A-F
+  重算修正。收尾时发现的半包络无限追加问题已修复，首次半包络产物保留在
+  `shrunk_half.first_attempt/`，不作为最终清单。
 
 ## 2026-08-31：D1 统一 reset profile 与 9 点 runtime 门禁
 
@@ -44,7 +57,7 @@
   `0.000052563 m/0.001808703 rad`。单 writer、A/B 和 Grip release→re-press 均通过。
 - fixed reset-only 兼容回归同样通过；`python3 tests/test_rm75_vr_reset.py` 34/34、全仓库
   unittest 96/96、`validate_isaac_vr.py`、Python/Shell 语法和 `git diff --check` 通过。
-  D1 不包含真人 Quest 验收；后续 D2A 扫描结果见本文顶部，因锚点未达标而暂停放大。
+  D1 不包含真人 Quest 验收；后续 D2A/D2A-F 结果见本文顶部。
 
 ## 2026-08-31：S5A 可行性复核与视频证据
 

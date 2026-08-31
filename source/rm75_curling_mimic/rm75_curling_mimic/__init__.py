@@ -50,6 +50,7 @@ from .reset_profile import (
     freeze_production_region,
     make_reset_profile,
     quaternion_wxyz_from_yaw,
+    select_source_anchors,
     validate_reset_offset,
 )
 from .scripted_grasp import (
@@ -79,6 +80,7 @@ __all__ = [
     "ResetSampler",
     "central_anchor_offsets",
     "freeze_production_region",
+    "select_source_anchors",
     "make_reset_profile",
     "quaternion_wxyz_from_yaw",
     "validate_reset_offset",
