@@ -1,5 +1,12 @@
 #!/usr/bin/env python3
-"""Replay every RM75 Mimic episode through Isaac Lab and the physical gates."""
+"""Replay RM75 Mimic episodes through Isaac Lab and the physical gates.
+
+The strict source gate compares recorded state/velocity; generated Mimic
+replays may opt into the explicit formal physical-success gate only when they
+start from reset, preserve the reset object state, and re-encode target poses.
+Rendering and MP4 capture are evidence-only side effects and never add a
+physics step or change the success decision.
+"""
 
 from __future__ import annotations
 
@@ -438,6 +445,8 @@ def main() -> int:
     if not hasattr(cfg.terminations, "success"):
         raise RuntimeError("RM75 config is missing formal terminations.success")
     success_term = cfg.terminations.success
+    # Replay owns the comparison/reporting boundary; disabling termination
+    # prevents a transient task term from truncating the recorded action stream.
     cfg.terminations.success = None
     cfg.terminations.time_out = None
     cfg.terminations.stone_below_ground = None

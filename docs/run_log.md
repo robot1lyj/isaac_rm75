@@ -2,7 +2,7 @@
 
 当前文件只保留本机 4060 Ti 主线的有效验证。旧阶段的精确记录由 Git 历史追溯。
 
-## 2026-08-31：P5 C0/C1 调用与输出收敛
+## 2026-08-31：P5 C0/C1/C2/C3 收敛
 
 - C0 以 `d258eac` 为基线完成三条入口调用树、受 Git 管理脚本分类和 outputs 去留表；三入口
   `--help`/语法通过，全仓库 unittest 为 `113/113`。仅四个脚本进入 C2 候选，均有替代者和
@@ -16,6 +16,12 @@
   `demo_77`、`demo_69`、`demo_83` 视频均存在。只读复验：D2B
   `RM75_MIMIC_PIPELINE_STAGE_OK stage=verify-all`；D2C `RM75_MIMIC_BATCH_VALIDATE_OK` 为
   100 条、抽样 9/10、视频 `[77,69]`，随后 `stage=verify-batch`。
+- C2 删除三个实际零调用脚本：`export_episode_mp4.py`、`test_rm75_curling_s4_preflight.py` 和
+  `validate_scout_chassis_isaac.py`；v002 无后缀 import 暴露基础 scene validator 依赖后已恢复，
+  v003 scene gate、contract gate 和全仓库 unittest `113/113` 通过。
+- C3 为三个公开入口、下层 pipeline、Recorder/collection/reset/Mimic recorder/replay/validator
+  补充输入输出、A/B 原子边界、同一步写入、provenance、formal physical success、进程隔离和
+  resume 契约注释；未改变运行逻辑，shell 语法和入口 help 均通过。
 
 ## 2026-08-31：P4 README 与编号文档收敛完成
 

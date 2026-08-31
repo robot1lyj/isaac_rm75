@@ -1,7 +1,11 @@
 """Gated Isaac Lab 2.3.2 RecorderManager integration for VR collection.
 
 This module is imported only inside an initialized Isaac Sim process.  The
-pure collection state machine remains usable by host-side unit tests.
+pure collection state machine remains usable by host-side unit tests.  The
+five active terms have a deliberate order: initial state after reset, actions
+and policy observations before each step, target EEF pose before that same
+step, and simulator state after it.  The order keeps every recorded action,
+target, observation, and resulting state aligned at the same 60 Hz boundary.
 """
 
 from __future__ import annotations
@@ -110,6 +114,8 @@ def set_rm75_recorder_target(env, target: torch.Tensor | None) -> None:
 
 
 class Rm75InitialStateRecorder(RecorderTerm):
+    """Capture the relative scene state that anchors reset/replay."""
+
     def record_post_reset(self, env_ids: Sequence[int] | None):
         def select(value):
             if isinstance(value, dict):
@@ -120,6 +126,8 @@ class Rm75InitialStateRecorder(RecorderTerm):
 
 
 class Rm75GatedActionsRecorder(RecorderTerm):
+    """Write actions only while an operator-owned episode is recording."""
+
     def record_pre_step(self):
         if not bool(getattr(self._env, _ENABLED, False)):
             return None, None
@@ -127,6 +135,8 @@ class Rm75GatedActionsRecorder(RecorderTerm):
 
 
 class Rm75GatedPolicyObservationsRecorder(RecorderTerm):
+    """Write policy observations on the same pre-step gate as actions."""
+
     def record_pre_step(self):
         if not bool(getattr(self._env, _ENABLED, False)):
             return None, None
@@ -134,6 +144,8 @@ class Rm75GatedPolicyObservationsRecorder(RecorderTerm):
 
 
 class Rm75GatedStatesRecorder(RecorderTerm):
+    """Write post-step simulator state only for the active episode."""
+
     def record_post_step(self):
         if not bool(getattr(self._env, _ENABLED, False)):
             return None, None
@@ -213,7 +225,14 @@ class RecorderExportResult:
 
 
 class Rm75CollectionRecorder:
-    """Small adapter keeping episode lifetime outside asynchronous ROS callbacks."""
+    """Own episode lifetime outside ROS callbacks and enforce the A/B boundary.
+
+    ``begin_episode`` seeds all reset/controller state before enabling writes.
+    ``export_success`` is the atomic A path: pause recording, mark
+    ``success=true``, export, reopen, and validate before allowing reset.  Any
+    export error restores the in-memory episode so the caller can retry or B
+    abort without silently losing the buffered demonstration.
+    """
 
     def __init__(self, env, dataset_path: Path, *, seed: int):
         self.env = env

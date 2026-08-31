@@ -353,6 +353,8 @@ def validate_manifest(
             f"manifest dataset_file {declared_dataset!r} != {dataset_file.name!r}",
         )
     source_kind = metadata.get("source_kind")
+    # Provenance is a durable contract, never inferred from a filename/tag:
+    # downstream stages must preserve the declared VR or scripted origin.
     _require(source_kind in SOURCE_KINDS,
              f"manifest source_kind is not explicit/accepted: {source_kind!r}")
     if expected_source_kind is not None:

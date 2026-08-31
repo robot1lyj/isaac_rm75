@@ -4,6 +4,10 @@ set -Eeuo pipefail
 # Thin VR-source orchestrator.  Validation and Isaac Lab work stay in the
 # existing pipeline and Python entry points; this script only fixes source
 # provenance, artifact names, and the 1 -> 10 -> N stage order.
+# Contract: input is a completed source_kind=vr_teleop HDF5/manifest; output is
+# the tagged annotation, Mimic, replay, video, and summary artifact family.
+# It may create those outputs and child-process logs, refuses incomplete pairs,
+# and leaves cleanup/recovery to the lower resumable pipeline.
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd -P)"

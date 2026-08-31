@@ -18,7 +18,11 @@ from .recorder import get_rm75_controller_state
 
 
 class PreStepDatagenInfoRecorder(RecorderTerm):
-    """Record the canonical object/EEF/target pose dictionaries."""
+    """Record same-step object, EEF, and absolute target pose dictionaries.
+
+    All three trees are sampled before ``env.step`` so Isaac Lab Mimic can
+    transform the source action against the pose that produced that action.
+    """
 
     def record_pre_step(self):
         eef_pose = {

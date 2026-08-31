@@ -4,6 +4,8 @@ set -Eeuo pipefail
 # Resumable single-environment RM75 source -> official Mimic pipeline.
 # The repository is read-only in the container; only outputs and Isaac caches
 # are writable.  Every stage refuses to overwrite an existing artifact.
+# Each Isaac stage receives a fresh single-environment process/container; this
+# keeps PhysX contact history and controller state from leaking between demos.
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 IMAGE="${FASIM_IMAGE:-fasim-isaac:5.1.0-rm75-lab232}"
@@ -564,6 +566,8 @@ batch_replay() {
     mkdir -p "$BATCH_REPLAY_PART_ROOT"
     replay_args=()
     merge_sample_args=()
+    # A sample replay is one isolated Isaac process per demo; --resume validates
+    # a complete result pair and never silently regenerates a missing half.
     for index in "${sample_indices[@]}"; do
         part_result="$BATCH_REPLAY_PART_ROOT/demo_${index}.json"
         if [[ -f "$part_result" ]]; then

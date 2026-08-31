@@ -3,6 +3,10 @@ set -Eeuo pipefail
 
 # Thin scripted-source orchestrator.  The lower pipeline owns reset sampling,
 # official annotation/DataGenerator, replay, video, and validation.
+# Contract: input is the frozen D2A production manifest and a new tag; output
+# is a source_kind=scripted 1 -> 10 -> N artifact family.  This helper may
+# create only its tagged outputs, never claims VR provenance, and leaves
+# complete artifacts untouched when --resume is used.
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd -P)"

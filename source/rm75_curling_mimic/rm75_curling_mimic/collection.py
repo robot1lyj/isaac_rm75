@@ -55,6 +55,8 @@ class CollectionEffect(str, Enum):
 
 @dataclass(frozen=True)
 class CollectionTransition:
+    """Pure state transition; the runtime executes ``effects`` separately."""
+
     previous: CollectionState
     current: CollectionState
     event: CollectionEvent
@@ -63,6 +65,8 @@ class CollectionTransition:
 
 @dataclass(frozen=True)
 class OperatorEpisodeEvent:
+    """One latched A/B decision consumed at a completed environment step."""
+
     event: CollectionEvent
     sequence: int
 

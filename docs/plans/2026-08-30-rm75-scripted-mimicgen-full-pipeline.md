@@ -1,6 +1,6 @@
 # RM75 Mimic 项目交付减肥计划
 
-状态：**P0～P4 已完成；P5 C0/C1 已完成，正在进入 C2。脚本数据链路已跑通，VR 采集和
+状态：**P0～P4 已完成；P5 C0～C3 已完成，正在进入 C4。脚本数据链路已跑通，VR 采集和
 VR→Mimic 接口已具备；真人 Quest 数据仍是最终 L2 验收边界。本轮继续在不改变现有行为和
 验收口径的前提下收敛冗余、注释和文档。**
 
@@ -150,6 +150,11 @@ global/scene/wrist pixel files。最终保留 416 个正式文件；待 C5 销�
 
 放行标准：三个公开入口不变，`rg` 找不到已删路径，单测与针对性 host 门禁不回归。
 
+执行结果（2026-08-31）：删除 `export_episode_mp4.py`、`test_rm75_curling_s4_preflight.py` 和
+`validate_scout_chassis_isaac.py` 三个无 import/call/doc/test 引用的旧工具；v002/v003 依赖的
+未版本化基础 scene validator 经门禁发现并恢复保留。删除名称在当前代码/README/core/setup
+无残留；contract 门禁、v003 scene 门禁、三入口语法和 unittest `113/113` 通过。
+
 ### C3：补齐有价值的注释（约 60 分钟）
 
 只覆盖交付主线中自研且仍在使用的文件：
@@ -164,6 +169,11 @@ global/scene/wrist pixel files。最终保留 416 个正式文件；待 C5 销�
 
 放行标准：新读者能从入口定位主线和关键副作用；注释与实现一致，代码行数没有因空泛注释
 显著膨胀。
+
+执行结果（2026-08-31）：为三条公开入口、下层 pipeline、Recorder、collection、reset sampler、
+Mimic recorder、replay 和 provenance validator 补充输入/输出/副作用、A/B 原子边界、同一步
+写入顺序、reset 坐标、formal physical success、进程隔离和 resume 契约注释；未改变接口或
+运行逻辑。三入口 help/语法和 unittest `113/113` 通过。
 
 ### C4：按第 4 节收敛文档（约 60 分钟）
 

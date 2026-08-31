@@ -4,6 +4,10 @@ set -Eeuo pipefail
 # One-click live Quest collection entry.  The Isaac Lab runtime remains the
 # sole articulation writer; this wrapper only owns its docker process and the
 # in-container ROS 2 Quest mapper process.
+# Contract: input is the v003 runtime scene, D2A production manifest, and a
+# Quest host/tag; output is one new HDF5 source plus its reset manifest/logs.
+# Side effects are limited to the declared outputs and two child processes;
+# the EXIT trap stops only those children and never deletes partial evidence.
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd -P)"

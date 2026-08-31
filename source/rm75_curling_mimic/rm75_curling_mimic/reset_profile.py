@@ -241,7 +241,13 @@ class ResetSample:
 
 
 class ResetSampler:
-    """Select reset samples reproducibly without mutating scene state."""
+    """Select reset samples reproducibly without mutating scene state.
+
+    Reachable-XY candidates use one seeded permutation; ``sample(index)`` is
+    therefore stable for resume/replay, while ``next()`` only advances this
+    sampler's local cursor.  Returned offsets remain world/env XY deltas from
+    the stone default pose, with yaw kept explicit even when frozen at zero.
+    """
 
     def __init__(
         self,
