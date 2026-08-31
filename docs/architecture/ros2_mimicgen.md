@@ -50,8 +50,8 @@ Quest/WebXR
 `/joint_command` publisher 就失败关闭，防止两个控制器同时写机器人。
 
 普通链证明了 ROS 2 目标可以驱动仿真；采集链已经证明自动加载/Play、ROS A/B、共享 reset
-profile、单 writer 与 HDF5 重开。D1 的 9 点 reset-only 门禁已通过；D2A 的 25 点全包络和一次
-半包络扫描完成但锚点门禁未通过，当前还不能批量录正式源示教或放大脚本数据，
+profile、单 writer 与 HDF5 重开。D1 的 9 点 reset-only 门禁已通过；D2A 的全/半包络各 25 点
+扫描完成，当前 D2A-F 只修偏离计划的中心锚点冻结器并从现有 manifest 重算；修正前不放大数据，
 因为缺少：
 
 1. Quest B 与 reset 后 Grip 重武装实机门禁；
@@ -67,11 +67,10 @@ VR 全链更划算；是否安装正式 Controller Manager 不应阻塞 Mimic �
 
 ## 下一阶段顺序
 
-1. 针对 D2A 的单指/无接触失败修复抓取控制或物理配置，保持 success 条件不变。
-2. 重新执行 D2A 并按 `8/9` 中心锚点规则冻结 production region。
-3. 只有 D2A 通过后，才恢复 source/annotation/Mimic 1→10→100 顺序。
-4. D2A/D2B 通过后，再做 Quest B/A 真实示教与 D3/D4；D3B 仍必须由真人完成。
-5. 状态数据稳定后再把已启用的 D405/全局 RGB 同步写入 visuomotor 数据集。
+1. 修正 D2A 冻结器：连续矩形内全部已测点成功率至少 8/9，并复用现有 50 点，不重扫物理。
+2. D2A-F 通过后恢复 source/annotation/Mimic 1→10→100 顺序。
+3. D2A/D2B 通过后，再做 Quest B/A 真实示教与 D3/D4；D3B 仍必须由真人完成。
+4. 状态数据稳定后再把已启用的 D405/全局 RGB 同步写入 visuomotor 数据集。
 
 ## 官方版本依据
 

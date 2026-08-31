@@ -227,8 +227,8 @@ ACCEPT_EULA=Y ISAACSIM_GUI_MODE=headless \
 
 D2A 可达区域扫描使用同一 reset profile；每个候选点启动一个独立 Isaac Sim 进程，运行一次正式
 脚本抓取并保存请求/实际 reset pose、settle 后把手 pose、双指接触、formal success、失败原因和
-运行时长。该门禁先扫描 `±30 mm` 的 5×5 网格；若中心 3×3 不满足至少 8/9，只允许自动再扫一次
-`±15 mm` 半包络，仍不满足就停止 D2B 和数据放大：
+运行时长。该门禁先扫描 `±30 mm` 的 5×5 网格；无合格连续矩形时只允许自动再扫一次 `±15 mm`
+半包络：
 
 ```bash
 ACCEPT_EULA=Y PRIVACY_CONSENT=Y \
@@ -237,8 +237,9 @@ ACCEPT_EULA=Y PRIVACY_CONSENT=Y \
 
 中断后使用 `--resume`；清单固定写入
 `outputs/datasets/rm75_mimic/d2a_reset_scan.json`，逐点 source 产物写入同目录。当前 seed
-`20260831` 的两轮结果为 `14/25`、`15/25`，中心锚点为 `5/9`、`6/9`，未冻结 production
-region；因此不能用当前扫描结果启动 Mimic source/target 或 100 条批量。
+`20260831` 的两轮结果为 `14/25`、`15/25`。复审发现当前代码错误使用中心 3×3 前置门禁；
+D2A-F 将从现有 manifest 按连续网格矩形内成功率 `>=8/9` 重算，不应重跑 50 个 Isaac 点。
+修正 manifest 提交前仍不启动 Mimic source/target 或 100 条批量。
 
 Recorder A/B 与正式 HDF5 重开门禁：
 

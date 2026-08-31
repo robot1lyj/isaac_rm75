@@ -2,6 +2,16 @@
 
 当前文件只保留本机 4060 Ti 主线的有效验证。旧阶段的精确记录由 Git 历史追溯。
 
+## 2026-08-31：D2A 冻结规则复审
+
+- 只读检查 `d2a_reset_scan.json` 和 `freeze_production_region()`；没有启动新 Isaac 进程，也没有
+  修改任何物理成功结果。
+- 当前实现先要求固定中心 3×3 达到 8/9，偏离既定“枚举最大合格矩形”规则。对半包络 25 点按
+  连续网格、包含 `(0,0)`、区域内成功率 `>=8/9` 独立枚举，最大候选为
+  `Δx=[-15,+15] mm、Δy=[-15,0] mm`，已测点 `14/15`；其内存在覆盖边界的 3×3 `9/9` anchors。
+- 结论：原始 50 点证据有效，但“必须先修物理并重扫”的结论无效。下一步 D2A-F 修冻结器并从
+  现有 manifest 重算；正式选区仍以修正代码、单测和新 manifest 为准。
+
 ## 2026-08-31：D2A 25 点 reset 区域扫描未通过冻结门禁
 
 - 命令：`ACCEPT_EULA=Y PRIVACY_CONSENT=Y python3 scripts/scan_rm75_reset_region.py --seed 20260831`；
@@ -13,9 +23,9 @@
 - manifest 为 `outputs/datasets/rm75_mimic/d2a_reset_scan.json`，每个点均有 requested stone
   root、reset 后/settle 后 stone root、settle 后 handle pose、`reset_applied`、到达状态和双指
   接触字段；全包络/半包络 settle 后 stone 平移误差最大约 `0.719422/0.719414 mm`。
-- 结论：`8/9` 锚点门槛未满足，没有 production region；按计划停止 D2B source/annotation/
-  Mimic 放大，不运行未知区域的 100 条。收尾时发现扫描器会无限追加失败的半包络 profile，已修复
-  一次重试终止逻辑；首次半包络产物移动到 `shrunk_half.first_attempt/` 保留，不作为最终清单。
+- 当时的冻结器以中心 3×3 未达 8/9 判定没有 production region，因此停止 D2B 和 100 条放大；
+  后续复审确认这是选择器实现偏差，见本文上一条。收尾时发现的半包络无限追加问题已修复，首次
+  半包络产物保留在 `shrunk_half.first_attempt/`，不作为最终清单。
 
 ## 2026-08-31：D1 统一 reset profile 与 9 点 runtime 门禁
 

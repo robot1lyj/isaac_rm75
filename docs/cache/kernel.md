@@ -52,10 +52,10 @@
 - 已完成：v003 manager、观测/接触、采集 runtime 自动加载/Play、速度 IK 静止/下行/35 s
   持位、ROS B reset、Grip 重武装、单 writer，以及 Recorder 60 Hz/A 导出/B 丢弃/HDF5
   重开和移动回放门禁。
-- D1 已接入 `fixed/reachable_xy` reset profile；seed `20260826` 的 9 点 headless reset-only 门禁通过，
-  最大请求位置/旋转误差 `0.720 mm/0.691 mrad`。D2A seed `20260831` 完成 ±30/±15 mm 各 25 点，
-  中心锚点仅 `5/9`、`6/9`，未冻结 production region；D2B/放大暂停，失败清单在 outputs。D3B
-  真人 Quest 仍是硬边界；scripted/synthetic 数据不得替代或冒充 `vr_teleop`。
+- D1 的 9 点 reset-only 已通过，最大请求位置/旋转误差 `0.720 mm/0.691 mrad`。D2A 已完成
+  ±30/±15 mm 各 25 点；复审发现冻结器误用中心 3×3 前置门禁，现有半包络其实有连续矩形
+  `[-15,+15]×[-15,0] mm`、`14/15` 成功。下一步 D2A-F 只修选择器并复用 manifest，不重扫
+  物理点；D3B 真人 Quest 仍是硬边界，scripted/synthetic 不得冒充 `vr_teleop`。
 
 ## 硬边界
 
