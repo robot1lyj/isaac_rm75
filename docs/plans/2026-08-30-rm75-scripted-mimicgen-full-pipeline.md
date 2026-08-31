@@ -1,7 +1,7 @@
 # RM75 VR 遥操作到 Mimic 数据生成交付计划
 
-状态：**D0 已完成，唯一下一工作包为 D1；当前只能交付工程 smoke，最终产品仍须使用 VR
-遥操作源数据**。
+状态：**D0 已完成，唯一下一工作包为 D1；允许执行 Agent 在 5～6 小时内连续推进
+D1→D2→D3A，最终产品仍须使用 VR 遥操作源数据**。
 
 最后更新：2026-08-31。
 
@@ -49,8 +49,8 @@ DataGenerator、回放和批量运行。它不能替代 VR 源示教，不能被
    `outputs/videos/rm75_mimic/`，不进入 Git。
 
 本计划已做两轮自审：第一轮确认现有 reset-only event、VR runtime 集中 reset 入口、脚本实时
-把手 pose 和 DataGenerator reset 接点足以支撑增量实现；第二轮删除旧计划中的姿态搜索、控制器
-对照、噪声消融等非当前阻塞项，只保留 XY、单环境、state-only 和必要抽样验收。
+把手 pose、自动 A/B 和 DataGenerator 接点足以连续实施 D1→D2→D3A；第二轮冻结真人边界并删除
+姿态搜索、控制器对照、噪声消融等非当前阻塞项，只保留 XY、单环境、state-only 和必要抽查。
 
 ## 3. 两次随机化必须同时存在
 
@@ -69,17 +69,24 @@ Grip 开始录制。A 成功写盘或 B 放弃后，都进入下一次随机 res
 ### 3.3 统一 reset 契约
 
 VR runtime、脚本代理和 Mimic generation 必须复用同一份小型 reset profile/采样逻辑，不能各自
-维护三份坐标表。第一版只做 XY 平移，保持 `yaw=0`：
+维护三份坐标表。这里的 `Δx/Δy` 是相对于冰壶默认 root pose 的 world/env XY 偏移，不是绝对
+世界坐标，也不是机械臂的完整工作空间。第一版只做 XY 平移，保持 `yaw=0`：
 
 ```text
-候选区域：x ∈ [-10, 0] mm，y ∈ [-8, +5] mm，yaw = 0
-源位置门禁：运行前冻结 3×3 共 9 个锚点
-Mimic target：在同一区域用固定 seed 独立采样
+D1 机制门禁：Δx = {-10, -5, 0} mm，Δy = {-8, -1.5, +5} mm，共 9 点
+D2 候选扫描：Δx/Δy = {-30, -15, 0, +15, +30} mm，共 25 点
+第一版姿态：Δyaw = 0
 ```
 
-该区域是保守起点，不是永久产品边界。若冻结锚点存在真实物理不可达，可以根据完整失败记录
-整体缩小一次；不得逐点删除失败样本或运行后挑选好看的位置。reset 只允许发生在 episode 边界，
-episode 内禁止移动、传送或重置冰壶。
+D1 的厘米级范围只验证 sampler、reset 和状态机，不作为数据泛化范围。D2 先冻结并运行上述
+`60 mm × 60 mm` 候选扫描。冻结规则是在已测试的 5 条 X 和 5 条 Y 网格线中，选择包含默认
+`0 mm`、3×3 锚点至少 8/9 成功且面积最大的轴对齐矩形；同面积时依次选择成功点更多、坐标
+字典序更小的候选。若不存在合格矩形，允许整体缩小候选包络一次并重新完整扫描。所有扫描结果
+必须保留，不能逐点删除失败样本或运行后只挑好看的位置。
+
+后续脚本 source、VR source 和 Mimic target 都使用冻结后的 production region：source 使用
+3×3 锚点，Mimic target 用独立 seed 在矩形内连续采样。reset 只允许发生在 episode 边界，episode
+内禁止移动、传送或重置冰壶。
 
 ## 4. 工作包与顺序
 
@@ -116,33 +123,64 @@ episode 内禁止移动、传送或重置冰壶。
 - reset 只发生在边界，机器人 reset、单 writer、A/B 与 Grip 重武装门禁继续通过；
 - 不要求真人 Quest 在本工作包内到场。
 
-### D2：用脚本代理验证多位置完整链路和批量能力
+### D2：扩大可达区域并用脚本代理验证完整链路
 
 状态：**未开始，等待 D1**。
 
 目标：在真人不在场时，证明同一 reset 契约能支撑“多位置 source→annotation→官方
 DataGenerator→replay”，为 VR 正式数据排除基础设施故障。
 
-执行：
+#### D2A：可达区域扫描与冻结
 
-1. 复用现有“reset 后读取实时把手 pose”自动抓取，不重写控制器和抓取算法；
-2. 对冻结的 9 个源锚点逐点运行并保留全部尝试；至少 8/9 完成正式物理 success；
-3. 标注成功脚本源，Mimic 生成时移除 `--fixed-reset-index 0`，使用独立 target seed；
-4. 先做 1 条、10 条门禁，再生成 100 条 state-only 成功数据；失败计数不得丢失；
-5. 随机抽 10 条生成数据物理回放，至少 8/10 通过；查看两个不同 target 位置的视频，其中至少
-   一个独立全局视角能同时看到夹爪、把手和任务区域。
+1. 按 3.3 节预先冻结的 25 点运行自动抓取；复用现有“reset 后读取实时把手 pose”逻辑，不重写
+   控制器和抓取算法；
+2. 每点记录请求/实际 pose、是否到达、双指接触、formal success、失败原因和运行时长；
+3. 按预先规则冻结 production region 和 3×3 source anchors，不能为提高通过率修改 success；
+4. 独立提交 D2A 的代码、单测、区域结果、计划状态和运行日志，然后继续 D2B。
+
+验收：25 点全部有结果；冻结区域至少包含 3 个不同 X 与 3 个不同 Y；9 个 source anchors 至少
+8/9 物理成功。若无法满足，保留失败证据并停止数据放大，不得在未知区域生成 100 条。
+
+#### D2B：1 条与 10 条完整链路
+
+1. 用冻结的 source anchors 生成脚本成功源，manifest 明确 `source_kind=scripted`；
+2. 完成 annotation、Mimic-one、replay-one，再完成 Mimic-ten 和抽样回放；
+3. generation 移除 `--fixed-reset-index 0`，target 使用独立 seed 在 production region 采样；
+4. 十条 generated 至少覆盖 5 个不同 target XY，失败尝试和 selected source 均进入 manifest；
+5. 通过后独立提交 D2B，再进入 D2C，不重复调优已经通过的 one/ten。
+
+#### D2C：100 条批量与视觉抽查
+
+1. 复用现有跨 demo 进程隔离，扩展数量参数和 `--resume` 即可；不新建并行调度框架；
+2. 顺序生成 100 条 state-only 成功数据，保留失败计数、随机种子和每条 target pose；
+3. 随机抽 10 条物理回放，至少 8/10 通过；失败项按真实原因报告，不临时换样本；
+4. 查看两个不同 target 位置的视频，其中至少一个独立全局视角能同时看到夹爪、把手和任务区域；
+5. 记录总耗时、成功/失败数和峰值显存，独立提交 D2C。
 
 最小验收：100 条 generated 至少覆盖 20 个不同 target XY；manifest 明确
 `source_kind=scripted`；不存在整批固定 reset；结构校验、抽样回放和真实像素检查通过即达到 L1。
 动作噪声、yaw 泛化和研究级成功率不阻塞本阶段。
 
-### D3：真人 VR 随机位置源示教
+### D3：VR 随机位置采集预检与真人示教
 
-状态：**等待操作者回场；不阻塞 D1/D2**。
+状态：**D3A 可无人值守执行；D3B 等待操作者回场**。
 
 目标：把脚本代理替换为正式 VR source，而不是继续增加脚本数据规模。
 
-执行：
+#### D3A：无需真人的采集预检
+
+1. 在 production region 下用 synthetic B 连续 reset，验证样本推进、实际 pose、Grip 重武装、
+   机器人固定 reset 和单 writer；
+2. 用现有自动 Recorder A/B 门禁在至少 3 个不同位置分别完成保存、放弃、flush 和 HDF5 重开；
+3. 自动门禁产物标记 `source_kind=synthetic_gate`，不得标记 `vr_teleop`；
+4. 准备一份最短真人操作清单：启动命令、画面检查、Grip/Trigger/A/B、当前 reset 编号、数据文件、
+   失败后如何保留现场；稳定命令写入 `PROJECT_SETUP.md`；
+5. D3A 通过后独立提交；没有真人时把 D3B 保持 pending，不得模拟人类成功证据。
+
+验收：不同位置的 synthetic A/B、HDF5 重开、provenance、随机 reset 和 fixed 回归全部通过；
+执行者可以声明“VR 随机采集代码已就绪”，不能声明“VR 真人采集已完成”。
+
+#### D3B：真人 Quest 随机位置示教
 
 1. GUI/Quest 下复验三轴方向、Trigger、Grip、A、B、暂停持位和 reset 后重武装；
 2. 在 `reachable_xy` 下采集至少 10 条成功 VR 示教，覆盖至少 5 个不同 reset 位置；
@@ -188,7 +226,7 @@ DataGenerator→replay”，为 VR 正式数据排除基础设施故障。
 
 当前时间紧张交付达到 L1 即可提交：
 
-- D1、D2 完成；
+- D1、D2、D3A 完成；
 - 随机 reset 已接入 VR runtime，但真人 Quest 门禁明确标记 pending；
 - 脚本代理完成 100 条多位置 smoke，并明确不是正式训练数据；
 - 文档第一入口讲 VR 主线，脚本只作为 fallback；
@@ -196,7 +234,28 @@ DataGenerator→replay”，为 VR 正式数据排除基础设施故障。
 
 最终项目达到 L2 才算产品闭环：D3、D4 完成，Mimic 的 source 必须来自真实 VR 遥操作。
 
-## 6. 明确暂缓项
+## 6. 5～6 小时连续执行规则
+
+执行 Agent 获准在一次长任务中按以下优先级连续推进，但每个子工作包仍须独立验证、提交并推送：
+
+```text
+优先级 1：D1 sampler + VR runtime + 9 点 reset 门禁
+优先级 2：D2A 25 点可达性扫描 + production region 冻结
+优先级 3：D2B source/annotation/Mimic 1→10
+优先级 4：D2C 100 条批量 + 抽样回放 + 两段视频
+优先级 5：D3A 无人值守 VR 采集预检和真人操作清单
+停止边界：D3B 真实 Quest 操作
+```
+
+参考时间分配是前 1～2 小时完成 D1/D2A，中间 1～2 小时完成 D2B，剩余时间运行 D2C 并尽量
+完成 D3A；这是调度优先级，不是为了赶时间放宽验收。若 100 条批量在时限内未结束，必须保留
+可恢复的分片、manifest 和续跑命令，报告已完成数量，不能把部分结果写成 100 条完成。
+
+下游只在上游门禁通过后继续。遇到代码错误先修当前层；遇到冻结区域物理失败按 3.3 节规则最多
+整体缩小一次；遇到真人缺席只暂停 D3B，继续完成 D3A、文档和结果整理。不得因长时间授权而重建
+基础镜像、启用并行环境、改变 success 条件或跨过失败门禁。
+
+## 7. 明确暂缓项
 
 以下内容不应抢占 D1～D4：
 
@@ -207,7 +266,7 @@ DataGenerator→replay”，为 VR 正式数据排除基础设施故障。
 
 这些内容只有在 XY 的 VR→Mimic 主链完成后，才能另行排期。
 
-## 7. 持续更新和防特调规则
+## 8. 持续更新和防特调规则
 
 每完成一个独立工作包，必须立即更新本文件并提交：
 
@@ -223,20 +282,22 @@ DataGenerator→replay”，为 VR 正式数据排除基础设施故障。
 把 provenance 改成 VR。validator 只做必要的 pose 覆盖、数据结构、回放和 provenance 检查，
 不把 action 哈希、噪声消融或完美视频变成当前阻塞项。
 
-## 8. 给执行 Agent 的开工指令
+## 9. 给执行 Agent 的长任务指令
 
-> 你是本计划的执行 Agent。先读取 `AGENTS.md`、核心记忆、Mimic mode 和本文件，只执行当前
-> 唯一工作包 D1，不要继续优化旧 `s5c`，也不要重写现有脚本抓取或控制器。目标是建立一份
-> 可复现的 XY reset profile，把它接入 VR 采集 runtime，并在每次 A/B 后应用新样本；同时保留
-> fixed 回归模式、A/B、Grip 重武装、单 writer 和 Recorder 语义。先写最小 sampler 单测，再跑
-> 9 个冻结位置的 headless reset 门禁，记录请求/实际 pose 和全部失败。通过后更新本计划、相关
-> 唯一归属文档与运行日志，执行 `git diff --check` 和针对性测试，按仓库规则独立提交并推送。
-> 不要扩展 yaw、RGB、噪声、控制器调参或通用框架；D1 通过后先独立提交并把 D2 标为唯一
-> 下一动作，不要把 D2 混入同一提交。
-> 所有脚本数据必须标记 `source_kind=scripted`，最终产品方向始终是随机 reset 下的 VR 示教
-> →官方 Mimic 标注→DataGenerator 批量生成。
+> 你是本计划的执行 Agent，本轮可以连续工作 5～6 小时。先读取 `AGENTS.md`、核心记忆、Mimic
+> mode 和本文件，从 D1 开始，按 D1→D2A→D2B→D2C→D3A 顺序推进；不要在 D1 提交后停下，
+> 但每个子工作包必须先做最小验证、更新计划/日志、独立提交并推送，不能把数小时改动压成一个
+> 大提交。D1 用相对默认 pose 的 9 个小范围点验证 sampler 和 VR reset；D2A 再跑预声明的 25 点
+> 自动抓取扫描并按固定规则冻结更大的 production region。复用现有实时把手 pose 自动抓取，
+> 不重写控制器。随后用 scripted source 完成 annotation、Mimic 1→10→100、抽样回放和两个不同
+> target 视频；脚本数据始终标记 `source_kind=scripted`。如果时间允许，继续 D3A，在多个位置跑
+> synthetic A/B、Recorder/HDF5 重开并完善真人操作清单，产物标记 `synthetic_gate`。D3B 必须
+> 等真人 Quest，绝不能用脚本或合成事件冒充。不要优化旧 `s5c`，不要扩展 yaw、RGB、噪声、
+> 并行环境、控制器调参或通用框架，不放宽 success，不删除失败点。100 条未跑完时保留分片和
+> `--resume` 命令并如实汇报。最终产品方向始终是随机 reset 下的 VR 示教→官方 Mimic 标注→
+> DataGenerator 批量生成。
 
-## 9. 官方版本依据
+## 10. 官方版本依据
 
 - [Isaac Lab 2.3.2 Teleoperation and Imitation Learning with Mimic](https://isaac-sim.github.io/IsaacLab/v2.3.2/source/overview/imitation-learning/teleop_imitation.html)
 - [Isaac Lab 2.3.2 Mimic datagen API](https://isaac-sim.github.io/IsaacLab/v2.3.2/source/api/lab_mimic/isaaclab_mimic.datagen.html)

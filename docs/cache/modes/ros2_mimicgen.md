@@ -22,7 +22,7 @@ ROS 2 节点与 Isaac 使用同一 `fasim-isaac:5.1.0-rm75-lab232` 容器。
 - 已通过 manager reset/step、观测、接触张量和离线采集契约。
 - S5A 脚本源示教、正式 success、官方 annotation/DataGenerator 和逐 demo 回放工程 smoke
   已通过；`s5c` 同 reset/低 action 多样性，只是 L0。当前先接入统一 XY 随机 reset 并用脚本
-  完成 L1 代理门禁；最终 L2 必须使用真实 Quest/VR source，RGB 扩展后置。
+  完成 L1 代理门禁，再做 D3A 无人采集预检；D3B/L2 必须使用真实 Quest/VR source，RGB 后置。
 - 旧水果任务不得恢复为当前实现。
 
 ## 放行门禁

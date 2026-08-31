@@ -52,9 +52,9 @@
 - 已完成：v003 manager、观测/接触、采集 runtime 自动加载/Play、速度 IK 静止/下行/35 s
   持位、ROS B reset、Grip 重武装、单 writer，以及 Recorder 60 Hz/A 导出/B 丢弃/HDF5
   重开和移动回放门禁。
-- 当前活动计划已恢复为 VR 主线：可达区域随机 reset→VR Recorder 成功示教→官方 annotation→
-  DataGenerator 新位置生成→回放。脚本 source 只作真人不在场时的 L1 多位置 smoke，不得替代或
-  冒充 `vr_teleop`；下一步先把统一 XY reset sampler 接入 VR runtime，再用脚本代理批量验证。
+- 当前活动计划为可达区域随机 reset→VR Recorder→官方 annotation→DataGenerator→回放。
+  长任务可连续推进 D1 reset、D2 脚本多位置批量和 D3A 无人预检；D3B 真人 Quest 仍是硬边界。
+  scripted/synthetic 数据不得替代或冒充 `vr_teleop`。
 
 ## 硬边界
 
