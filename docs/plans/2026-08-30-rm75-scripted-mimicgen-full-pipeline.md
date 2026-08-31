@@ -1,9 +1,8 @@
 # RM75 数据采集与 Mimic 一键流程交付计划
 
 状态：**脚本代理已完成多位置 source→annotation→Mimic 1→10，并已生成 D2C 的 100 条成功
-数据；P0 收尾时发现 demo_83 的视频 replay 按原参数连续 3 次未通过 formal physical success，
-因此暂未进入 P1。下一阶段仍是按顺序处理该门禁，再完善一键脚本、VR 数据交接和编号文档。
-真人 Quest 采集仍是最终硬边界。**
+数据；P0 已按授权保留 demo_83 诊断证据、改用 demo_69 补齐第二段视频并通过 verify-batch，
+当前进入 P1 修复 VR Recorder 与 production reset。真人 Quest 采集仍是最终硬边界。**
 
 最后更新：2026-08-31。本文件是唯一活动执行计划；已完成过程只保留摘要，详细证据由
 `docs/run_log.md`、`docs/problem_log.md` 和 Git 历史追溯。
@@ -44,17 +43,17 @@ DataGenerator、replay 和 validator，不复制第二套核心逻辑。
 | D1 共享 reset 机制 | 完成 | VR runtime 与脚本使用同一 Isaac reset event；9 点 reset-only `9/9` |
 | D2A production region | 完成 | `[-15,+15]×[-15,0] mm`，区域 `14/15`，source anchors `9/9` |
 | D2B 脚本 1→10 | 完成 | source/annotation/Mimic、generated physical replay `10/10` |
-| D2C 脚本 100 条 | P0 阻塞 | 100 条成功、191 次尝试、100 个不同 XY、抽样回放 `9/10`；demo_83 视频 replay 三次 formal failure |
-| D3A VR 代码就绪 | 未完成 | production reset、Recorder 回归、manifest/provenance 交接待修 |
+| D2C 脚本 100 条 | 完成 | 100 条成功、191 次尝试、100 个不同 XY、抽样回放 `9/10`；`demo_77`/`demo_69` 视频门禁通过，`demo_83` 三次失败证据保留 |
+| D3A VR 代码就绪 | 进行中 | production reset、Recorder 回归、manifest/provenance 交接待修 |
 | D3B 真人 VR source | 等待真人 | 至少 10 条成功、覆盖至少 5 个 reset、抽 3 条回放 |
 | D4 VR→Mimic | 等待 D3B | annotation、1→10→100、回放和视频 |
 | D5 脚本/文档交付 | 未完成 | 一键入口和编号文档待编写 |
 
 D2C 当前产物真实存在：100 条生成成功，共 `191` 次尝试、`91` 次失败，100 个 target XY
-全部不同；固定随机抽样物理回放 `9/10`，达到 `>=8/10`。最远 target 的 `demo_77` 和
-`demo_83` 已生成 `720×640、10 FPS` global scene 视频，实际像素能同时看到机械臂、夹爪、
-把手和任务区域。P0 只补 `demo_83` replay JSON 的原计划已执行三次，但该 demo 每次都在
-formal physical success 失败，原 MP4 未覆盖，最终 validator 仍未通过；详见运行/问题日志。
+全部不同；固定随机抽样物理回放 `9/10`，达到 `>=8/10`。`demo_77` 和替代的 `demo_69`
+已生成 `720×640、10 FPS` global scene 视频，selection provenance 记录了 fallback 原因和
+`25.681 mm` target XY 距离；实际像素能同时看到机械臂、夹爪、把手和任务区域。`demo_83`
+的 MP4 与三次 formal physical failure 记录均保留为诊断证据，不再继续调查。
 
 ## 3. 已确认的接口现状
 
@@ -225,15 +224,16 @@ git diff --cached --name-only
 
 ### P0：关闭 D2C
 
-- 保留现有 `demo_83.mp4` 为 incomplete 诊断副本，只重跑缺失的 replay JSON；
-- 运行既有 `verify-batch`；不得重跑 100 条、修改 success 或新增恢复框架；
+- 保留现有 `demo_83.mp4` 和三次 formal failure 记录为诊断证据；使用已有 formal physical
+  replay 成功且与 `demo_77` 距离最大的 `demo_69` 生成第二段视频；
+- 更新 selection provenance 并运行既有 `verify-batch`；不得重跑 100 条、修改 success、控制器
+  或新增恢复框架；
 - batch validator 必须确认 100 条、至少 20 个不同 XY、抽样至少 8/10、两个不同 target 视频。
 
-当前执行结果：100 条合并、抽样 `9/10` 和两段 MP4 均保留；`demo_83` replay 使用原定
-`replay-from-reset + preserve-reset-object-state + reencode-targets + physical-success-only`
-参数连续 3 次失败，`demo_83.json` 未落盘。`verify-batch` 因缺少该 replay JSON 失败。不得将
-失败报告改写为成功，也不得在未解决该 P0 门禁前进入 P1；是否允许改选一个已有物理成功的
-target 重新生成第二段视频，需要明确决策。
+当前执行结果：100 条合并、抽样 `9/10` 和 `demo_77`/`demo_69` 两段 MP4 均保留；`demo_83`
+按原定参数连续 3 次失败且未被继续调查，`demo_69` 按相同参数 replay 成功并生成
+`119` 帧视频。selection provenance 已从 `[77,83]` 更新为 `[77,69]`，`verify-batch` 返回
+`RM75_MIMIC_BATCH_VALIDATE_OK`（视频帧数 `124/119`），P0 已关闭并进入 P1。
 
 ### P1：修 VR recorder 与 production reset
 
@@ -279,7 +279,8 @@ target 重新生成第二段视频，需要明确决策。
 ## 9. 给执行 Agent 的任务说明
 
 > 你负责按 P0→P4 连续实施，P5 在真人到场后再做。先读取 `AGENTS.md`、核心记忆和本计划。
-> P0 只补 `demo_83` replay JSON 并通过 `verify-batch`，不重跑 100 条。随后修复 VR recorder
+> P0 保留 `demo_83` 诊断证据，改用已有 formal physical replay 成功的 `demo_69` 补齐第二段视频
+> 并通过 `verify-batch`，不重跑 100 条。随后修复 VR recorder
 > 的 5-term/EEF target 回归，让 VR 正式采集读取 D2A production manifest，并把成功 demo、
 > reset、seed 和 `source_kind=vr_teleop` 写成可供 annotation 使用的 manifest。
 >

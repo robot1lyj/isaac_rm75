@@ -2,9 +2,9 @@
 
 本文只保留会影响 4060 Ti VR 采集和后续 Mimic 的问题。旧环境事故由 Git 历史追溯。
 
-## MIMIC-20260831-09 P0 demo_83 视频 replay 三次 formal physical failure
+## MIMIC-20260831-09 P0 demo_83 视频 replay 三次 formal physical failure（已按 fallback 收敛）
 
-- 状态：P0 阻塞；不得据此进入 P1，也不能宣称 D2C batch validator 已通过。
+- 状态：已按授权关闭 P0；`demo_83` 不再调查，D2C batch validator 已通过并进入 P1。
 - 事实：已有 `pipeline_generated_100_d2c.hdf5` 为 100 条成功、191 次尝试、91 次失败、100
   个不同 target XY；固定抽样 replay 为 `9/10`。`demo_77.mp4` 和 `demo_83.mp4` 均保留，后者
   为中断留下的 `11.9 s` incomplete MP4，未被覆盖。
@@ -13,12 +13,15 @@
   连续执行 3 次，均返回 `formal physical success=false`；末段 instantaneous history 出现
   单步 false，虽然最终接触/把手区域信号恢复，tracker 未形成合格连续成功。结果脚本在无
   `--record-failure` 时 abort，因此 JSON 不落盘。
-- 影响：`verify-batch` 正确失败于
+- 影响：原 selection `[77,83]` 的 `verify-batch` 正确失败于
   `pipeline_generated_100_d2c_video_reports/demo_83.json` 缺失；不能手工补 JSON、修改 success
   或把失败报告当视频通过。
-- 处理边界：100 条数据没有重跑，原 MP4 和失败输出均保留；下一步需要明确是否改选已有物理
-  成功 target 作为第二个视频，或允许对 demo_83 做超出 P0 原定参数的单 demo 诊断。未获决策前
-  停在 P0。
+- 处理：按授权改用已有 formal physical replay 成功且与 `demo_77` 距离最大的 `demo_69`，按
+  原参数生成 `119` 帧、`11.9 s`、`10 FPS` 视频；selection provenance 已更新为 `[77,69]`，
+  明确记录 `demo_83` 三次失败、MP4 保留和 fallback 理由。100 条数据、success、控制器均未改动。
+- 结果：`verify-batch` 返回 `RM75_MIMIC_BATCH_VALIDATE_OK`，100/100 生成成功、抽样 9/10，
+  视频 `demo_77`/`demo_69` 分别为 `124/119` 帧；两段 global scene 视频抽帧可见机械臂、夹爪、
+  黄色把手和任务区域。P0 关闭，继续 P1。
 
 ## VR-20260831-02 VR production reset、Recorder target 与下游 provenance 未闭合
 

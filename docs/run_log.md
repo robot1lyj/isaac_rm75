@@ -2,6 +2,21 @@
 
 当前文件只保留本机 4060 Ti 主线的有效验证。旧阶段的精确记录由 Git 历史追溯。
 
+## 2026-08-31：P0 D2C fallback demo_69 视频与 verify-batch 通过
+
+- 遵照授权保留 `demo_83.mp4` 和三次 `formal physical success=false` 记录，不再调查
+  `demo_83`；没有重跑 100 条数据，没有修改 `success`、控制器或任何 100 条数据。
+- 使用已有 formal physical replay 成功且与 `demo_77` 距离最大的 `demo_69`，沿用
+  `replay-from-reset + preserve-reset-object-state + reencode-targets + physical-success-only`
+  原参数完成回放；报告为 `formal_success=true`，视频 `720×640、10 FPS、119` 帧、`11.9 s`。
+- 更新 `pipeline_generated_100_d2c.video_selection.json`：indices 从 `[77,83]` 改为 `[77,69]`，
+  记录 fallback provenance，target XY 距离为 `0.02568139818454755 m`。
+- 运行既有 `verify-batch` 返回 `RM75_MIMIC_BATCH_VALIDATE_OK`：D2C `100/100`，固定抽样
+  `9/10`，视频 `demo_77`/`demo_69` 分别为 `124/119` 帧；随后返回
+  `RM75_MIMIC_PIPELINE_STAGE_OK stage=verify-batch`。
+- 按相机门禁从两段 MP4 的 5 s 处抽帧并查看真实像素；global scene 中均可见 Scout Mini、
+  RM75 夹爪、黄色冰壶把手和任务区域。P0 已关闭，下一工作包进入 P1。
+
 ## 2026-08-31：P0 D2C demo_83 replay 收尾阻塞
 
 - 未重跑 100 条数据；已复用合并后的 `pipeline_generated_100_d2c.hdf5`、100 条 manifest、
