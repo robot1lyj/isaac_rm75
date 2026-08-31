@@ -25,7 +25,7 @@ usage() {
   ACCEPT_EULA=Y ./scripts/run_rm75_mimicgen_pipeline.sh [stage] [--resume]
   ACCEPT_EULA=Y ./scripts/run_rm75_mimicgen_pipeline.sh --stage [stage] [--resume]
 
-stage: source-one | source-ten | annotate | mimic-one | mimic-ten | mimic-batch |
+stage: source-one | source-ten | annotate | annotate-external | mimic-one | mimic-ten | mimic-batch |
        verify-batch | verify-all | all
 
 默认产物：
@@ -57,7 +57,7 @@ case "${1:-}" in
         ;;
 esac
 case "$STAGE" in
-    source-one|source-ten|annotate|mimic-one|mimic-ten|mimic-batch|verify-batch|verify-all|all) ;;
+    source-one|source-ten|annotate|annotate-external|mimic-one|mimic-ten|mimic-batch|verify-batch|verify-all|all) ;;
     *) usage >&2; exit 2 ;;
 esac
 if [[ "${ACCEPT_EULA:-}" != "Y" ]]; then
@@ -152,20 +152,35 @@ if [[ -n "$OUTPUT_TAG" ]]; then
     GENERATED_ONE="$DATASET_DIR/pipeline_generated_one_${OUTPUT_TAG}.hdf5"
     GENERATED_TEN="$DATASET_DIR/pipeline_generated_ten_${OUTPUT_TAG}.hdf5"
 fi
+ANNOTATED_MANIFEST="${RM75_MIMIC_ANNOTATED_MANIFEST:-${ANNOTATED%.hdf5}.json}"
+if [[ -n "${RM75_MIMIC_ANNOTATED_FILE:-}" ]]; then
+    ANNOTATED="$(realpath -m "$RM75_MIMIC_ANNOTATED_FILE")"
+    ANNOTATED_MANIFEST="${RM75_MIMIC_ANNOTATED_MANIFEST:-${ANNOTATED%.hdf5}.json}"
+    case "$ANNOTATED" in
+        "$REPO_ROOT"/*) ;;
+        *) echo "RM75_MIMIC_ANNOTATED_FILE 必须位于仓库内" >&2; exit 4 ;;
+    esac
+    case "$ANNOTATED_MANIFEST" in
+        "$REPO_ROOT"/*) ;;
+        *) echo "RM75_MIMIC_ANNOTATED_MANIFEST 必须位于仓库内" >&2; exit 4 ;;
+    esac
+fi
 BATCH_DEMOS="${RM75_MIMIC_BATCH_DEMOS:-100}"
 BATCH_TAG="${RM75_MIMIC_BATCH_TAG:-${OUTPUT_TAG:-d2c}}"
 BATCH_INPUT_FILE="${RM75_MIMIC_BATCH_INPUT_FILE:-$ANNOTATED}"
 BATCH_INPUT_MANIFEST="${RM75_MIMIC_BATCH_INPUT_MANIFEST:-${BATCH_INPUT_FILE%.hdf5}.json}"
+BATCH_INPUT_DEMOS="${RM75_MIMIC_BATCH_INPUT_DEMOS:-10}"
 BATCH_SAMPLE_COUNT="${RM75_MIMIC_REPLAY_SAMPLE_COUNT:-10}"
 BATCH_SAMPLE_SEED="${RM75_MIMIC_REPLAY_SAMPLE_SEED:-$((TARGET_SEED + 900000))}"
 BATCH_MIN_SUCCESS="${RM75_MIMIC_REPLAY_MIN_SUCCESS:-8}"
 BATCH_SOURCE_KIND="${RM75_MIMIC_EXPECTED_SOURCE_KIND:-}"
-if ! [[ "$BATCH_DEMOS" =~ ^[0-9]+$ && "$BATCH_SAMPLE_COUNT" =~ ^[0-9]+$ &&
+if ! [[ "$BATCH_DEMOS" =~ ^[0-9]+$ && "$BATCH_INPUT_DEMOS" =~ ^[0-9]+$ &&
+        "$BATCH_SAMPLE_COUNT" =~ ^[0-9]+$ &&
         "$BATCH_SAMPLE_SEED" =~ ^[0-9]+$ && "$BATCH_MIN_SUCCESS" =~ ^[0-9]+$ ]]; then
-    echo "RM75_MIMIC_BATCH_DEMOS/REPLAY_SAMPLE_COUNT/REPLAY_SAMPLE_SEED/REPLAY_MIN_SUCCESS 必须是非负整数" >&2
+    echo "RM75_MIMIC_BATCH_DEMOS/BATCH_INPUT_DEMOS/REPLAY_SAMPLE_COUNT/REPLAY_SAMPLE_SEED/REPLAY_MIN_SUCCESS 必须是非负整数" >&2
     exit 4
 fi
-if (( BATCH_DEMOS < 1 || BATCH_SAMPLE_COUNT < 1 || BATCH_SAMPLE_COUNT > BATCH_DEMOS ||
+if (( BATCH_DEMOS < 1 || BATCH_INPUT_DEMOS < 1 || BATCH_SAMPLE_COUNT < 1 || BATCH_SAMPLE_COUNT > BATCH_DEMOS ||
       BATCH_MIN_SUCCESS > BATCH_SAMPLE_COUNT )); then
     echo "Mimic batch/sample 参数范围无效" >&2
     exit 4
@@ -320,6 +335,60 @@ annotate() {
             --output-file "$ANNOTATED" --manifest-file "${ANNOTATED%.hdf5}.json"
     fi
 }
+annotate_external() {
+    local source_file="${RM75_MIMIC_SOURCE_FILE:-}"
+    local source_manifest="${RM75_MIMIC_SOURCE_MANIFEST:-}"
+    if [[ -z "$source_file" || -z "$source_manifest" ]]; then
+        echo "annotate-external 需要 RM75_MIMIC_SOURCE_FILE 和 RM75_MIMIC_SOURCE_MANIFEST" >&2
+        exit 5
+    fi
+    if [[ ! -f "$source_file" || ! -f "$source_manifest" ]]; then
+        echo "外部 source HDF5/manifest 不存在" >&2
+        exit 5
+    fi
+    for path in "$source_file" "$source_manifest" "$ANNOTATED" "$ANNOTATED_MANIFEST"; do
+        case "$path" in
+            "$REPO_ROOT"/*) ;;
+            *) echo "外部 annotation 文件必须位于仓库内: $path" >&2; exit 5 ;;
+        esac
+    done
+    local expected_demos
+    expected_demos="$(python3 - "$source_manifest" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+metadata = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+if not isinstance(metadata, dict):
+    raise SystemExit("source manifest must be a JSON object")
+count = metadata.get("num_demos")
+if not isinstance(count, int) or count < 1:
+    raise SystemExit("source manifest lacks a positive num_demos")
+print(count)
+PY
+)"
+    if [[ -f "$ANNOTATED" || -f "$ANNOTATED_MANIFEST" ]]; then
+        if [[ "$RESUME" != 1 || ! -f "$ANNOTATED" || ! -f "$ANNOTATED_MANIFEST" ]]; then
+            echo "external annotation artifact already exists or is incomplete; use --resume only for a complete pair" >&2
+            exit 5
+        fi
+    else
+        docker_isaac /workspace/FaSim-Isaac/scripts/annotate_rm75_mimic.py \
+            --scene "$(host_path "$SCENE_HOST")" \
+            --input-file "$(host_path "$source_file")" \
+            --output-file "$(host_path "$ANNOTATED")" \
+            --source-manifest "$(host_path "$source_manifest")" \
+            --settle-steps 60 --headless
+    fi
+    annotation_source_kind_args=()
+    if [[ -n "$BATCH_SOURCE_KIND" ]]; then
+        annotation_source_kind_args=(--expected-source-kind "$BATCH_SOURCE_KIND")
+    fi
+    python3 scripts/validate_rm75_mimic_pipeline.py \
+        --stage annotation --dataset-file "$ANNOTATED" \
+        --manifest-file "$ANNOTATED_MANIFEST" --input-file "$source_file" \
+        --expected-demos "$expected_demos" "${annotation_source_kind_args[@]}"
+}
 mimic_one() {
     if [[ "$RESUME" == 1 && -f "$GENERATED_ONE" && -f "${GENERATED_ONE%.hdf5}.json" ]]; then
         python3 scripts/validate_rm75_mimic_pipeline.py --stage generation --dataset-file "$GENERATED_ONE" --manifest-file "${GENERATED_ONE%.hdf5}.json" --input-file "$ANNOTATED" --expected-demos 1
@@ -327,7 +396,7 @@ mimic_one() {
     else
         docker_isaac /workspace/FaSim-Isaac/scripts/generate_rm75_mimic_dataset.py \
             --scene "$(host_path "$SCENE_HOST")" --input-file "$(host_path "$ANNOTATED")" \
-            --source-manifest "$(host_path "${ANNOTATED%.hdf5}.json")" \
+            --source-manifest "$(host_path "$ANNOTATED_MANIFEST")" \
             --output-file "$(host_path "$GENERATED_ONE")" --generation-num-trials 1 \
             --object-seed "$TARGET_SEED" --production-manifest "$(host_path "$D2A_MANIFEST")" \
             --settle-steps 60 --max-failures "$MAX_FAILURES" --headless
@@ -357,7 +426,7 @@ mimic_ten() {
             else
                 docker_isaac /workspace/FaSim-Isaac/scripts/generate_rm75_mimic_dataset.py \
                     --scene "$(host_path "$SCENE_HOST")" --input-file "$(host_path "$ANNOTATED")" \
-                    --source-manifest "$(host_path "${ANNOTATED%.hdf5}.json")" \
+                    --source-manifest "$(host_path "$ANNOTATED_MANIFEST")" \
                     --output-file "$(host_path "$part")" --generation-num-trials 1 \
                     --object-seed "$((TARGET_SEED + index))" \
                     --production-manifest "$(host_path "$D2A_MANIFEST")" \
@@ -405,7 +474,7 @@ batch_input_gate() {
     fi
     python3 scripts/validate_rm75_mimic_pipeline.py \
         --stage annotation --dataset-file "$BATCH_INPUT_FILE" \
-        --manifest-file "$BATCH_INPUT_MANIFEST" --expected-demos 10 \
+        --manifest-file "$BATCH_INPUT_MANIFEST" --expected-demos "$BATCH_INPUT_DEMOS" \
         "${batch_source_kind_args[@]}"
 }
 batch_generate() {
@@ -618,6 +687,7 @@ case "$STAGE" in
     source-one) source_one;;
     source-ten) source_ten;;
     annotate) annotate;;
+    annotate-external) annotate_external;;
     mimic-one) mimic_one;;
     mimic-ten) mimic_ten;;
     mimic-batch) mimic_batch;;
