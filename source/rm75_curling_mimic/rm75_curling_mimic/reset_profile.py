@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from enum import Enum
 import math
 import random
+from collections.abc import Mapping
 from typing import Iterable
 
 
@@ -23,6 +24,10 @@ class ResetMode(str, Enum):
 
 D1_X_OFFSETS_M = (-0.010, -0.005, 0.0)
 D1_Y_OFFSETS_M = (-0.008, -0.0015, 0.005)
+D2_X_OFFSETS_M = (-0.030, -0.015, 0.0, 0.015, 0.030)
+D2_Y_OFFSETS_M = (-0.030, -0.015, 0.0, 0.015, 0.030)
+D2_SHRUNK_X_OFFSETS_M = (-0.015, -0.0075, 0.0, 0.0075, 0.015)
+D2_SHRUNK_Y_OFFSETS_M = (-0.015, -0.0075, 0.0, 0.0075, 0.015)
 DEFAULT_MAX_X_OFFSET_M = 0.030
 DEFAULT_MAX_Y_OFFSET_M = 0.030
 DEFAULT_MAX_YAW_RAD = 0.0
@@ -164,6 +169,24 @@ class ResetProfile:
             y_offsets_m=y_offsets_m,
         )
 
+    @classmethod
+    def d2_candidate_xy(cls):
+        """Return the predeclared D2 5x5 scan profile."""
+
+        return cls.reachable_xy(
+            x_offsets_m=D2_X_OFFSETS_M,
+            y_offsets_m=D2_Y_OFFSETS_M,
+        )
+
+    @classmethod
+    def d2_shrunk_xy(cls):
+        """Return the one allowed half-envelope D2 retry profile."""
+
+        return cls.reachable_xy(
+            x_offsets_m=D2_SHRUNK_X_OFFSETS_M,
+            y_offsets_m=D2_SHRUNK_Y_OFFSETS_M,
+        )
+
     @property
     def candidates(self) -> tuple[tuple[float, float, float], ...]:
         if self.mode is ResetMode.FIXED:
@@ -262,6 +285,115 @@ class ResetSampler:
         return sample
 
 
+def central_anchor_offsets(
+    profile: ResetProfile, *, count_per_axis: int = 3
+) -> tuple[tuple[float, float, float], ...]:
+    """Return the centered square anchor set used by the D2 freeze rule."""
+
+    if count_per_axis < 1 or count_per_axis % 2 == 0:
+        raise ValueError("count_per_axis must be a positive odd integer")
+    x_values = tuple(sorted(profile.x_offsets_m))
+    y_values = tuple(sorted(profile.y_offsets_m))
+    if len(x_values) < count_per_axis or len(y_values) < count_per_axis:
+        raise ValueError("profile is too small for the requested anchor set")
+    x_center = len(x_values) // 2
+    y_center = len(y_values) // 2
+    half = count_per_axis // 2
+    x_anchor = x_values[x_center - half : x_center + half + 1]
+    y_anchor = y_values[y_center - half : y_center + half + 1]
+    return tuple(
+        (x_m, y_m, 0.0) for x_m in x_anchor for y_m in y_anchor
+    )
+
+
+def freeze_production_region(
+    profile: ResetProfile,
+    success_by_offset: Mapping[tuple[float, float, float], bool],
+    *,
+    minimum_anchor_successes: int = 8,
+    minimum_axis_points: int = 3,
+) -> dict[str, object]:
+    """Select the largest tested XY rectangle under the declared D2 rule.
+
+    The rectangle must contain zero on both axes and at least three tested
+    points per axis.  The centered 3x3 anchor set must have at least eight
+    successful points.  Ties are resolved by successful point count and then
+    lexicographic ``(x_min, y_min, x_max, y_max)`` order.
+    """
+
+    if profile.mode is not ResetMode.REACHABLE_XY:
+        raise ValueError("production region requires a reachable_xy profile")
+    if minimum_axis_points < 1:
+        raise ValueError("minimum_axis_points must be positive")
+    anchors = central_anchor_offsets(profile)
+    if not 0 <= minimum_anchor_successes <= len(anchors):
+        raise ValueError("minimum_anchor_successes is outside the anchor count")
+    candidates = set(profile.candidates)
+    normalized_results = {
+        validate_reset_offset(offset, name="scan result offset"): bool(success)
+        for offset, success in success_by_offset.items()
+    }
+    missing = candidates.difference(normalized_results)
+    if missing:
+        raise ValueError(f"scan results are missing offsets: {sorted(missing)}")
+    anchor_successes = sum(normalized_results[offset] for offset in anchors)
+    if anchor_successes < minimum_anchor_successes:
+        raise ValueError(
+            f"center anchors have {anchor_successes}/{len(anchors)} successes; "
+            f"need {minimum_anchor_successes}"
+        )
+
+    x_values = tuple(sorted(profile.x_offsets_m))
+    y_values = tuple(sorted(profile.y_offsets_m))
+    rectangles: list[dict[str, object]] = []
+    for x_start in range(len(x_values)):
+        for x_end in range(x_start + minimum_axis_points - 1, len(x_values)):
+            x_min, x_max = x_values[x_start], x_values[x_end]
+            if not x_min <= 0.0 <= x_max:
+                continue
+            for y_start in range(len(y_values)):
+                for y_end in range(y_start + minimum_axis_points - 1, len(y_values)):
+                    y_min, y_max = y_values[y_start], y_values[y_end]
+                    if not y_min <= 0.0 <= y_max:
+                        continue
+                    points = tuple(
+                        (x_m, y_m, 0.0)
+                        for x_m in x_values[x_start : x_end + 1]
+                        for y_m in y_values[y_start : y_end + 1]
+                    )
+                    successes = sum(normalized_results[offset] for offset in points)
+                    rectangles.append(
+                        {
+                            "x_offsets_m": list(x_values[x_start : x_end + 1]),
+                            "y_offsets_m": list(y_values[y_start : y_end + 1]),
+                            "bounds_m": [x_min, y_min, x_max, y_max],
+                            "area_m2": (x_max - x_min) * (y_max - y_min),
+                            "tested_points": len(points),
+                            "tested_successes": successes,
+                            "tested_failures": len(points) - successes,
+                        }
+                    )
+    if not rectangles:
+        raise ValueError("no zero-containing rectangle meets the axis-size rule")
+    selected = sorted(
+        rectangles,
+        key=lambda item: (
+            -float(item["area_m2"]),
+            -int(item["tested_successes"]),
+            tuple(float(value) for value in item["bounds_m"]),
+        ),
+    )[0]
+    return {
+        **selected,
+        "source_anchor_offsets": [list(offset) for offset in anchors],
+        "source_anchor_successes": anchor_successes,
+        "source_anchor_total": len(anchors),
+        "minimum_anchor_successes": minimum_anchor_successes,
+        "minimum_axis_points": minimum_axis_points,
+        "selection_rule": "largest area; then successes; then lexicographic bounds",
+    }
+
+
 def make_reset_profile(mode: ResetMode | str) -> ResetProfile:
     """Build the canonical profile for a runtime mode."""
 
@@ -271,6 +403,10 @@ def make_reset_profile(mode: ResetMode | str) -> ResetProfile:
 __all__ = [
     "D1_X_OFFSETS_M",
     "D1_Y_OFFSETS_M",
+    "D2_X_OFFSETS_M",
+    "D2_Y_OFFSETS_M",
+    "D2_SHRUNK_X_OFFSETS_M",
+    "D2_SHRUNK_Y_OFFSETS_M",
     "DEFAULT_MAX_X_OFFSET_M",
     "DEFAULT_MAX_Y_OFFSET_M",
     "DEFAULT_MAX_YAW_RAD",
@@ -278,6 +414,8 @@ __all__ = [
     "ResetProfile",
     "ResetSample",
     "ResetSampler",
+    "central_anchor_offsets",
+    "freeze_production_region",
     "make_reset_profile",
     "quaternion_wxyz_from_yaw",
     "validate_reset_offset",

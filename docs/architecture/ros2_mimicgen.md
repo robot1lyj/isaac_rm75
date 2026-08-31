@@ -50,7 +50,8 @@ Quest/WebXR
 `/joint_command` publisher 就失败关闭，防止两个控制器同时写机器人。
 
 普通链证明了 ROS 2 目标可以驱动仿真；采集链已经证明自动加载/Play、ROS A/B、共享 reset
-profile、单 writer 与 HDF5 重开。D1 的 9 点 reset-only 门禁已通过；还不能批量录正式源示教，
+profile、单 writer 与 HDF5 重开。D1 的 9 点 reset-only 门禁已通过；D2A 的 25 点全包络和一次
+半包络扫描完成但锚点门禁未通过，当前还不能批量录正式源示教或放大脚本数据，
 因为缺少：
 
 1. Quest B 与 reset 后 Grip 重武装实机门禁；
@@ -66,12 +67,11 @@ VR 全链更划算；是否安装正式 Controller Manager 不应阻塞 Mimic �
 
 ## 下一阶段顺序
 
-1. 使用已验收的 v003 `work_ready` 和双相机作为统一场景入口。
-2. 跑通 VR → Mink → Isaac 的完整抓持遥操作，不录正式数据。
-3. 对已接通的单环境 `reset/step/quality-metrics` manager 做真实抓持和禁止碰撞校准。
-4. 用已接通的 A/B + Recorder 录一条 VR 成功示教并做确定性回放。
-5. 标注唯一 `grasp_handle` 段，先生成 1 集，再做 10 集小批量。
-6. 状态数据稳定后再把已启用的 D405/全局 RGB 同步写入 visuomotor 数据集。
+1. 针对 D2A 的单指/无接触失败修复抓取控制或物理配置，保持 success 条件不变。
+2. 重新执行 D2A 并按 `8/9` 中心锚点规则冻结 production region。
+3. 只有 D2A 通过后，才恢复 source/annotation/Mimic 1→10→100 顺序。
+4. D2A/D2B 通过后，再做 Quest B/A 真实示教与 D3/D4；D3B 仍必须由真人完成。
+5. 状态数据稳定后再把已启用的 D405/全局 RGB 同步写入 visuomotor 数据集。
 
 ## 官方版本依据
 

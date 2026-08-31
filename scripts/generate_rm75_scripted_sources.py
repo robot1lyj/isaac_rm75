@@ -23,6 +23,14 @@ from isaacsim import SimulationApp
 
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGE_ROOT = ROOT / "source/rm75_curling_mimic"
+if str(PACKAGE_ROOT) not in sys.path:
+    sys.path.insert(0, str(PACKAGE_ROOT))
+
+from rm75_curling_mimic.reset_profile import (  # noqa: E402
+    quaternion_wxyz_from_yaw,
+    validate_reset_offset,
+)
+
 DEFAULT_SCENE = ROOT / "outputs/gui_assembly/RM75_scout_curling_scene_v003.usd"
 DEFAULT_DATASET = ROOT / "outputs/datasets/rm75_mimic/source_scripted.hdf5"
 DEFAULT_MANIFEST = ROOT / "outputs/datasets/rm75_mimic/source_scripted.json"
@@ -45,6 +53,12 @@ def parse_args() -> argparse.Namespace:
         help="global P4 reset/seed index for this invocation (for isolated demos)",
     )
     parser.add_argument("--seed", type=int, default=20260830)
+    parser.add_argument(
+        "--reset-mode",
+        choices=("fixed", "reachable_xy"),
+        default="fixed",
+        help="shared reset contract mode for the source event",
+    )
     parser.add_argument("--attempt-limit", type=int, default=30)
     parser.add_argument("--settle-steps", type=int, default=60)
     parser.add_argument("--pregrasp-offset-m", type=float, default=0.075)
@@ -59,7 +73,7 @@ def parse_args() -> argparse.Namespace:
         nargs=3,
         default=None,
         metavar=("X_M", "Y_M", "YAW_RAD"),
-        help="override one reset-only P4 sample for calibration",
+        help="override one reset-only shared XY/yaw sample",
     )
     parser.add_argument(
         "--grasp-rotation-offset-rad",
@@ -106,6 +120,11 @@ def parse_args() -> argparse.Namespace:
         parser.error("--grasp-rotation-offset-rad must be finite")
     if not all(math.isfinite(value) for value in args.grasp_translation_offset_m):
         parser.error("--grasp-translation-offset-m must be finite")
+    if args.reset_offset is not None:
+        try:
+            validate_reset_offset(args.reset_offset, name="--reset-offset")
+        except ValueError as exc:
+            parser.error(str(exc))
     if math.sqrt(sum(value * value for value in args.grasp_translation_offset_m)) > 0.02:
         parser.error("--grasp-translation-offset-m norm must be <= 0.02 m")
     if args.output_file.exists():
@@ -136,7 +155,7 @@ def reset_offset(
     """Return deterministic P4 offsets; Z, roll, and pitch remain untouched."""
 
     if override is not None:
-        return override
+        return validate_reset_offset(override, name="reset override")
     if not randomized:
         return 0.0, 0.0, 0.0
     # This is the frozen, physically verified P4 source profile for the local
@@ -251,6 +270,8 @@ def main() -> int:
 
     from rm75_curling_mimic import (
         CONTRACT,
+        ResetMode,
+        ResetSample,
         ScriptedGraspConfig,
         ScriptedGraspPlan,
         derive_handle_eef_grasp,
@@ -292,6 +313,7 @@ def main() -> int:
     env = gym.make(CONTRACT.env_id, cfg=cfg).unwrapped
     recorder = Rm75CollectionRecorder(env, ARGS.output_file, seed=ARGS.seed)
     term = env._rm75_grasp_quality_term
+    stone = env.scene["stone"]
     script_config = ScriptedGraspConfig(
         pregrasp_offset_m=ARGS.pregrasp_offset_m,
         waypoint_hold_steps=ARGS.waypoint_hold_steps,
@@ -308,9 +330,18 @@ def main() -> int:
     # pose. Recomputing it after an object yaw reset would cancel that yaw in
     # ``T_base_handle @ T_handle_eef_grasp`` and make the picker approach with
     # the nominal orientation instead of the object's live orientation.
-    env._rm75_reset_pose_sequence = [(0.0, 0.0, 0.0)]
-    env._rm75_reset_pose_index = 0
+    calibration_sample = ResetSample(
+        index=0,
+        seed=ARGS.seed,
+        mode=ResetMode.FIXED,
+        x_offset_m=0.0,
+        y_offset_m=0.0,
+        yaw_rad=0.0,
+    )
+    env._rm75_pending_reset_sample = calibration_sample
     env.reset(seed=ARGS.seed)
+    if getattr(env, "_rm75_last_reset_sample", None) != calibration_sample:
+        raise RuntimeError("shared reset sample was not consumed during calibration")
     for _ in range(ARGS.settle_steps):
         _, _, terminated, truncated, _ = env.step(settle_action)
         if bool(torch.any(terminated)) or bool(torch.any(truncated)):
@@ -390,10 +421,37 @@ def main() -> int:
                     ),
                     flush=True,
                 )
-                env._rm75_reset_pose_sequence = [reset_sample]
-                env._rm75_reset_pose_index = 0
+                reset_event_sample = ResetSample(
+                    index=demo_index,
+                    seed=demo_seed,
+                    mode=ResetMode(ARGS.reset_mode),
+                    x_offset_m=reset_sample[0],
+                    y_offset_m=reset_sample[1],
+                    yaw_rad=reset_sample[2],
+                )
+                env._rm75_pending_reset_sample = reset_event_sample
                 env.reset(seed=demo_seed)
+                if getattr(env, "_rm75_last_reset_sample", None) != reset_event_sample:
+                    raise RuntimeError("shared reset sample was not consumed by source")
                 reset_controller_state = get_rm75_controller_state(env)
+                requested_stone_root = stone.data.default_root_state[0, :7].detach().clone()
+                requested_stone_root[:3] += torch.as_tensor(
+                    reset_sample[:2] + (0.0,),
+                    dtype=torch.float32,
+                    device=env.device,
+                )
+                requested_stone_root[3:] = torch.as_tensor(
+                    quaternion_wxyz_from_yaw(reset_sample[2]),
+                    dtype=torch.float32,
+                    device=env.device,
+                )
+                actual_stone_root_after_reset = torch.cat(
+                    (stone.data.root_pos_w[0], stone.data.root_quat_w[0]), dim=0
+                ).detach().clone()
+                actual_stone_root_after_settle = None
+                actual_handle_pose_after_settle = None
+                settle_completed = False
+                failure_phase = None
                 # Capture the reset-only object frame before the open-gripper
                 # settle.  Restore only this rigid-object frame afterwards so
                 # the source and its cross-process replay share the same
@@ -406,6 +464,15 @@ def main() -> int:
                         last_failure = "termination during reset settle"
                         break
                 else:
+                    settle_completed = True
+                    actual_stone_root_after_settle = torch.cat(
+                        (stone.data.root_pos_w[0], stone.data.root_quat_w[0]), dim=0
+                    ).detach().clone()
+                    actual_handle_pose_after_settle = (
+                        env.get_object_poses()[CONTRACT.object_ref][0]
+                        .detach()
+                        .clone()
+                    )
                     restore_rm75_stone_initial_state(env, reset_object_state)
                     term.reset()
                     env.obs_buf = env.observation_manager.compute()
@@ -441,7 +508,6 @@ def main() -> int:
                     )
                     success_seen = False
                     success_step = None
-                    failure_phase = None
                     for step_index, target in enumerate(plan.targets):
                         action = env.target_eef_pose_to_action(
                             {CONTRACT.eef_name: target.pose},
@@ -562,7 +628,7 @@ def main() -> int:
                     if success_seen and bool(final_metrics.get("success", False)):
                         result = recorder.export_success()
                         pixel_info = {}
-                        if ARGS.capture_pixels or demo_index == 0:
+                        if ARGS.capture_pixels:
                             pixel_info = capture_cameras(
                                 env,
                                 ARGS.screenshot_dir,
@@ -579,6 +645,7 @@ def main() -> int:
                                     "y_m": reset_sample[1],
                                     "yaw_rad": reset_sample[2],
                                 },
+                                "reset_sample": reset_event_sample.to_dict(),
                                 "success_step": success_step,
                                 "final_metrics": final_metrics,
                                 "plan": plan.to_manifest(),
@@ -596,6 +663,38 @@ def main() -> int:
                                 f"formal success not reached; last phase={failure_phase}"
                             )
                         recorder.prepare_reset()
+                if actual_stone_root_after_settle is None:
+                    actual_stone_root_after_settle = torch.cat(
+                        (stone.data.root_pos_w[0], stone.data.root_quat_w[0]), dim=0
+                    ).detach().clone()
+                    actual_handle_pose_after_settle = (
+                        env.get_object_poses()[CONTRACT.object_ref][0]
+                        .detach()
+                        .clone()
+                    )
+                print(
+                    "RM75_SCRIPTED_RESET "
+                    + json.dumps(
+                        {
+                            "demo_index": demo_index,
+                            "attempt": attempts,
+                            "seed": demo_seed,
+                            "requested_offset": {
+                                "x_m": reset_sample[0],
+                                "y_m": reset_sample[1],
+                                "yaw_rad": reset_sample[2],
+                            },
+                            "requested_stone_root_pose": requested_stone_root.cpu().tolist(),
+                            "actual_stone_root_pose_after_reset": actual_stone_root_after_reset.cpu().tolist(),
+                            "actual_stone_root_pose_after_settle": actual_stone_root_after_settle.cpu().tolist(),
+                            "actual_handle_pose_after_settle": actual_handle_pose_after_settle.cpu().tolist(),
+                            "status": "settled" if settle_completed else "settle_failed",
+                        },
+                        sort_keys=True,
+                    ),
+                    flush=True,
+                )
+
                 if not exported and attempts >= ARGS.attempt_limit:
                     break
             if not exported:
@@ -614,6 +713,7 @@ def main() -> int:
             "scene": str(ARGS.scene.resolve()),
             "dataset_file": str(ARGS.output_file.resolve()),
             "seed": ARGS.seed,
+            "reset_mode": ARGS.reset_mode,
             "num_demos": len(demos),
             "start_index": ARGS.start_index,
             "attempts": attempts,
@@ -622,6 +722,13 @@ def main() -> int:
             "post_settle_object_reset": True,
             "object_randomization": ARGS.object_randomization,
             "reset_offset_override": ARGS.reset_offset,
+            "reset_contract": {
+                "offset_frame": "stone_default_root_world_env_xy",
+                "yaw_only": True,
+                "max_x_offset_m": 0.03,
+                "max_y_offset_m": 0.03,
+                "max_yaw_rad": 0.0,
+            },
             "grasp_translation_offset_m": ARGS.grasp_translation_offset_m,
             "script_config": asdict(script_config),
             "demos": demos,

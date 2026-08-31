@@ -16,6 +16,11 @@
 - 官方 raw/annotated `EpisodeData`、demo attributes、正式 HDF5 重开和双相机 shape 校验；
 - 60 Hz 控制逐步 Recorder、ROS A 导出、ROS B 丢弃和 controller-state 回放闭环。
 
+脚本 source 的多位置 D2A 扫描入口为仓库根目录的
+`scripts/scan_rm75_reset_region.py`；它只用于物理可达性和数据链路预检，结果必须保持
+`source_kind=scripted`。当前扫描中心锚点未达到 `8/9`，所以 D2B Mimic 放大尚未放行，不能
+把扫描失败或脚本结果写成 `vr_teleop`。
+
 最后一个也是唯一一个子任务将 `subtask_term_signal` 设为 `None`。它的终点就是成功
 episode 的终点，不需要人为添加一个用于切段的尾部信号；环境仍必须在
 `obs_buf["subtask_terms"]["grasp_handle"]` 提供成功状态，供自动标注、验收和调试读取。

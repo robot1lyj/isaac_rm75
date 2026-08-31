@@ -49,6 +49,10 @@ D1 reset-only 自动门禁已连续发布 8 个 ROS B 事件，完成初始加�
 均实际应用，位置误差最大 `0.720 mm`、旋转误差最大 `0.691 mrad`，机器人参考 EEF/关节
 最大误差 `0.0175 mm/0.000205 rad`，单 writer 与 Grip release→re-press 门禁通过。该结果
 不代替 Quest 按键 live 验收；legacy full audit 仍由上面的兼容命令单独覆盖。
+
+D2A 脚本代理扫描已在同一 reset 契约下完成 ±30 mm 和一次允许的 ±15 mm 半包络各 25 点；正式
+成功分别为 `14/25`、`15/25`，中心 3×3 锚点分别为 `5/9`、`6/9`，未达到 `8/9`，因此当前
+没有 production region，不能把失败点改写为可用 source 或直接放大 Mimic 数据。
 runtime 关闭所有自动 termination：松 Grip/断流只 PAUSE 并无限期持位，只有 B
 触发 reset。15 cm ROS 下行、2 s 断流持位和相同序号的两次 B 已通过进程间 live 门禁。
 

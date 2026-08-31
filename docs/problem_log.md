@@ -2,6 +2,27 @@
 
 本文只保留会影响 4060 Ti VR 采集和后续 Mimic 的问题。旧环境事故由 Git 历史追溯。
 
+## MIMIC-20260831-06 D2A 中心锚点未达到冻结门槛
+
+- 状态：阻塞；D2A 的全包络和唯一一次半包络重扫均完成，但 D2B/D2C 不得启动。
+- 症状：`±30 mm` 5×5 扫描 formal success 为 `14/25`、中心 3×3 为 `5/9`；缩小到 `±15 mm`
+  后为 `15/25`、中心 3×3 为 `6/9`，仍低于预先声明的 `8/9`。失败点通常已经到达把手区域，
+  但只剩一侧接触或没有同时满足双指连续成功条件；这不是 reset 未应用造成的假成功/假失败。
+- 证据：`outputs/datasets/rm75_mimic/d2a_reset_scan.json` 保留 50 个点的请求/实际 pose、
+  settle 后把手 pose、contact、formal success、失败原因和运行时长；两轮均为独立 Isaac Sim
+  进程、同一 v003 场景和同一 success 条件。
+- 处理：按计划只做一次整体半包络重扫，未放宽 success、未删除失败点、未生成 100 条数据，也未
+  把当前结果标记为 production region。需要后续针对抓取控制/物理接触定位并修复后，重新执行
+  D2A；在此之前不得启动 D2B。
+
+## MIMIC-20260831-07 D2A 扫描收尾重试列表未终止
+
+- 状态：已修复；不影响物理点结果，但中断了第一次半包络清单的主机侧收尾。
+- 根因：`for` 循环在 full 冻结失败后追加半包络 profile；半包络冻结再次失败时没有停止条件，
+  导致同一 profile 被无限追加并反复打印冻结拒绝。
+- 修复：失败 profile 为 `shrunk_half` 时终止，resume 时跳过 `artifact_exists` 的非完成记录；
+  首次半包络目录保留为 `shrunk_half.first_attempt/`，随后用同 seed 完成规范的 25 点清单。
+
 ## MIMIC-20260831-04 D1 reset 审计过严且旧综合门禁混入位置响应
 
 - 状态：D1 已修复；旧 legacy 综合门禁仍单独保留，不作为 D1 reset-only 证据。

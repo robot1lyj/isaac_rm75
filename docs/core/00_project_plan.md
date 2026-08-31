@@ -11,7 +11,8 @@ VR 完成“靠近、闭合夹爪、稳定抓住把手”的成功示教，不�
 任务空间抓取轨迹，经速度 IK、PhysX、Recorder、官方标注、Mimic 生成和逐条回放验证工程
 链路。2026-08-31 审计确认该链路可执行，但 `s5c` 生成集没有足够的对象/轨迹多样性，不能
 作为 Mimic 增强有效性证明。D1 已将共享 `fixed/reachable_xy` reset profile 接入 VR runtime，
-并通过 9 点 headless 门禁；脚本数据必须标明 provenance，不替代真人 VR 补验。活动计划见
+并通过 9 点 headless 门禁；D2A 已完成两轮 25 点物理扫描，但中心锚点为 5/9、6/9，未冻结
+production region，故 D2B 暂停；脚本数据必须标明 provenance，不替代真人 VR 补验。活动计划见
 `docs/plans/2026-08-30-rm75-scripted-mimicgen-full-pipeline.md`。
 
 ## 架构分层
@@ -38,7 +39,7 @@ ROS 2 适合承载实时遥操作与仿真控制接口；Recorder 和 Mimic 必�
 | S0.5 | 场景相机 720×640、腕部 225×225 | 已完成人工样图 | 两张真实像素与全局视角交叉确认 |
 | S1 | VRP1、Grip/Trigger、A/B、超时保护 | 离线完成 | 协议和节点测试全过 |
 | S2 | 本机 Quest 遥操作 | 速度 IK headless/前 50 s 回放完成 | Quest 跟手/腕部复测 |
-| S3 | 单环境 manager + B reset | ROS live、D1 9 点 reset 完成，Quest B 待复测 | 自动 Play、单 writer、无时限持位、B reset、Grip 重武装 |
+| S3 | 单环境 manager + B reset | ROS live、D1 9 点 reset 完成，Quest B 待复测；D2A 区域门禁阻塞 | 自动 Play、单 writer、无时限持位、B reset、Grip 重武装 |
 | S4 | Recorder 采集闭环 | A/B+移动回放完成，待 Quest/真实示教 | A 成功落盘、B 丢弃、失败不清场、HDF5 可回放 |
 | S5/S5A | 真人/脚本源示教 | 工程 smoke 已完成；抓取标定、控制 profile 和冻结 holdout 待验收 | 至少 10 条成功、逐条回放、来源与失败可追溯 |
 | S6 | Mimic 小批生成 | 官方链路可运行；当前十条同 reset 且仅 3 个唯一 action，增强有效性未通过 | 非恒等对象变换、分布/轨迹多样性、逐条物理回放、独立视频 |

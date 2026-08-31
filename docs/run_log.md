@@ -2,6 +2,21 @@
 
 当前文件只保留本机 4060 Ti 主线的有效验证。旧阶段的精确记录由 Git 历史追溯。
 
+## 2026-08-31：D2A 25 点 reset 区域扫描未通过冻结门禁
+
+- 命令：`ACCEPT_EULA=Y PRIVACY_CONSENT=Y python3 scripts/scan_rm75_reset_region.py --seed 20260831`；
+  中断恢复使用同一命令加 `--resume`。每个点均在独立的
+  `fasim-isaac:5.1.0-rm75-lab232` Isaac Sim 进程中执行一次 reset、60 步 settle 和正式脚本抓取。
+- 全包络 `Δx/Δy={-30,-15,0,+15,+30} mm` 共 `25/25` 有结果，formal success `14/25`，中心
+  3×3 锚点 `5/9`；按计划唯一执行的半包络 `±15 mm` 共 `25/25` 有结果，formal success
+  `15/25`，中心锚点 `6/9`。50 个点的失败原因、运行时长和结果均保留。
+- manifest 为 `outputs/datasets/rm75_mimic/d2a_reset_scan.json`，每个点均有 requested stone
+  root、reset 后/settle 后 stone root、settle 后 handle pose、`reset_applied`、到达状态和双指
+  接触字段；全包络/半包络 settle 后 stone 平移误差最大约 `0.719422/0.719414 mm`。
+- 结论：`8/9` 锚点门槛未满足，没有 production region；按计划停止 D2B source/annotation/
+  Mimic 放大，不运行未知区域的 100 条。收尾时发现扫描器会无限追加失败的半包络 profile，已修复
+  一次重试终止逻辑；首次半包络产物移动到 `shrunk_half.first_attempt/` 保留，不作为最终清单。
+
 ## 2026-08-31：D1 统一 reset profile 与 9 点 runtime 门禁
 
 - 新增 `rm75_curling_mimic.reset_profile`，以 stone 默认 root 的 world/env XY 相对偏移统一
@@ -19,7 +34,7 @@
   `0.000052563 m/0.001808703 rad`。单 writer、A/B 和 Grip release→re-press 均通过。
 - fixed reset-only 兼容回归同样通过；`python3 tests/test_rm75_vr_reset.py` 34/34、全仓库
   unittest 96/96、`validate_isaac_vr.py`、Python/Shell 语法和 `git diff --check` 通过。
-  D1 不包含真人 Quest 验收；下一步是按计划执行 D2A 25 点脚本抓取扫描。
+  D1 不包含真人 Quest 验收；后续 D2A 扫描结果见本文顶部，因锚点未达标而暂停放大。
 
 ## 2026-08-31：S5A 可行性复核与视频证据
 

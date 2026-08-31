@@ -1,7 +1,7 @@
 # RM75 VR 遥操作到 Mimic 数据生成交付计划
 
-状态：**D1 已完成，唯一下一工作包为 D2A；允许执行 Agent 在 5～6 小时内连续推进
-D2A→D2B→D2C→D3A，最终产品仍须使用 VR 遥操作源数据**。
+状态：**D2A 扫描已完成但 8/9 锚点门禁未通过；按规则停止 D2B 及数据放大，
+下一动作是修复物理抓取失败后重新执行 D2A。最终产品仍须使用 VR 遥操作源数据**。
 
 最后更新：2026-08-31。
 
@@ -29,7 +29,7 @@ DataGenerator、回放和批量运行。它不能替代 VR 源示教，不能被
 | 交付层级 | 含义 | 当前状态 |
 | --- | --- | --- |
 | L0 工程 smoke | 固定/近固定位置的脚本源能跑通 Recorder→标注→Mimic→回放 | 已完成 |
-| L1 当前可交付 | 随机 reset 接入 VR runtime，并用脚本代理证明多位置和批量链路 | 进行中（D1 完成） |
+| L1 当前可交付 | 随机 reset 接入 VR runtime，并用脚本代理证明多位置和批量链路 | 阻塞（D1 完成，D2A 锚点门禁未通过） |
 | L2 最终产品 | 真实 VR 随机位置示教作为源数据，完成 Mimic 批量生成 | 等待真人复验 |
 
 执行者必须在报告中标明当前达到 L0、L1 或 L2；L1 不得写成“VR 全流程已完成”。
@@ -131,17 +131,31 @@ manifest 为 `outputs/datasets/rm75_vr_reset_d1_final.json`，所有 attempt 为
 请求/实际位置最大误差 `0.720 mm`，旋转误差 `0.691 mrad`，机器人参考 EEF/关节最大误差
 `0.0175 mm/0.000205 rad`。fixed 模式的 reset-only 回归也通过。
 
-剩余：D2A 扫描 25 点并按预声明规则冻结 production region；D1 不包含真人 Quest 验收。
-下一步：开始 D2A，不修改 success 条件或控制器。
+剩余：D2A 已完成 25 点全包络与一次半包络重扫，但中心锚点仅 6/9，未冻结 production region；
+D1 不包含真人 Quest 验收。下一步：修复物理抓取失败并重新执行 D2A，不修改 success 条件。
 
 ### D2：扩大可达区域并用脚本代理验证完整链路
 
-状态：**进行中，下一子工作包为 D2A**。
+状态：**阻塞：D2A 扫描完成，但中心 3×3 锚点仅 6/9，未达到 8/9；D2B 不得启动**。
 
 目标：在真人不在场时，证明同一 reset 契约能支撑“多位置 source→annotation→官方
 DataGenerator→replay”，为 VR 正式数据排除基础设施故障。
 
 #### D2A：可达区域扫描与冻结
+
+状态：**阻塞（25 点全包络与唯一一次半包络重扫均有完整结果，但 production region 冻结失败）**。
+
+证据：使用本机 RTX 4060 Ti、`fasim-isaac:5.1.0-rm75-lab232`、v003 场景、独立 Isaac Sim
+进程和 `scan_rm75_reset_region.py --seed 20260831 --resume` 完成两次 25 点清单。全包络
+`±30 mm` 为 `14/25` 正式成功，中心 3×3 为 `5/9`；按规则唯一重扫的半包络 `±15 mm` 为
+`15/25` 正式成功，中心 3×3 为 `6/9`。50 个点均记录 requested/actual reset pose、settle
+后 pose、handle pose、到达状态、双指接触、formal success、失败原因和运行时长；半包络复跑用于
+恢复一次收尾脚本故障，结果与首次物理运行逐点一致。清单为
+`outputs/datasets/rm75_mimic/d2a_reset_scan.json`，失败点和首次中断产物均保留在 outputs。
+
+剩余：`8/9` 锚点条件未满足，因此没有合法 production region，不能进入 D2B 的 source pool、
+Mimic target 或 100 条放大。下一步：只在物理抓取/接触失败有明确修复后重新执行 D2A；不得放宽
+success、删失败点或直接使用当前 6/9 清单。
 
 1. 按 3.3 节预先冻结的 25 点运行自动抓取；复用现有“reset 后读取实时把手 pose”逻辑，不重写
    控制器和抓取算法；
@@ -153,6 +167,8 @@ DataGenerator→replay”，为 VR 正式数据排除基础设施故障。
 8/9 物理成功。若无法满足，保留失败证据并停止数据放大，不得在未知区域生成 100 条。
 
 #### D2B：1 条与 10 条完整链路
+
+状态：**等待 D2A production region 冻结；本轮禁止执行**。
 
 1. 用冻结的 source anchors 生成脚本成功源，manifest 明确 `source_kind=scripted`；
 2. 完成 annotation、Mimic-one、replay-one，再完成 Mimic-ten 和抽样回放；
@@ -174,7 +190,7 @@ DataGenerator→replay”，为 VR 正式数据排除基础设施故障。
 
 ### D3：VR 随机位置采集预检与真人示教
 
-状态：**D3A 可无人值守执行；D3B 等待操作者回场**。
+状态：**D3A 等待 D2A/D2B；D3B 等待操作者回场**。
 
 目标：把脚本代理替换为正式 VR source，而不是继续增加脚本数据规模。
 
@@ -235,11 +251,11 @@ DataGenerator→replay”，为 VR 正式数据排除基础设施故障。
 
 ## 5. 当前与最终完成定义
 
-当前时间紧张交付达到 L1 即可提交：
+当前时间紧张交付达到 L1 即可提交，但本轮尚未达到：
 
-- D1、D2、D3A 完成；
+- D1、D2、D3A 完成；（当前 D2A 锚点门禁阻塞，故不满足）
 - 随机 reset 已接入 VR runtime，但真人 Quest 门禁明确标记 pending；
-- 脚本代理完成 100 条多位置 smoke，并明确不是正式训练数据；
+- 脚本代理完成 100 条多位置 smoke，并明确不是正式训练数据；（当前禁止放大）
 - 文档第一入口讲 VR 主线，脚本只作为 fallback；
 - 验证、运行证据、提交、推送和工作树状态完整。
 

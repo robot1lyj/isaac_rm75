@@ -225,6 +225,21 @@ ACCEPT_EULA=Y ISAACSIM_GUI_MODE=headless \
 成功或放弃都会推进 sampler。`RM75_RESET_MODE=fixed` 保留固定零偏移兼容回归；所有 manifest
 必须写到 `outputs/` 下的新 JSON，不能覆盖已有结果。
 
+D2A 可达区域扫描使用同一 reset profile；每个候选点启动一个独立 Isaac Sim 进程，运行一次正式
+脚本抓取并保存请求/实际 reset pose、settle 后把手 pose、双指接触、formal success、失败原因和
+运行时长。该门禁先扫描 `±30 mm` 的 5×5 网格；若中心 3×3 不满足至少 8/9，只允许自动再扫一次
+`±15 mm` 半包络，仍不满足就停止 D2B 和数据放大：
+
+```bash
+ACCEPT_EULA=Y PRIVACY_CONSENT=Y \
+  python3 scripts/scan_rm75_reset_region.py --seed 20260831
+```
+
+中断后使用 `--resume`；清单固定写入
+`outputs/datasets/rm75_mimic/d2a_reset_scan.json`，逐点 source 产物写入同目录。当前 seed
+`20260831` 的两轮结果为 `14/25`、`15/25`，中心锚点为 `5/9`、`6/9`，未冻结 production
+region；因此不能用当前扫描结果启动 Mimic source/target 或 100 条批量。
+
 Recorder A/B 与正式 HDF5 重开门禁：
 
 ```bash

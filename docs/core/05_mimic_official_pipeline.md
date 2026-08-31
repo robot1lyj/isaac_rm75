@@ -27,11 +27,13 @@ step；Recorder 的 A/B、60 Hz 原样记录、HDF5 重开和移动回放门禁�
 
 1. 完成 `04_collection_state_and_dataset.md` 的 Recorder 闭环（已完成）。
 2. 脚本示教、官方 annotation、DataGenerator 和动作回放工程 smoke（已完成）。
-3. 修复 transform、分布多样性、相机独立性和 deterministic/robustness 分级 validator（待完成）。
-4. 在运行前冻结 X/Y/yaw holdout，补抓取标定、接触阈值和控制 profile 对照（待完成）。
-5. 用至少 5 个 target pose 重新生成十条，记录 selected source 与实际对象变换（待完成）。
-6. source/generated 视频和独立 global/scene/wrist 像素验收（scene 视频已核对；其余待完成）。
-7. 有效性通过后再增加 RGB 数据写盘、并行环境和规模。
+3. D2A reset 区域扫描已完成，但中心锚点仅 `6/9`，production region 未冻结；D2B source/target
+   多样性验证被物理门禁挡住，不能启动。
+4. 修复 transform、分布多样性、相机独立性和 deterministic/robustness 分级 validator（待完成）。
+5. 物理抓取修复后重新冻结 X/Y/yaw holdout，补抓取标定、接触阈值和控制 profile 对照（待完成）。
+6. 用至少 5 个 target pose 重新生成十条，记录 selected source 与实际对象变换（待完成）。
+7. source/generated 视频和独立 global/scene/wrist 像素验收（scene 视频已核对；其余待完成）。
+8. 有效性通过后再增加 RGB 数据写盘、并行环境和规模。
 
 `s5c` 十条 stage 使用独立 Isaac Sim 进程并在 host 侧合并 episode；这是针对该场景
 PhysX 接触历史跨 demo 污染的确定性运行约束，不是对官方标注或生成算法的替代。官方入口

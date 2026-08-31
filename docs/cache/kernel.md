@@ -52,9 +52,10 @@
 - 已完成：v003 manager、观测/接触、采集 runtime 自动加载/Play、速度 IK 静止/下行/35 s
   持位、ROS B reset、Grip 重武装、单 writer，以及 Recorder 60 Hz/A 导出/B 丢弃/HDF5
   重开和移动回放门禁。
-- D1 已接入 `fixed/reachable_xy` reset profile；以 seed `20260826` 完成 9 点 headless reset-only
-  门禁，最大请求位置/旋转误差 `0.720 mm/0.691 mrad`，manifest 在 outputs。下一步是 D2A 25 点
-  扫描；D3B 真人 Quest 仍是硬边界。scripted/synthetic 数据不得替代或冒充 `vr_teleop`。
+- D1 已接入 `fixed/reachable_xy` reset profile；seed `20260826` 的 9 点 headless reset-only 门禁通过，
+  最大请求位置/旋转误差 `0.720 mm/0.691 mrad`。D2A seed `20260831` 完成 ±30/±15 mm 各 25 点，
+  中心锚点仅 `5/9`、`6/9`，未冻结 production region；D2B/放大暂停，失败清单在 outputs。D3B
+  真人 Quest 仍是硬边界；scripted/synthetic 数据不得替代或冒充 `vr_teleop`。
 
 ## 硬边界
 
@@ -76,5 +77,4 @@
 
 ## 恢复与回答
 
-- 恢复时核对最新请求、`pwd`、Git 根、`git status --short`、最近五个提交，再读取一个 mode。
-- 先给结论，再给证据、文件/提交入口和下一步；未看像素不得宣称画面正确。
+- 恢复时核对最新请求、`pwd`、Git 根、`git status --short`、最近五个提交，再读取一个 mode；先给结论，再给证据、文件/提交入口和下一步；未看像素不得宣称画面正确。
