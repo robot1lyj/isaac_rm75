@@ -29,6 +29,7 @@ AUTO_RESET_COUNT="${RM75_AUTO_RESET_COUNT:-0}"
 AUTO_RECORD_STEPS="${RM75_AUTO_RECORD_STEPS:-0}"
 DATASET_HOST="${RM75_DATASET_HOST:-}"
 RESET_MANIFEST_HOST="${RM75_RESET_MANIFEST_HOST:-}"
+PRODUCTION_MANIFEST_HOST="${RM75_PRODUCTION_MANIFEST_HOST:-}"
 
 usage() {
     cat <<'EOF'
@@ -39,6 +40,9 @@ usage() {
   ACCEPT_EULA=Y ISAACSIM_GUI_MODE=headless RM75_RESET_MODE=reachable_xy \
     RM75_RESET_SEED=20260826 RM75_AUTO_RESET_COUNT=9 \
     ./scripts/run_rm75_vr_reset_runtime.sh
+  ACCEPT_EULA=Y ISAACSIM_GUI_MODE=headless RM75_RESET_MODE=reachable_xy \
+    RM75_PRODUCTION_MANIFEST_HOST=outputs/datasets/rm75_mimic/d2a_reset_scan.json \
+    RM75_AUTO_RESET_COUNT=8 ./scripts/run_rm75_vr_reset_runtime.sh
   ACCEPT_EULA=Y ISAACSIM_GUI_MODE=headless RM75_AUTO_RECORD_STEPS=9 \
     ./scripts/run_rm75_vr_reset_runtime.sh
 
@@ -59,6 +63,7 @@ usage() {
   RM75_AUTO_RECORD_STEPS（默认 0；建议门禁值 9）
   RM75_DATASET_HOST（可选，必须是 outputs/ 下尚不存在的 .hdf5）
   RM75_RESET_MANIFEST_HOST（可选，必须是 outputs/ 下尚不存在的 .json）
+  RM75_PRODUCTION_MANIFEST_HOST（reachable_xy 必须提供；默认使用 D2A manifest）
 EOF
 }
 
@@ -174,6 +179,28 @@ if [ -n "$RESET_MANIFEST_HOST" ]; then
     manifest_args=(--reset-manifest-file "$RESET_MANIFEST_CONTAINER")
 fi
 
+production_manifest_args=()
+if [ "$RESET_MODE" = "reachable_xy" ] && [ -z "$PRODUCTION_MANIFEST_HOST" ]; then
+    PRODUCTION_MANIFEST_HOST="$REPO_ROOT/outputs/datasets/rm75_mimic/d2a_reset_scan.json"
+fi
+if [ -n "$PRODUCTION_MANIFEST_HOST" ]; then
+    PRODUCTION_MANIFEST_HOST="$(realpath -m "$PRODUCTION_MANIFEST_HOST")"
+    case "$PRODUCTION_MANIFEST_HOST" in
+        "$OUTPUT_ROOT"/*)
+            PRODUCTION_MANIFEST_CONTAINER="/workspace/FaSim-Isaac/outputs/${PRODUCTION_MANIFEST_HOST#"$OUTPUT_ROOT"/}"
+            ;;
+        *)
+            echo "RM75_PRODUCTION_MANIFEST_HOST 必须位于 $OUTPUT_ROOT 下" >&2
+            exit 4
+            ;;
+    esac
+    if [ ! -f "$PRODUCTION_MANIFEST_HOST" ]; then
+        echo "缺少 production manifest: $PRODUCTION_MANIFEST_HOST" >&2
+        exit 4
+    fi
+    production_manifest_args=(--production-manifest-file "$PRODUCTION_MANIFEST_CONTAINER")
+fi
+
 reset_only_args=()
 if [ "$RESET_ONLY" = "1" ]; then
     reset_only_args=(--reset-only)
@@ -248,4 +275,5 @@ exec docker "${docker_args[@]}" "$IMAGE" \
     --auto-record-steps "$AUTO_RECORD_STEPS" \
     "${dataset_args[@]}" \
     "${manifest_args[@]}" \
+    "${production_manifest_args[@]}" \
     "${reset_only_args[@]}"

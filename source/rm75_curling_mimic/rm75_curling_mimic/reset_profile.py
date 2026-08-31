@@ -494,6 +494,31 @@ def production_source_anchor_offsets(
     )
 
 
+def make_production_reset_profile(
+    region: Mapping[str, object],
+) -> ResetProfile:
+    """Build a reset profile from the frozen production source anchors.
+
+    The measured production rectangle can contain more points than the
+    boundary-covering source grid. VR source collection must use the same
+    nine anchors as scripted source generation, so this helper derives the
+    profile from ``source_anchor_offsets`` rather than the full measured axes.
+    """
+
+    anchors = production_source_anchor_offsets(region)
+    x_offsets = tuple(sorted({offset[0] for offset in anchors}))
+    y_offsets = tuple(sorted({offset[1] for offset in anchors}))
+    expected = {
+        (x_m, y_m, 0.0) for x_m in x_offsets for y_m in y_offsets
+    }
+    if len(x_offsets) != 3 or len(y_offsets) != 3 or set(anchors) != expected:
+        raise ValueError("production source anchors must form a complete 3x3 grid")
+    return ResetProfile.reachable_xy(
+        x_offsets_m=x_offsets,
+        y_offsets_m=y_offsets,
+    )
+
+
 def sample_production_offsets(
     region: Mapping[str, object], *, seed: int, count: int
 ) -> tuple[tuple[float, float, float], ...]:
@@ -633,6 +658,7 @@ __all__ = [
     "freeze_production_region",
     "production_region_bounds",
     "production_source_anchor_offsets",
+    "make_production_reset_profile",
     "sample_production_offsets",
     "select_source_anchors",
     "validate_production_region",

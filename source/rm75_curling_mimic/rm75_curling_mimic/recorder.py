@@ -100,6 +100,15 @@ def restore_rm75_stone_initial_state(env, state: dict[str, object]) -> None:
     stone.write_root_velocity_to_sim(root_velocity, env_ids=env_ids)
 
 
+def set_rm75_recorder_target(env, target: torch.Tensor | None) -> None:
+    """Set the absolute EEF target consumed by the next recorder pre-step."""
+
+    if target is None:
+        setattr(env, _SCRIPTED_TARGET_POSE, None)
+        return
+    setattr(env, _SCRIPTED_TARGET_POSE, target.detach().clone())
+
+
 class Rm75InitialStateRecorder(RecorderTerm):
     def record_post_reset(self, env_ids: Sequence[int] | None):
         def select(value):

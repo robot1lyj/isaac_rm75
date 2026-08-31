@@ -25,15 +25,17 @@
 
 ## VR-20260831-02 VR production reset、Recorder target 与下游 provenance 未闭合
 
-- 状态：待 D3A 修复；不能宣称当前版本已可正式录制 VR source 或一键进入 Mimic。
-- reset：VR 和 scripted source 共用 `reset_curling_stone_pose()`，但 VR `reachable_xy` 仍是 D1
-  小网格，未读取 D2A production manifest；scripted source 已使用冻结的 9 个 anchors。
-- Recorder：公共 recorder 在提交 `a1419f5` 增加第五个 `target_eef_pose` term，VR runtime 仍
-  检查 4 terms，且 live step 未设置 target；旧 A/B 门禁早于该改动，不能证明当前版本。
+- 状态：P1 已修复并通过自动门禁；仍不能宣称真人 Quest source 或 L2 已完成。
+- reset：VR 和 scripted source 继续共用 `reset_curling_stone_pose()`；VR `reachable_xy` 现在
+  强制读取完成的 D2A production manifest，并从冻结的 `source_anchor_offsets` 使用相同 9 个
+  anchors，不再回落到 D1 小网格。reset manifest 保存 manifest/region/profile provenance。
+- Recorder：公共 recorder 的第五个 `target_eef_pose` term 已接入 VR runtime；runtime 检查 5
+  terms，并在每个录制 `env.step` 前写入绝对 target。固定 A/B 门禁已验证 9 个 target samples、
+  HDF5 重开和 B 丢弃不增 demo。
 - 下游：VR reset manifest 只有 `runtime_reset_gate` attempts，没有成功 demo→reset 映射；
   validator、merge 和 generation manifest 仍有 `scripted` 硬编码。
-- 处理边界：D3A 只复用现有 production manifest、Recorder、annotation 和 pipeline，严格传播
-  显式 source kind；不新建第二套 DataGenerator，不用 synthetic/scripted 冒充 `vr_teleop`。
+- 处理边界：P1 只修复 reset/Recorder；P2 才建立成功 demo→reset 映射并严格传播显式 source kind。
+  不新建第二套 DataGenerator，不用 synthetic/scripted 冒充 `vr_teleop`。
 
 ## MIMIC-20260831-08 D2C 第二段视频报告在收尾时中断
 

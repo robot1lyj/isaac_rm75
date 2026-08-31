@@ -2,6 +2,23 @@
 
 当前文件只保留本机 4060 Ti 主线的有效验证。旧阶段的精确记录由 Git 历史追溯。
 
+## 2026-08-31：P1 VR Recorder 与 D2A production reset 门禁通过
+
+- 代码修复：VR runtime 的 Recorder term 数由旧的 4 修正为 5，并在每个录制
+  `env.step` 前设置绝对 `target_eef_pose`；新增 production profile helper，只从 D2A manifest
+  的冻结 `source_anchor_offsets` 建立 3×3、9 点 reset sampler。
+- 固定 reset 自动 A/B 门禁：
+  `ACCEPT_EULA=Y PRIVACY_CONSENT=Y ISAACSIM_GUI_MODE=headless RM75_AUTO_RECORD_STEPS=9 ...`
+  返回 `RM75_COLLECTION_RUNTIME_OK`；A 导出 `demo_0`，9 个 action 与 `(9,4,4)` target stream
+  均写盘并重开校验，B 放弃第二 episode 后文件仍只有一个 demo。
+- production reset-only 门禁读取
+  `outputs/datasets/rm75_mimic/d2a_reset_scan.json`，使用冻结的 9 个 anchors，初始 reset 加
+  8 个 synthetic B 共 9/9；返回 `RM75_VR_RESET_RUNTIME_OK`，最大 stone position error
+  `0.7191 mm`，robot reference/idle hold 与单 writer 门禁通过。未重跑 D2A 物理扫描。
+- 回归验证：`tests/test_rm75_vr_reset.py`、collection test 和全仓库 unittest 共 `101/101`；
+  既有 D2B `verify-all` 返回 `RM75_MIMIC_PIPELINE_STAGE_OK stage=verify-all`，未重跑 D2B/D2C
+  数据。P1 关闭，进入 P2。
+
 ## 2026-08-31：P0 D2C fallback demo_69 视频与 verify-batch 通过
 
 - 遵照授权保留 `demo_83.mp4` 和三次 `formal physical success=false` 记录，不再调查

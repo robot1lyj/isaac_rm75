@@ -51,6 +51,9 @@ PACKAGE_ROOT = ROOT / "source/rm75_curling_mimic"
 DEFAULT_SCENE = (
     ROOT / "outputs/gui_assembly/RM75_scout_curling_scene_v003.usd"
 )
+DEFAULT_PRODUCTION_MANIFEST = (
+    ROOT / "outputs/datasets/rm75_mimic/d2a_reset_scan.json"
+)
 FIXED_SEED = 20260826
 DEFAULT_RESET_MANIFEST = (
     ROOT
@@ -99,6 +102,12 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument("--reset-seed", type=int, default=FIXED_SEED)
     parser.add_argument(
+        "--production-manifest-file",
+        type=Path,
+        default=None,
+        help="completed D2A manifest; required by reachable_xy to load its 9 source anchors",
+    )
+    parser.add_argument(
         "--reset-only",
         action="store_true",
         help="run reset/Grip gates without the legacy downward-response audit",
@@ -128,6 +137,8 @@ def parse_args() -> argparse.Namespace:
         help="new state-only HDF5 file; defaults to outputs/datasets/<timestamp>.hdf5",
     )
     args = parser.parse_args()
+    if args.production_manifest_file is None and args.reset_mode == "reachable_xy":
+        args.production_manifest_file = DEFAULT_PRODUCTION_MANIFEST
     if not args.scene.is_file():
         parser.error(f"scene does not exist: {args.scene}")
     if (
@@ -140,6 +151,15 @@ def parse_args() -> argparse.Namespace:
         parser.error("dimensions and automatic gate counts must be non-negative")
     if args.reset_manifest_file.suffix.lower() != ".json":
         parser.error("--reset-manifest-file must use the .json suffix")
+    if args.production_manifest_file is not None:
+        if args.production_manifest_file.suffix.lower() != ".json":
+            parser.error("--production-manifest-file must use the .json suffix")
+        if not args.production_manifest_file.is_file():
+            parser.error(
+                f"production manifest does not exist: {args.production_manifest_file}"
+            )
+    elif args.reset_mode == "reachable_xy":
+        parser.error("--production-manifest-file is required for reachable_xy")
     if args.reset_manifest_file.exists():
         parser.error(f"refusing to overwrite reset manifest: {args.reset_manifest_file}")
     if args.auto_reset_count and args.auto_record_steps:
@@ -326,6 +346,7 @@ def main() -> int:
         CONTRACT,
         GripRearmGate,
         IncrementalPoseServo,
+        make_production_reset_profile,
         OperatorEventLatch,
         ResetSampler,
         rotate_pose_action,
@@ -336,6 +357,7 @@ def main() -> int:
     from rm75_curling_mimic.recorder import (
         Rm75CollectionRecorder,
         make_state_recorder_cfg,
+        set_rm75_recorder_target,
     )
     from rm75_curling_mimic.tasks.curling_handle_grasp.env_cfg import (
         Rm75CurlingHandleGraspMimicEnvCfg,
@@ -592,7 +614,28 @@ def main() -> int:
     audit = ResetAudit()
     robot = env.scene["robot"]
     stone = env.scene["stone"]
+    production_region = None
     reset_profile = make_reset_profile(ARGS.reset_mode)
+    if ARGS.production_manifest_file is not None:
+        try:
+            production_manifest = json.loads(
+                ARGS.production_manifest_file.read_text(encoding="utf-8")
+            )
+            if not isinstance(production_manifest, dict):
+                raise ValueError("production manifest must be a JSON object")
+            if production_manifest.get("stage") != "d2a_reset_scan":
+                raise ValueError("production manifest has the wrong stage")
+            if production_manifest.get("status") != "completed":
+                raise ValueError("production manifest is not completed")
+            if production_manifest.get("env_id") != CONTRACT.env_id:
+                raise ValueError("production manifest belongs to another environment")
+            production_region = production_manifest.get("production_region")
+            if not isinstance(production_region, dict):
+                raise ValueError("production manifest lacks production_region")
+            if ARGS.reset_mode == "reachable_xy":
+                reset_profile = make_production_reset_profile(production_region)
+        except (OSError, json.JSONDecodeError, TypeError, ValueError) as exc:
+            raise RuntimeError(f"invalid production manifest: {exc}") from exc
     reset_sampler = ResetSampler(reset_profile, seed=ARGS.reset_seed)
     reset_attempts: list[dict[str, object]] = []
 
@@ -605,6 +648,17 @@ def main() -> int:
             "reset_mode": reset_profile.mode.value,
             "reset_seed": reset_sampler.seed,
             "reset_profile": reset_profile.to_dict(),
+            "production_manifest": (
+                str(ARGS.production_manifest_file.resolve())
+                if ARGS.production_manifest_file is not None
+                else None
+            ),
+            "production_region": production_region,
+            "reset_profile_source": (
+                "d2a_production_source_anchors"
+                if ARGS.reset_mode == "reachable_xy"
+                else "runtime_default_profile"
+            ),
             "action_hz": VR_CONTROL_HZ,
             "scene": str(ARGS.scene),
             "dataset": str(DATASET_PATH) if DATASET_PATH is not None else None,
@@ -745,6 +799,17 @@ def main() -> int:
         if CollectionEffect.BEGIN_EPISODE in transition.effects:
             recorder.begin_episode()
 
+    def step_with_recording_target(action, target):
+        """Run one step with the absolute EEF target for RecorderManager."""
+
+        if recorder is None:
+            return env.step(action)
+        set_rm75_recorder_target(env, target)
+        try:
+            return env.step(action)
+        finally:
+            set_rm75_recorder_target(env, None)
+
     def finalize_success():
         if recorder is None:
             raise RuntimeError("success export requested without RecorderManager")
@@ -774,7 +839,7 @@ def main() -> int:
         return result
 
     try:
-        expected_recorder_terms = 4 if RECORDER_ENABLED else 0
+        expected_recorder_terms = 5 if RECORDER_ENABLED else 0
         if len(env.recorder_manager.active_terms) != expected_recorder_terms:
             raise RuntimeError(
                 "unexpected RecorderManager terms: "
@@ -795,8 +860,8 @@ def main() -> int:
             auto_target = hold_target.detach().clone()
             for _ in range(ARGS.auto_record_steps):
                 auto_target[:, 0, 3] += 0.001
-                observation, _, terminated, truncated, _ = env.step(
-                    pose_target_action(auto_target, open_gripper)
+                observation, _, terminated, truncated, _ = step_with_recording_target(
+                    pose_target_action(auto_target, open_gripper), auto_target
                 )
                 if bool(torch.any(terminated)) or bool(torch.any(truncated)):
                     raise RuntimeError("automatic recorder gate terminated early")
@@ -822,7 +887,9 @@ def main() -> int:
             transition = machine.dispatch(CollectionEvent.START)
             set_recording_for_transition(transition)
             for _ in range(3):
-                env.step(pose_target_action(hold_target, open_gripper))
+                step_with_recording_target(
+                    pose_target_action(hold_target, open_gripper), hold_target
+                )
             abort = UInt8()
             abort.data = 1
             bridge.test_abort_pub.publish(abort)
@@ -1240,7 +1307,9 @@ def main() -> int:
                 motion_was_allowed,
             )
             motion_was_allowed = motion_allowed
-            observation, _, terminated, truncated, _ = env.step(action)
+            observation, _, terminated, truncated, _ = step_with_recording_target(
+                action, hold_target
+            )
             control_steps += 1
             bridge.publish_eef(observation)
             if bool(torch.any(terminated)) or bool(torch.any(truncated)):

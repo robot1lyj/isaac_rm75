@@ -2,7 +2,8 @@
 
 状态：**脚本代理已完成多位置 source→annotation→Mimic 1→10，并已生成 D2C 的 100 条成功
 数据；P0 已按授权保留 demo_83 诊断证据、改用 demo_69 补齐第二段视频并通过 verify-batch，
-当前进入 P1 修复 VR Recorder 与 production reset。真人 Quest 采集仍是最终硬边界。**
+P1 已修复 VR Recorder 与 production reset 并通过自动门禁，当前进入 P2 完成 provenance 和
+VR→Mimic 输入接口。真人 Quest 采集仍是最终硬边界。**
 
 最后更新：2026-08-31。本文件是唯一活动执行计划；已完成过程只保留摘要，详细证据由
 `docs/run_log.md`、`docs/problem_log.md` 和 Git 历史追溯。
@@ -44,7 +45,7 @@ DataGenerator、replay 和 validator，不复制第二套核心逻辑。
 | D2A production region | 完成 | `[-15,+15]×[-15,0] mm`，区域 `14/15`，source anchors `9/9` |
 | D2B 脚本 1→10 | 完成 | source/annotation/Mimic、generated physical replay `10/10` |
 | D2C 脚本 100 条 | 完成 | 100 条成功、191 次尝试、100 个不同 XY、抽样回放 `9/10`；`demo_77`/`demo_69` 视频门禁通过，`demo_83` 三次失败证据保留 |
-| D3A VR 代码就绪 | 进行中 | production reset、Recorder 回归、manifest/provenance 交接待修 |
+| D3A VR 代码就绪 | 完成 | 5-term Recorder A/B/HDF5 重开和 D2A production 9-anchor reset-only 均通过 |
 | D3B 真人 VR source | 等待真人 | 至少 10 条成功、覆盖至少 5 个 reset、抽 3 条回放 |
 | D4 VR→Mimic | 等待 D3B | annotation、1→10→100、回放和视频 |
 | D5 脚本/文档交付 | 未完成 | 一键入口和编号文档待编写 |
@@ -59,24 +60,26 @@ D2C 当前产物真实存在：100 条生成成功，共 `191` 次尝试、`91` 
 
 ### 3.1 reset 是否一致
 
-结论：**底层机制一致，正式采样配置还不一致。**
+结论：**底层机制和正式 source reset 配置已一致；fixed 仍保留兼容回归。**
 
 - 一致：VR 与 scripted source 都在 `env.reset()` 前安装 `ResetSample`，最终由
   `mdp.reset_curling_stone_pose()` 相对 stone 默认 root 写入 XY/yaw；episode 内不移动冰壶。
-- 不一致：VR 的 `reachable_xy` 当前仍使用 D1 小网格；scripted source 已使用 D2A production
-  manifest 的 9 个 anchors，Mimic target 在同一 rectangle 内连续采样。
-- 要求：正式 VR 采集必须读取同一 production manifest 和同一组 source anchors。随机顺序可以
-  不同，但坐标定义、允许区域和 reset event 必须相同。
+- 一致：VR `reachable_xy` 现在要求读取已完成的 D2A production manifest，并从其中的
+  `source_anchor_offsets` 建立 3×3、9 点 sampler；scripted source 使用同一组 anchors，Mimic
+  target 仍在同一 rectangle 内连续采样。
+- reset manifest 记录 production manifest、region、profile source、每次请求/实际 stone pose
+  和 handle pose，保留随机顺序但不改变坐标定义、允许区域或 reset event。
 
 ### 3.2 VR 自动采集是否已经可交付
 
-结论：**控制与 A/B 状态机已写好，但当前版本不能宣称正式录制可用。**
+结论：**控制与 A/B 状态机、5-term Recorder 自动门禁已通过；真人 Quest 仍未验收。**
 
 - 已有：VR runtime 自动加载场景/Play、单 writer、Grip/Trigger/A/B、持位、B reset、
   RecorderManager、HDF5 flush/reopen 基础实现。
-- 回归：公共 Recorder 后来增加 `target_eef_pose` term，VR runtime 仍检查旧的 4 terms，且 live
-  step 没写当前 EEF target。旧 A/B 验收早于这次改动，不能覆盖当前版本。
-- 要求：先修 recorder term/target，再跑 fixed 和 production reset 下的自动 A/B 门禁。
+- 回归已修复：VR runtime 检查 5 个 terms，并在每个录制 `env.step` 前写入绝对 EEF target；固定
+  reset 的 A/B/HDF5 重开门禁已产生 9 个 action、9 个 `target_eef_pose` samples。
+- 仍需：真人 Quest A live、真实 source 回放和后续 `vr_teleop` manifest 交接；自动门禁不能冒充
+  真人结果。
 
 ### 3.3 VR 数据是否已经接入 Mimic
 
@@ -240,6 +243,12 @@ git diff --cached --name-only
 - 修复 5-term/EEF target 回归；
 - VR 正式采集读取 D2A production manifest，使用与 scripted source 相同的 9 anchors；
 - fixed、D1 reset-only 与 scripted D2B/D2C 不回归。
+
+当前执行结果：主机单测 `101/101` 通过；固定 reset 的 Recorder A/B+HDF5 重开门禁返回
+`RM75_COLLECTION_RUNTIME_OK`（9 个 60 Hz samples，`target_eef_pose` 为 `(9,4,4)`，B 未增加
+demo）；production reset-only 从 `d2a_reset_scan.json` 读取并使用 9 个 source anchors，返回
+`RM75_VR_RESET_RUNTIME_OK`（9/9 reset、最大 stone position error `0.720 mm`、单 writer）。
+既有 D2B `verify-all` 仍通过，未重跑任何 D2A/D2B/D2C 数据；P1 已关闭，进入 P2。
 
 ### P2：完成 provenance 和 VR→Mimic 输入接口
 

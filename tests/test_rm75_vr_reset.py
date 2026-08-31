@@ -21,6 +21,7 @@ from rm75_curling_mimic import (  # noqa: E402
     ResetSampler,
     central_anchor_offsets,
     freeze_production_region,
+    make_production_reset_profile,
     sample_production_offsets,
     validate_production_region,
 )
@@ -251,6 +252,21 @@ class ResetSamplerTest(unittest.TestCase):
                 and yaw == 0.0
                 for x, y, yaw in first
             )
+        )
+
+    def test_production_reset_profile_uses_the_frozen_3x3_source_anchors(self):
+        profile = ResetProfile.d2_shrunk_xy()
+        region = freeze_production_region(
+            profile, {offset: True for offset in profile.candidates}
+        )
+        production_profile = make_production_reset_profile(region)
+        expected = {
+            tuple(offset) for offset in region["source_anchor_offsets"]
+        }
+        self.assertEqual(set(production_profile.candidates), expected)
+        self.assertEqual(len(production_profile.candidates), 9)
+        self.assertNotEqual(
+            set(production_profile.candidates), set(profile.candidates)
         )
 
 

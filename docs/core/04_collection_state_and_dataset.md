@@ -32,17 +32,21 @@ FINALIZING -- write failed --> SAVE_ERROR -- retry --> FINALIZING
 - A 只请求 finalize。只有 export、flush、重开和字段校验全部成功后才 reset。
 - 写盘失败保留场景和 buffer，允许重试；不得自动清场。
 - B 在活动 episode 中丢弃 buffer；在 READY 中只执行一次干净 reset。reset 使用共享
-  `rm75_curling_mimic.reset_profile`，支持 `fixed` 兼容模式和显式 seed 的 `reachable_xy` 模式。
-- 当前 D1 已声明并通过相对 stone 默认 root 的 3×3 XY 锚点：
-  `Δx={-10,-5,0} mm`、`Δy={-8,-1.5,+5} mm`、`yaw=0`。reset 后必须收到一帧新的 Grip
-  release，再次 press 才能重新动作；旧输入或一直按住的 Grip 不能穿过 reset。
+  `rm75_curling_mimic.reset_profile`，支持 `fixed` 兼容模式；正式 `reachable_xy` 从完成的
+  D2A production manifest 读取冻结的 3×3 source anchors。
+- D1 兼容 profile 已声明并通过相对 stone 默认 root 的 3×3 XY 锚点；正式 production profile
+  为 `Δx={-15,-7.5,+15} mm`、`Δy={-15,-7.5,0} mm`、`yaw=0`，与 scripted source 使用同一
+  9 anchors。reset manifest 记录 production manifest、region、profile source、请求/实际
+  stone pose 和 settle 后 handle pose。reset 后必须收到一帧新的 Grip release，再次 press 才能
+  重新动作；旧输入或一直按住的 Grip 不能穿过 reset。
 
 ## 当前采集 runtime
 
 `run_rm75_vr_reset_runtime.sh` 是采集链的唯一 Isaac 入口：自动加载 v003、自动 Play，环境
 action manager 独占 articulation；它在 `env.reset()` 前安装 sampler sample，settle 后审计
-requested→actual stone root 和当前 handle pose。`start_rm75_vr_reset_stack.sh` 只启动 Quest mapper；若 ROS
-图出现 Mink/trajectory/`/joint_command` writer，runtime 失败关闭。A 已接
+requested→actual stone root 和当前 handle pose。`reachable_xy` 必须读取 D2A manifest，使用其中
+9 个 source anchors，并把来源写入 reset manifest。`start_rm75_vr_reset_stack.sh` 只启动 Quest
+mapper；若 ROS 图出现 Mink/trajectory/`/joint_command` writer，runtime 失败关闭。A 已接
 RecorderManager 成功导出；B 丢弃内存 episode 后执行真实 `env.reset(seed=sample.seed)`。
 
 D1 reset-only 自动门禁已连续发布 8 个 ROS B 事件，完成初始加后续共 9 次 reset；9 个锚点
@@ -72,10 +76,13 @@ data/                                      # attrs: total, env_args(JSON)
     obs/datagen_info/eef_pose/rm75         # (T, 4, 4), annotated
     obs/datagen_info/object_pose/curling_handle
                                              # (T, 4, 4), annotated
+    target_eef_pose                       # (T, 4, 4), source absolute target
     obs/datagen_info/target_eef_pose/rm75  # (T, 4, 4), annotated
 ```
 
-成功源数据均为 `success=true`；`num_samples` 必须与逐步字段第一维一致，seed 必须存在，
+成功源数据均为 `success=true`；VR Recorder 当前启用 5 个 terms（initial state、actions、policy
+observation、states、absolute target），`target_eef_pose` 在每个录制 `env.step` 前设置并与
+action 同步。`num_samples` 必须与逐步字段第一维一致，seed 必须存在，
 所有浮点数 finite。action 是 `60 Hz` 的 7D relative pose + gripper，与 `60 Hz` PhysX
 逐步对应。速度 IK 的 `q_ref/previous_target` 另存 `initial_controller_state`，回放在官方
 `reset_to(initial_state)` 后恢复。操作原因和写盘错误写运行日志。
@@ -100,9 +107,9 @@ obs/wrist_rgb   (T, 225, 225, 3), uint8
 6. 每条成功示教立即用官方回放工具验证；累计至少 10 条全部通过才进入 Mimic。
 
 当前已完成 A/B 协议、latch、状态机、RecorderManager adapter 和正式 HDF5 写盘重开门禁：
-9 个 60 Hz 控制步得到 9 个 sample，ROS A 导出 `demo_0`，第二个 episode 经 ROS B 放弃后
-文件仍只有一个 demo。9 mm 移动回放的 pose/position 最大误差 `0.00132`、速度最大误差
-`0.01586`，分别通过 `0.01/0.02` 门禁。待完成 Quest A live 与真实示教回放。
+固定 reset 的 9 个 60 Hz 控制步得到 9 个 sample，包含 `(9,4,4)` absolute target stream；ROS A
+导出 `demo_0`，第二个 episode 经 ROS B 放弃后文件仍只有一个 demo。production reset-only
+从 D2A manifest 使用 9 anchors 并通过 9/9；仍待 Quest A live 与真实示教回放。
 
 官方依据：
 

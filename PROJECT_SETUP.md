@@ -217,12 +217,15 @@ D1 统一 reset profile 的 9 点 headless 门禁（初始 reset 加 8 个 synth
 ACCEPT_EULA=Y ISAACSIM_GUI_MODE=headless \
   RM75_RESET_MODE=reachable_xy RM75_RESET_SEED=20260826 RM75_RESET_ONLY=1 \
   RM75_AUTO_RESET_COUNT=8 \
+  RM75_PRODUCTION_MANIFEST_HOST=outputs/datasets/rm75_mimic/d2a_reset_scan.json \
   RM75_RESET_MANIFEST_HOST=outputs/datasets/rm75_vr_reset_d1_<timestamp>.json \
   ./scripts/run_rm75_vr_reset_runtime.sh
 ```
 
 `RM75_AUTO_RESET_COUNT` 表示 synthetic B 次数，因此上述命令产生 9 个 reset sample；每次
-成功或放弃都会推进 sampler。`RM75_RESET_MODE=fixed` 保留固定零偏移兼容回归；所有 manifest
+成功或放弃都会推进 sampler。production 模式从 D2A manifest 的冻结 `source_anchor_offsets`
+读取同一组 9 个 source anchors，并在输出 manifest 中记录 `production_manifest`、region 和
+`reset_profile_source`；`RM75_RESET_MODE=fixed` 保留固定零偏移兼容回归。所有 runtime manifest
 必须写到 `outputs/` 下的新 JSON，不能覆盖已有结果。
 
 D2A 可达区域扫描使用同一 reset profile；每个候选点启动一个独立 Isaac Sim 进程，运行一次正式
@@ -287,8 +290,9 @@ ACCEPT_EULA=Y ISAACSIM_GUI_MODE=headless RM75_AUTO_RECORD_STEPS=9 \
   ./scripts/run_rm75_vr_reset_runtime.sh
 ```
 
-放行标志是 `RM75_COLLECTION_RUNTIME_OK`：9 个 60 Hz 控制步必须写成 9 个 sample，
-A 导出成功且重开校验通过，随后 B 放弃的第二个 episode 不得增加 demo。正式文件默认写到
+放行标志是 `RM75_COLLECTION_RUNTIME_OK`：9 个 60 Hz 控制步必须写成 9 个 sample，并包含
+同步的 `(9,4,4)` absolute `target_eef_pose` stream；A 导出成功且重开校验通过，随后 B 放弃的
+第二个 episode 不得增加 demo。正式文件默认写到
 `outputs/datasets/rm75_curling_state_<timestamp>.hdf5`；可用 `RM75_DATASET_HOST` 指定
 `outputs/` 下尚不存在的新文件，绝不覆盖旧数据集。
 
