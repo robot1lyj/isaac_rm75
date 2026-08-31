@@ -1,8 +1,8 @@
 # RM75 Mimic 项目交付减肥计划
 
-状态：**P0～P4 已完成，脚本数据链路已跑通，VR 采集和 VR→Mimic 接口已具备；真人 Quest
-数据仍是最终 L2 验收边界。当前进入 P5：在不改变现有行为和验收口径的前提下，收敛文档、
-清理冗余、补齐必要注释并形成可交付仓库。**
+状态：**P0～P4 已完成；P5 C0/C1 已完成，正在进入 C2。脚本数据链路已跑通，VR 采集和
+VR→Mimic 接口已具备；真人 Quest 数据仍是最终 L2 验收边界。本轮继续在不改变现有行为和
+验收口径的前提下收敛冗余、注释和文档。**
 
 最后更新：2026-08-31。本文件是唯一活动执行计划；已完成过程只保留摘要，运行证据见
 `docs/run_log.md`，问题见 `docs/problem_log.md`，历史实现由 Git 追溯。
@@ -122,6 +122,13 @@ S5A/S5B/S5C 早期 smoke 副本，以及不再被使用的旧 colcon build/log/o
 `outputs/`、workspace root、通配变量或未解析路径执行递归删除。
 
 放行标准：保留项仍可被 validator 找到；`git status --short` 不出现输出文件；记录清理前后大小。
+
+执行结果（2026-08-31）：C0 调用树和去留表已冻结；C1 将 4,683 个普通文件按明确 allowlist
+移动到 `outputs/.trash/20260831T194951/`，其中恢复了 D2B `generated-one` 所需的 3 个
+global/scene/wrist pixel files。最终保留 416 个正式文件；待 C5 销毁的原始过期项为 4,680
+个、518,362,922 bytes，D2A/D2B/D2C、v003、当前 overlay、VR fixture、像素证据和三段视频
+均已复验存在。D2B `verify-all --resume` 与 D2C `verify-batch --resume` 均通过；详细清单为
+本次临时 `outputs/cleanup_audit/C0_call_output_audit.md`，完成 C5 后删除。
 
 ### C2：清理冗余代码与脚本（约 90 分钟）
 

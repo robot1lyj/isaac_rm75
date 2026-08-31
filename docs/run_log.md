@@ -2,6 +2,21 @@
 
 当前文件只保留本机 4060 Ti 主线的有效验证。旧阶段的精确记录由 Git 历史追溯。
 
+## 2026-08-31：P5 C0/C1 调用与输出收敛
+
+- C0 以 `d258eac` 为基线完成三条入口调用树、受 Git 管理脚本分类和 outputs 去留表；三入口
+  `--help`/语法通过，全仓库 unittest 为 `113/113`。仅四个脚本进入 C2 候选，均有替代者和
+  basename exact search 零引用证据；被 v002/v003 import 的 scene builder 保留。
+- C1 在无 Isaac/Mimic/FFmpeg/colcon 进程时，将旧 build/log/overlay、失败/过期 dataset、旧
+  截图/视频/signal 按明确 allowlist 移到 `outputs/.trash/20260831T194951/`；原始移动集合为
+  `4,683` 个普通文件、`518,803,816` bytes。D2B validator 首次复验发现 generated-one 仍需
+  三张 global/scene/wrist pixel files，已从 trash 精确恢复，未重跑数据；故最终待销毁集合为
+  `4,680` 个普通文件、`518,362,922` bytes，另有一个 0-byte 权限探针随 trash 清理。
+- 保留的 D2A/D2B/D2C、v003/overlay、VR fixture、D2B pixel gate、D2C real-pixel evidence 以及
+  `demo_77`、`demo_69`、`demo_83` 视频均存在。只读复验：D2B
+  `RM75_MIMIC_PIPELINE_STAGE_OK stage=verify-all`；D2C `RM75_MIMIC_BATCH_VALIDATE_OK` 为
+  100 条、抽样 9/10、视频 `[77,69]`，随后 `stage=verify-batch`。
+
 ## 2026-08-31：P4 README 与编号文档收敛完成
 
 - 根 `README.md` 现在只保留固定产品/环境基线、正式 VR Quick Start、scripted 辅助 Quick
