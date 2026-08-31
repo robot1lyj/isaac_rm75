@@ -9,10 +9,10 @@
 - 第一阶段：夹住冰壶把手并稳定保持；不推动、不抬起、不驱动 Scout。
 - 速度 IK 回退基线为 `f732842`，数学核提交为 `fd844f3`。唯一 runtime 已由速度 IK 接管并
   通过静止、下行、35 s 持位、B reset 和同一 VRP1 前 50 s 原速回放；scale=2 最终门禁
-  全局滞后约 `50 ms`、方向一致率 `95.4%`。Recorder A/B 与 HDF5 重开门禁也已通过；
-  真人 Quest 暂不可用；D2B 已用 scripted source 跑通冻结 region 下 source/annotation/Mimic 1→10、
-  10/10 physical replay 和 host verify-all，脚本数据不冒充真人数据。generated-one 的
-  scene/global/wrist 像素已通过；D2C 100 条与视频、D3B 真人 Quest 仍未完成。
+  全局滞后约 `50 ms`、方向一致率 `95.4%`。D2B scripted 1→10 已通过；D2C 已生成 100 条
+  成功数据（191 attempts）、100 个不同 XY，抽样 physical replay `9/10`，只缺 demo_83
+  replay JSON 和最终 batch validator。下一主线是 D2C 收尾后修 VR production reset、Recorder
+  target 回归和 vr_teleop manifest→Mimic 交接，再编写三个薄的一键入口与编号文档。
 - 唯一运行基准：RTX 4060 Ti 8 GB，本机仓库 `/storage1t/isaac_sim`，镜像
   `fasim-isaac:5.1.0-rm75-lab232`。
 - 当前显存证据：单环境、state-only、headless manager 的采样峰值约 4,617 MiB；这不等于
@@ -52,10 +52,10 @@
 - 已完成：v003 manager、观测/接触、采集 runtime 自动加载/Play、速度 IK 静止/下行/35 s
   持位、ROS B reset、Grip 重武装、单 writer，以及 Recorder 60 Hz/A 导出/B 丢弃/HDF5
   重开和移动回放门禁。
-- D1 的 9 点 reset-only 已通过，最大请求位置/旋转误差 `0.720 mm/0.691 mrad`。D2A-F 已从
-  50 点 manifest 修正并冻结 production region：`[-15,+15]×[-15,0] mm`、区域 `14/15`、
-  boundary-covering anchors `9/9`；D2B 已完成，下一步 D2C。D3B 真人 Quest 仍是硬边界，
-  scripted/synthetic 不得冒充 `vr_teleop`。
+- D1 的 9 点 reset-only 已通过，D2A-F 冻结 production region
+  `[-15,+15]×[-15,0] mm`（区域 `14/15`、anchors `9/9`）。底层 reset event 已共用，但 VR
+  `reachable_xy` 尚未读取 production manifest；公共 recorder 新增第五个 target term 后 VR
+  runtime 未同步，当前不能宣称正式 VR 录制已就绪。D3B 真人 Quest 仍是硬边界。
 
 ## 硬边界
 

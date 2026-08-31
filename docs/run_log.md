@@ -2,6 +2,18 @@
 
 当前文件只保留本机 4060 Ti 主线的有效验证。旧阶段的精确记录由 Git 历史追溯。
 
+## 2026-08-31：D2C 产物与 VR→Mimic 接口复审
+
+- D2C 合并 manifest/HDF5 已有 100 条成功 demo，共 191 次尝试、91 次失败；100 个 target XY
+  均不同并位于 production region。固定随机抽样 10 条 physical replay 为 `9/10`，达到门槛。
+- 最远 target 对为 demo_77/demo_83，距离 `31.54 mm`；两段视频均为 `720×640、10 FPS`，
+  实际抽帧能同时看到机械臂、夹爪、把手和任务区域并完成抓持。demo_83 的 replay JSON 未落盘，
+  host batch validator 因该文件缺失失败；当前没有后台任务，D2C 只需恢复这一条。
+- 代码审计确认 VR 与 scripted source 共用同一 reset event，但 VR 仍使用 D1 profile，未加载
+  production manifest；公共 recorder 新增 target term 后 VR runtime 的 term 数和 live target
+  写入未同步。VR HDF5 基础 schema 可复用，manifest/provenance 和 scripted-only validator
+  尚未打通。活动计划已收敛为 D2C 收尾→VR 接口修复→三个一键脚本→编号文档。
+
 ## 2026-08-31：D2B scripted source→annotation→Mimic 1→10 完整链路
 
 - 命令：`ACCEPT_EULA=Y PRIVACY_CONSENT=Y RM75_MIMIC_OUTPUT_TAG=d2b

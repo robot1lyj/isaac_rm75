@@ -2,6 +2,28 @@
 
 本文只保留会影响 4060 Ti VR 采集和后续 Mimic 的问题。旧环境事故由 Git 历史追溯。
 
+## VR-20260831-02 VR production reset、Recorder target 与下游 provenance 未闭合
+
+- 状态：待 D3A 修复；不能宣称当前版本已可正式录制 VR source 或一键进入 Mimic。
+- reset：VR 和 scripted source 共用 `reset_curling_stone_pose()`，但 VR `reachable_xy` 仍是 D1
+  小网格，未读取 D2A production manifest；scripted source 已使用冻结的 9 个 anchors。
+- Recorder：公共 recorder 在提交 `a1419f5` 增加第五个 `target_eef_pose` term，VR runtime 仍
+  检查 4 terms，且 live step 未设置 target；旧 A/B 门禁早于该改动，不能证明当前版本。
+- 下游：VR reset manifest 只有 `runtime_reset_gate` attempts，没有成功 demo→reset 映射；
+  validator、merge 和 generation manifest 仍有 `scripted` 硬编码。
+- 处理边界：D3A 只复用现有 production manifest、Recorder、annotation 和 pipeline，严格传播
+  显式 source kind；不新建第二套 DataGenerator，不用 synthetic/scripted 冒充 `vr_teleop`。
+
+## MIMIC-20260831-08 D2C 第二段视频报告在收尾时中断
+
+- 状态：待收尾；100 条生成和 10 条抽样回放有效，不重跑整批。
+- 事实：100 条成功来自 191 次尝试，100 个 target XY 均不同；固定抽样 physical replay 为
+  `9/10`。`demo_77/demo_83` 两段 global scene MP4 已存在且像素可见，只有
+  `pipeline_generated_100_d2c_video_reports/demo_83.json` 缺失。
+- 影响：host batch validator 正确报 missing replay result，D2C 尚不能标为完成。
+- 处理：保留 incomplete MP4，只重跑 demo_83 视频回放并执行既有 `verify-batch`；不为一次
+  中断增加恢复框架，不改 success，不重跑 100 条。
+
 ## MIMIC-20260831-01 D2B 生成回放 reset 选择与像素门禁
 
 - 状态：已修复并通过 D2B；残留的渲染器问题不影响 state-only 批量，D2C 通过专用视频门禁处理。
